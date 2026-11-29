@@ -62,3 +62,17 @@ integration remains untested by this implementation pass. Sensor plugin and worl
 changes from earlier work are preserved, not independently validated here.
 Do not launch Webots while URRTS or another project is using it: the laptop must
 have at most one running simulation. Humble compilation needs no Jazzy rewrite.
+
+## Фиксированная карта для интеграции G3–G5
+
+Из корня репозитория соберите пакет: `make build PKG=capstone_localization`.
+Запустите `make sim` или `make sim-gui`, затем в другом терминале —
+`make g1-localization`. Эта команда активирует сервер сохранённой карты
+и запускает классический G1. SLAM в этом режиме не нужен. Старт робота
+в карте — `(0, 0, 0)`, соответствующий старту `(-8, 0)` в Webots.
+В RViz выберите Fixed Frame `map` и добавьте слой Map для `/map`
+с надёжной доставкой и Transient Local.
+
+Для перестроения карты используйте отдельный сеанс SLAM: G1 запускается с
+`publish_map_tf:=false`, а SLAM владеет `map → odom`. Не запускайте
+этот режим одновременно с сервером фиксированной карты.

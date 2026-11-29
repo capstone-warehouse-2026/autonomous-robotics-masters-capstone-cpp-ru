@@ -289,7 +289,7 @@ DEF STATION_6 Solid {
 }
 
 # The robot: round differential-drive base, radius 0.272 m; driven by capstone_sim (resource/tiago_base.urdf).
-# The IMU and encoders are inside TiagoBase. The LiDAR plane clears the body and lower shelf plank.
+# The IMU and encoders are inside TiagoBase. The LiDAR plane intersects the lower shelf plank at about 0.15 m above the floor.
 TiagoBase {
   translation -8 0 0.095
   name "tiago_base"
@@ -297,7 +297,7 @@ TiagoBase {
   supervisor TRUE
   lidarSlot [
     Lidar {
-      translation 0 0 0.224
+      translation 0.198 0 0.059
       name "capstone lidar"
       horizontalResolution 721
       fieldOfView 4.71238898
