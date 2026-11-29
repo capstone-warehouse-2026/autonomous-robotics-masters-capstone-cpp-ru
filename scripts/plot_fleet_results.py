@@ -192,8 +192,8 @@ def main():
     x, y = zip(*all_points)
     focus = (max(extent[0], min(x) - 1.2), min(extent[1], max(x) + 1.2),
              max(extent[2], min(y) - 1.2), min(extent[3], max(y) + 1.2))
-    figure = plt.figure(figsize=(16, 6.2), layout='constrained')
-    layout = figure.add_gridspec(2, 3, height_ratios=[1.35, 1])
+    figure = plt.figure(figsize=(13, 8), layout='constrained')
+    layout = figure.add_gridspec(3, 3, height_ratios=[2.0, 0.25, 1.2])
     spatial_axes = [figure.add_subplot(layout[0, column]) for column in range(3)]
     titles = [f'Независимые A*: {selected["initial_conflicts"]} конфл.',
               f'{metadata["method"].upper()}: согласованный план', 'Webots: выполненное движение']
@@ -219,9 +219,11 @@ def main():
         Line2D([0], [0], marker='X', color='#444444', linestyle='', label='Цель плана'),
         Line2D([0], [0], marker='s', color='#444444', linestyle='', label='Фактическая остановка'),
     ])
-    spatial_axes[1].legend(handles=legend, loc='upper center', bbox_to_anchor=(0.5, -0.27),
-                           ncol=len(legend), fontsize=8, frameon=False)
-    draw_separation(figure.add_subplot(layout[1, :]), truth, robots, mission_start,
+    legend_axis = figure.add_subplot(layout[1, :])
+    legend_axis.axis('off')
+    legend_axis.legend(handles=legend, loc='center', ncol=min(6, len(legend)),
+                       fontsize=8, frameon=False)
+    draw_separation(figure.add_subplot(layout[2, :]), truth, robots, mission_start,
                     audit['minimum_robot_separation_m'])
     terminal = 'доставки завершены' if audit['terminal'] == 'completed' else 'отмена подтверждена'
     figure.suptitle(f'Флот в Webots · {metadata["method"].upper()} · {terminal}\n'

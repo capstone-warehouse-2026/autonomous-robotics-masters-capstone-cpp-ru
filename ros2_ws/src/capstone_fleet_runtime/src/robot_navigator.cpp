@@ -81,6 +81,16 @@ bool RobotNavigator::inputs_fresh() const {
   return odometry_.fresh(now, wall) && pose_.fresh(now, wall);
 }
 bool RobotNavigator::ready() const { return client_->action_server_is_ready() && inputs_fresh(); }
+std::string RobotNavigator::input_ages() const {
+  const auto wall = Clock::now();
+  const double now = node_.now().seconds();
+  const auto describe = [wall, now](const auto &sample) {
+    if (!sample) return std::string("missing");
+    return "sim=" + std::to_string(now - sample->stamp) +
+           ",wall=" + std::to_string(std::chrono::duration<double>(wall - sample->received).count());
+  };
+  return "odom[" + describe(odometry_.sample()) + "];pose[" + describe(pose_.sample()) + "]";
+}
 double RobotNavigator::x() const { return pose_.sample()->message.pose.pose.position.x; }
 double RobotNavigator::y() const { return pose_.sample()->message.pose.pose.position.y; }
 

@@ -9,6 +9,7 @@ import sys
 import time
 
 from run_g5_system import ROOT, SystemRun
+from warehouse_fleet import prepare_warehouse, seed_asset_cache
 import yaml
 
 
@@ -19,7 +20,8 @@ class FleetRun(SystemRun):
                    'ros2_ws/src/capstone_webots_bridge', 'ros2_ws/src/capstone_safety']
         sources = [path for folder in folders for path in (ROOT / folder).rglob('*')
                    if path.is_file() and '__pycache__' not in path.parts]
-        sources += [Path(__file__).resolve(), ROOT / 'scripts/evaluate_fleet.py',
+        sources += [Path(__file__).resolve(), ROOT / 'scripts/warehouse_fleet.py',
+                    ROOT / 'simulation/worlds/warehouse.wbt', ROOT / 'scripts/evaluate_fleet.py',
                     ROOT / 'scripts/fleet_evidence.py', ROOT / 'scripts/run_g5_system.py',
                     ROOT / 'scripts/run_fleet_system.sh']
         commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
@@ -32,7 +34,7 @@ class FleetRun(SystemRun):
             'scope': 'multi_robot_Webots_physics_Nav2_CBS_ECBS_dispatch',
             'code_commit': commit, 'worktree_dirty': bool(subprocess.check_output(
                 ['git', 'status', '--porcelain'], cwd=ROOT, text=True)),
-            'method': self.args.method, 'weight': self.args.weight,
+            'method': self.args.method, 'weight': self.args.weight, 'world': self.args.world,
             'ros_domain_id': self.args.domain, 'webots': 'R2025a', 'versions': versions,
             'command': sys.argv,
             'source_sha256': {str(path.relative_to(ROOT)): hashlib.sha256(
@@ -43,7 +45,9 @@ class FleetRun(SystemRun):
         scenario_path = self.args.manifest.resolve()
         scenario = yaml.safe_load(scenario_path.read_text())
         robots = scenario['robots']
-        if len(robots) != 2 or {robot['id'] for robot in robots} != {'robot_1', 'robot_2'}:
+        wrong_fleet = len(robots) != 2 or {robot['id'] for robot in robots} != {
+            'robot_1', 'robot_2'}
+        if self.args.world == 'fleet' and wrong_fleet:
             raise RuntimeError(
                 'Этот физический мир содержит robot_1 и robot_2; нужен их сценарий.')
         stations = {station['id']: station for station in scenario['stations']}
@@ -51,6 +55,8 @@ class FleetRun(SystemRun):
         (self.output / 'scenario.yaml').write_text(scenario_path.read_text())
         world = ROOT / 'simulation/fleet/warehouse.wbt'
         map_path = ROOT / 'simulation/fleet/map.yaml'
+        if self.args.world == 'warehouse-tiago':
+            world, map_path = prepare_warehouse(self.output, scenario)
         port = str(12400 + self.args.domain)
         webots_env = self.env.copy()
         webots_env['WEBOTS_ORIGINAL_LD_LIBRARY_PATH'] = webots_env.get('LD_LIBRARY_PATH', '')
@@ -58,20 +64,37 @@ class FleetRun(SystemRun):
             str(self.webots / 'lib/webots') + ':' + webots_env.get('LD_LIBRARY_PATH', ''))
         webots_env['WEBOTS_TMPDIR'] = '/tmp'
         webots_env['QT_QPA_PLATFORM'] = 'xcb'
+        if self.args.world == 'warehouse-tiago':
+            cache = ROOT / '.cache/warehouse-webots-assets'
+            seed_asset_cache(cache)
+            webots_env['XDG_CACHE_HOME'] = str(cache)
         command = [self.webots / 'bin/webots-bin', '--batch', '--mode=realtime',
                    '--stdout', '--stderr', f'--port={port}']
         if not self.args.gui:
-            command = ['xvfb-run', '-a', '-s', '-screen 0 1024x768x24', *command, '--no-rendering']
+            command = ['xvfb-run', '-a', '-s', '-screen 0 1280x960x24', *command]
+            if not self.args.capture:
+                command.append('--no-rendering')
         self.start('webots', [*command, world], env=webots_env)
         for index, robot in enumerate(robots):
             name = robot['id']
             station = stations[robot['initial_station']]
+            bridge_parameters = []
+            if index == 0 and self.args.capture:
+                bridge_parameters += ['-p', f'snapshot_directory:={self.output / "snapshots"}']
+            if self.args.world == 'warehouse-tiago':
+                for key, value in {
+                    'left_motor': 'wheel_left_joint', 'right_motor': 'wheel_right_joint',
+                    'left_encoder': 'wheel_left_joint_sensor',
+                    'right_encoder': 'wheel_right_joint_sensor', 'lidar': 'capstone lidar',
+                    'lidar_x': 0.4, 'lidar_z': 0.055, 'step_period_ms': 20,
+                }.items():
+                    bridge_parameters += ['-p', f'{key}:={value}']
             self.start(name + '_bridge', [
                 self.webots / 'webots-controller', f'--robot-name={name}', f'--port={port}',
                 self.executable('capstone_webots_bridge', 'webots_bridge'), '--ros-args',
                 '-r', f'__ns:=/{name}', '-r', '/tf:=tf', '-r', '/tf_static:=tf_static',
                 '-r', 'clock:=/clock', '-p', f'publish_clock:={str(index == 0).lower()}',
-                '-p', 'absolute_time:=true', '-p', 'enable_reset:=false'])
+                '-p', 'absolute_time:=true', '-p', 'enable_reset:=false', *bridge_parameters])
             self.start(name + '_nav2', [
                 'ros2', 'launch', 'capstone_nav2', 'fleet_robot.launch.py',
                 f'namespace:={name}', f'map:={map_path}',
@@ -112,6 +135,10 @@ class FleetRun(SystemRun):
             raise RuntimeError('Физическая проверка флота не прошла; см. physical/audit.yaml')
         if self.args.mode == 'delivery' and coordinator.returncode != 0:
             raise RuntimeError('Координатор завершился с ошибкой; см. logs/coordinator.log')
+        if self.args.require_conflict:
+            audit = yaml.safe_load((self.output / 'physical/audit.yaml').read_text())
+            if not any(plan['initial_conflicts'] > 0 for plan in audit['plans']):
+                raise RuntimeError('Прогон не продемонстрировал конфликт независимых маршрутов')
         print(f'PASS {self.args.method.upper()}: {self.output}', flush=True)
 
 
@@ -120,6 +147,7 @@ def main():
     parser.add_argument('--method', choices=['cbs', 'ecbs'], default='cbs')
     parser.add_argument('--weight', type=float, default=1.5)
     parser.add_argument('--mode', choices=['delivery', 'cancel'], default='delivery')
+    parser.add_argument('--world', choices=['fleet', 'warehouse-tiago'], default='fleet')
     parser.add_argument('--manifest', type=Path, default=ROOT /
                         'ros2_ws/src/capstone_fleet_runtime/scenarios/swap.yaml')
     parser.add_argument('--output', type=Path,
@@ -127,6 +155,8 @@ def main():
     parser.add_argument('--domain', type=int, default=193)
     parser.add_argument('--timeout', type=float, default=480.0)
     parser.add_argument('--gui', action='store_true')
+    parser.add_argument('--capture', action='store_true', help='Save actual Webots screenshots')
+    parser.add_argument('--require-conflict', action='store_true')
     args = parser.parse_args()
     if not 1 <= args.domain <= 220 or args.timeout <= 0 or not 1 <= args.weight <= 5:
         parser.error('domain: 1..220, timeout > 0, weight: 1..5')

@@ -1,0 +1,29 @@
+schema_version: 1
+episode_id: warehouse_three_tiago_crossing
+split: integration
+family: three_robot_opposing_and_crossing_deliveries
+seed: 42
+horizon: 480.0
+initial_station: west
+grid:
+  origin_x: -9.0
+  origin_y: -9.0
+  width: 19
+  height: 19
+  resolution: 1.0
+robots:
+  - {id: robot_1, initial_station: west}
+  - {id: robot_2, initial_station: east}
+  - {id: robot_3, initial_station: south}
+stations:
+  - {id: west, x: -3.0, y: 1.0, yaw: 0.0}
+  - {id: east, x: 3.0, y: 1.0, yaw: 3.141592653589793}
+  - {id: south, x: -1.0, y: -2.0, yaw: 1.5707963267948966}
+  - {id: north, x: -1.0, y: 4.0, yaw: -1.5707963267948966}
+jobs:
+  - {id: west_to_east, pickup: west, dropoff: east, release_time: 0.0,
+     due_time: 300.0, pickup_service: 1.0, dropoff_service: 1.0}
+  - {id: east_to_west, pickup: east, dropoff: west, release_time: 0.0,
+     due_time: 320.0, pickup_service: 1.0, dropoff_service: 1.0}
+  - {id: south_to_north, pickup: south, dropoff: north, release_time: 0.0,
+     due_time: 340.0, pickup_service: 1.0, dropoff_service: 1.0}

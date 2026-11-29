@@ -1,5 +1,8 @@
 # Распределение заявок и CBS/ECBS в Webots
 
+Трёхроботная демонстрация в общем мире main с настоящими TIAGo:
+[G5_WAREHOUSE_THREE.md](G5_WAREHOUSE_THREE.md), команда `make fleet-warehouse`.
+
 Ветка `integration/g5-nav2-webots` содержит двухроботный физический стенд.
 Каждый робот получает заявки, оценивает положение через AMCL, исполняет путь
 контроллером Nav2 и передаёт команды через отдельный safety monitor.

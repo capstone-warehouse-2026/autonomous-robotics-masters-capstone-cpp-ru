@@ -19,6 +19,7 @@ class RobotNavigator {
   void update();
   bool ready() const;
   bool inputs_fresh() const;
+  std::string input_ages() const;
   void follow_edge(double start_x, double start_y, double goal_x, double goal_y);
   void wait_at(double x, double y);
   void cancel();

@@ -123,6 +123,8 @@ void FleetNode::on_tick() {
     if (age(last_clock_progress_) > 1.5) { begin_stop(State::Fault, "frozen_clock"); return; }
     for (const auto &robot : robots_) {
       if (!robot.navigation->inputs_fresh()) {
+        RCLCPP_ERROR(get_logger(), "%s input ages: %s", robot.spec.id.c_str(),
+                     robot.navigation->input_ages().c_str());
         begin_stop(State::Fault, "stale_navigation_input:" + robot.spec.id);
         return;
       }

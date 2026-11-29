@@ -36,7 +36,6 @@ if(BUILD_TESTING)
   set_tests_properties(test_benchmark_runner_node PROPERTIES
     ENVIRONMENT_MODIFICATION "ROS_DOMAIN_ID=unset:")
   target_link_libraries(test_benchmark_runner_node ${PROJECT_NAME}_core)
-  set_tests_properties(test_benchmark_runner_node PROPERTIES ENVIRONMENT "ROS_DOMAIN_ID=179")
   ament_add_gtest(test_episode test/test_episode.cpp)
   target_link_libraries(test_episode dispatch_metrics)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)

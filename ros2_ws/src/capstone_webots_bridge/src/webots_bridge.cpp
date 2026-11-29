@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -51,6 +52,8 @@ class WebotsBridge : public rclcpp::Node {
     publish_clock_ = declare_parameter("publish_clock", true);
     enable_reset_ = declare_parameter("enable_reset", true);
     absolute_time_ = declare_parameter("absolute_time", false);
+    snapshot_directory_ = declare_parameter<std::string>("snapshot_directory", "");
+    if (!snapshot_directory_.empty()) std::filesystem::create_directories(snapshot_directory_);
     if (enable_reset_ && (absolute_time_ || !publish_clock_)) {
       throw std::invalid_argument("enable_reset requires an independent clock publisher and epoch");
     }
@@ -90,6 +93,12 @@ class WebotsBridge : public rclcpp::Node {
       publish_scan(stamp);
     }
     publish_evaluation(stamp);
+    if (!snapshot_directory_.empty() && simulation_time() >= next_snapshot_) {
+      const auto path = std::filesystem::path(snapshot_directory_) /
+          ("webots-" + std::to_string(static_cast<int>(next_snapshot_)) + ".png");
+      wb_supervisor_export_image(path.c_str(), 90);
+      next_snapshot_ += 20.0;
+    }
     if (reset_header_ && reset_applied_) {
       // Ответ приходит после физического шага, новых энкодеров и публикации нового clock.
       std_srvs::srv::Trigger::Response response;
@@ -110,16 +119,17 @@ class WebotsBridge : public rclcpp::Node {
   double simulation_time() const { return std::max(0.0, wb_robot_get_time() - epoch_); }
 
   void configure_devices() {
-    step_ms_ = static_cast<int>(std::lround(wb_robot_get_basic_time_step()));
-    if (step_ms_ <= 0 || 100 % step_ms_ != 0) {
-      throw std::runtime_error("world basicTimeStep must divide 100 ms");
+    const int basic_step = static_cast<int>(std::lround(wb_robot_get_basic_time_step()));
+    step_ms_ = declare_parameter("step_period_ms", basic_step);
+    if (basic_step <= 0 || step_ms_ <= 0 || step_ms_ % basic_step != 0 || 100 % step_ms_ != 0) {
+      throw std::runtime_error("bridge step must be a multiple of basicTimeStep and divide 100 ms");
     }
     scan_period_steps_ = 100 / step_ms_;
-    left_motor_ = required_device("left_motor");
-    right_motor_ = required_device("right_motor");
-    left_encoder_ = required_device("left_encoder");
-    right_encoder_ = required_device("right_encoder");
-    lidar_ = required_device("lidar");
+    left_motor_ = required_device(declare_parameter<std::string>("left_motor", "left_motor").c_str());
+    right_motor_ = required_device(declare_parameter<std::string>("right_motor", "right_motor").c_str());
+    left_encoder_ = required_device(declare_parameter<std::string>("left_encoder", "left_encoder").c_str());
+    right_encoder_ = required_device(declare_parameter<std::string>("right_encoder", "right_encoder").c_str());
+    lidar_ = required_device(declare_parameter<std::string>("lidar", "lidar").c_str());
     self_ = wb_supervisor_node_get_self();
     if (!self_) throw std::runtime_error("bridge robot must be a Webots Supervisor");
     wb_supervisor_node_save_state(self_, "episode_initial_pose");
@@ -180,7 +190,8 @@ class WebotsBridge : public rclcpp::Node {
     geometry_msgs::msg::TransformStamped transform;
     transform.header.frame_id = "base_link";
     transform.child_frame_id = "lidar_link";
-    transform.transform.translation.z = kLaserHeight;
+    transform.transform.translation.x = declare_parameter("lidar_x", 0.0);
+    transform.transform.translation.z = declare_parameter("lidar_z", kLaserHeight);
     transform.transform.rotation.w = 1.0;
     static_tf_pub_->sendTransform(transform);
   }
@@ -293,6 +304,8 @@ class WebotsBridge : public rclcpp::Node {
 
   int step_ms_{20}, scan_period_steps_{5}, scan_steps_{0};
   double epoch_{0}, max_wheel_speed_{0};
+  std::string snapshot_directory_;
+  double next_snapshot_{10.0};
   WbDeviceTag left_motor_{0}, right_motor_{0}, left_encoder_{0}, right_encoder_{0}, lidar_{0};
   WbNodeRef self_{nullptr};
   WheelOdometry odometry_;

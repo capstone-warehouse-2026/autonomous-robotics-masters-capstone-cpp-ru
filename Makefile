@@ -223,6 +223,10 @@ fleet-build: ## Собрать распределение заявок, CBS/ECBS
 
 fleet-test: ## Испытать встречные доставки двух роботов; FLEET_METHOD=cbs|ecbs
 	@scripts/run_fleet_system.sh --method $(FLEET_METHOD) $(FLEET_ARGS)
+
+.PHONY: fleet-warehouse
+fleet-warehouse: ## Три TIAGo в общем складе main: Hungarian + CBS/ECBS, проверка конфликтов
+	@scripts/run_fleet_system.sh --world warehouse-tiago --method $(FLEET_METHOD) --manifest ros2_ws/src/capstone_fleet_runtime/scenarios/warehouse_three.yaml --require-conflict $(FLEET_ARGS)
 .PHONY: g1-localization
 g1-localization: dev-image ## Запустить классическую локализацию G1 с фиксированной картой склада
 	$(COMPOSE) run --rm dev bash -c '$(DEV_ENV) && exec ros2 launch capstone_localization warehouse_localization.launch.py'
