@@ -1,10 +1,10 @@
-"""Selectable system launch: map + G1, G2, G3 and the safety monitor.
+"""Selectable system launch: map + G1, G2, G3, the G4 FollowPath server and the safety monitor.
 
     ros2 launch capstone_bringup start.launch.py \
-        g1_method:=classical g2_method:=learned g3_method:=classical
+        g1_method:=classical g2_method:=learned g3_method:=classical g4_method:=classical
 
-G4 (control) and G5 (mission) are not started until their nodes are in main; the launcher
-window shows them as unavailable. Safety is method-independent and always runs.
+G5 (mission) is not started until its node is in main; the launcher window shows it as
+unavailable. Safety is method-independent and always runs.
 """
 
 import os
@@ -23,6 +23,8 @@ def generate_launch_description():
                                      'perception.launch.py')
     planning_launch = os.path.join(get_package_share_directory('capstone_planning'), 'launch',
                                    'planning.launch.py')
+    control_launch = os.path.join(get_package_share_directory('capstone_control'), 'launch',
+                                  'control.launch.py')
     safety_launch = os.path.join(get_package_share_directory('capstone_safety'), 'launch',
                                  'safety.launch.py')
 
@@ -33,6 +35,8 @@ def generate_launch_description():
                               description='G2: classical | learned'),
         DeclareLaunchArgument('g3_method', default_value='classical',
                               description='G3: classical | learned'),
+        DeclareLaunchArgument('g4_method', default_value='classical',
+                              description='G4: classical (MPC) | learned (PPO, not in main yet)'),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(g1_launch),
             launch_arguments={'method': LaunchConfiguration('g1_method')}.items(),
@@ -45,6 +49,10 @@ def generate_launch_description():
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(planning_launch),
             launch_arguments={'method': LaunchConfiguration('g3_method')}.items(),
+        ),
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(control_launch),
+            launch_arguments={'method': LaunchConfiguration('g4_method')}.items(),
         ),
         IncludeLaunchDescription(PythonLaunchDescriptionSource(safety_launch)),
     ])
