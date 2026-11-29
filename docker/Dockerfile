@@ -127,6 +127,7 @@ WORKDIR /ws
 COPY ros2_ws/src /ws/src
 RUN source /opt/ros/jazzy/setup.bash \
     && colcon build --cmake-args -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+    && source install/setup.bash \
     && colcon test --event-handlers console_direct+ \
     && colcon test-result --verbose
 CMD ["bash", "-c", "source /ws/install/setup.bash && exec ros2 run capstone_bringup clock_probe"]
