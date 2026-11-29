@@ -6,7 +6,6 @@
 #include <iomanip>
 #include <set>
 #include <stdexcept>
-#include <tuple>
 #include <yaml-cpp/yaml.h>
 
 namespace capstone_fleet_runtime {
@@ -177,14 +176,7 @@ void FleetNode::assign_jobs() {
   for (std::size_t i = 0; i < robots_.size(); ++i) {
     if (robots_[i].phase == TaskPhase::Idle) idle.push_back(i);
   }
-  std::vector<const capstone_mission::Job *> candidates;
-  for (const auto &job : jobs_.jobs()) {
-    if (job.state == capstone_mission::JobState::Released) candidates.push_back(&job);
-  }
-  std::sort(candidates.begin(), candidates.end(), [](const auto *left, const auto *right) {
-    return std::tie(left->due_time, left->id) < std::tie(right->due_time, right->id);
-  });
-  candidates.resize(std::min(candidates.size(), idle.size()));
+  const auto candidates = jobs_.available_jobs();
   if (idle.empty() || candidates.empty()) return;
   std::vector<std::vector<int>> costs(idle.size(), std::vector<int>(candidates.size()));
   for (std::size_t i = 0; i < idle.size(); ++i) {
@@ -459,7 +451,7 @@ void FleetNode::save_assignment(const std::vector<std::size_t> &idle,
   YAML::Node output;
   output["assignment_id"] = assignment_id_;
   output["sim_time"] = now().seconds();
-  output["policy"] = "EDF_batch_then_minimum_total_pickup_distance";
+  output["policy"] = "hungarian_all_released_minimum_total_pickup_distance";
   for (auto i : idle) output["robot_ids"].push_back(robots_[i].spec.id);
   for (const auto *job : jobs) output["job_ids"].push_back(job->id);
   output["cost_matrix"] = costs;

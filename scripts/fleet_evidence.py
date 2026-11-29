@@ -326,8 +326,9 @@ def audit_assignments(runtime):
     for path in sorted(Path(runtime).glob('assignment_*.yaml')):
         data = yaml.safe_load(path.read_text())
         robots, jobs, costs = data['robot_ids'], data['job_ids'], data['cost_matrix']
-        if len(robots) > 6 or len(jobs) > 6:
-            raise ValueError('independent assignment oracle supports at most six robots and jobs')
+        if len(robots) > 6 or len(jobs) > 1000:
+            raise ValueError(
+                'independent assignment oracle supports at most six robots and 1000 jobs')
         if len(costs) != len(robots) or any(len(row) != len(jobs) for row in costs):
             raise ValueError('invalid assignment cost matrix dimensions')
         if any(not isinstance(cost, int) for row in costs for cost in row):
@@ -346,20 +347,20 @@ def audit_assignments(runtime):
             used_jobs.add(job)
         if total != data['total_cost']:
             raise ValueError('incorrect matching total cost')
-        best = (0, 0)
-
-        def enumerate_matching(index, used, count, value):
-            nonlocal best
-            if index == len(robots):
-                candidate = (-count, value)
-                best = min(best, candidate)
-                return
-            enumerate_matching(index + 1, used, count, value)
-            for job, cost in enumerate(costs[index]):
-                if job not in used and cost >= 0:
-                    enumerate_matching(index + 1, used | {job}, count + 1, value + cost)
-
-        enumerate_matching(0, set(), 0, 0)
+        # Независимый от Hungarian оракул: DP по подмножествам роботов.
+        # Размер очереди больше не ограничен числом свободных роботов.
+        minimum = {0: 0}
+        for job in range(len(jobs)):
+            following = dict(minimum)
+            for mask, value in minimum.items():
+                for robot, row in enumerate(costs):
+                    if mask & (1 << robot) or row[job] < 0:
+                        continue
+                    assigned = mask | (1 << robot)
+                    candidate = value + row[job]
+                    following[assigned] = min(following.get(assigned, candidate), candidate)
+            minimum = following
+        best = min((-mask.bit_count(), value) for mask, value in minimum.items())
         if (-len(chosen), total) != best:
             raise ValueError('matching is not maximum-cardinality minimum-cost')
         reports.append({'file': path.name, 'assigned': len(chosen), 'optimal_cost': total})

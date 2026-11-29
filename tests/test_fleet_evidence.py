@@ -219,6 +219,22 @@ class AssignmentTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.audit()
 
+    def test_whole_queue_can_exceed_six_jobs(self):
+        self.data['job_ids'] = list('abcdefg')
+        self.data['cost_matrix'] = [[50, 50, 50, 50, 50, 1, 3],
+                                    [50, 50, 50, 50, 50, 4, 2]]
+        self.data['chosen_pairs'] = [
+            {'robot_id': 'robot_1', 'job_id': 'f', 'cost': 1},
+            {'robot_id': 'robot_2', 'job_id': 'g', 'cost': 2}]
+        self.data['total_cost'] = 3
+        self.assertEqual(self.audit()[0]['optimal_cost'], 3)
+
+    def test_oracle_allows_only_reachable_partial_matching(self):
+        self.data['cost_matrix'] = [[-1, 2], [-1, -1]]
+        self.data['chosen_pairs'] = self.data['chosen_pairs'][:1]
+        self.data['total_cost'] = 2
+        self.assertEqual(self.audit()[0]['assigned'], 1)
+
     def test_duplicate_owner_is_rejected(self):
         self.data['chosen_pairs'][1]['robot_id'] = 'robot_1'
         with self.assertRaises(ValueError):

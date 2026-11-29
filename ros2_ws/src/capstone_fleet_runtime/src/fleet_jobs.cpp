@@ -31,6 +31,16 @@ const capstone_mission::Job &FleetJobQueue::find(const std::string &id) const {
   throw std::invalid_argument("unknown job id: " + id);
 }
 
+std::vector<const capstone_mission::Job *> FleetJobQueue::available_jobs() const {
+  std::vector<const capstone_mission::Job *> result;
+  for (const auto &job : jobs_)
+    if (job.state == JobState::Released) result.push_back(&job);
+  std::sort(result.begin(), result.end(), [](const auto *left, const auto *right) {
+    return left->id < right->id;
+  });
+  return result;
+}
+
 capstone_mission::Job &FleetJobQueue::mutable_job(const std::string &id) {
   for (auto &job : jobs_) if (job.id == id) return job;
   throw std::invalid_argument("unknown job id: " + id);

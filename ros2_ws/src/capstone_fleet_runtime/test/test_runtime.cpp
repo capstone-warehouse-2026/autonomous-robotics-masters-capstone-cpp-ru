@@ -108,6 +108,42 @@ TEST(FleetQueue, SingleRobotG5RetainsItsOriginalGlobalCapacityInvariant) {
   EXPECT_THROW(single.mark_active("second"), std::invalid_argument);
 }
 
+TEST(FleetQueue, HungarianCanChooseLaterDeadlineFromTheWholeReleasedQueue) {
+  auto requests = jobs();
+  auto third = requests.front();
+  third.id = "third";
+  third.due_time = 200;
+  requests.push_back(third);
+  FleetJobQueue queue(requests);
+  queue.release(0);
+  const auto candidates = queue.available_jobs();
+  ASSERT_EQ(candidates.size(), 3U);
+  ASSERT_EQ(candidates[2]->id, "third");
+  // Два свободных робота и три заявки: близкая третья не отсекается по сроку.
+  const auto result = capstone_fleet::minimum_cost_assignment({{90, 80, 1}, {80, 90, 2}});
+  ASSERT_EQ(result.assignments.size(), 2U);
+  EXPECT_EQ(candidates[result.assignments[0].job]->id, "third");
+  for (const auto &pair : result.assignments)
+    queue.assign(candidates[pair.job]->id, "robot_" + std::to_string(pair.robot));
+  ASSERT_EQ(queue.available_jobs().size(), 1U);
+  EXPECT_EQ(queue.available_jobs().front()->id, "second");
+}
+
+TEST(FleetQueue, AssignmentCandidatesExcludeFutureOwnedAndCompletedJobs) {
+  FleetJobQueue queue(jobs(5));
+  EXPECT_TRUE(queue.available_jobs().empty());
+  queue.release(0);
+  ASSERT_EQ(queue.available_jobs().size(), 1U);
+  queue.assign("first", "robot_1");
+  queue.mark_picked("first", "robot_1", 1);
+  EXPECT_TRUE(queue.available_jobs().empty());
+  queue.release(5);
+  ASSERT_EQ(queue.available_jobs().size(), 1U);
+  EXPECT_EQ(queue.available_jobs().front()->id, "second");
+  queue.mark_delivered("first", "robot_1", 6);
+  EXPECT_EQ(queue.available_jobs().size(), 1U);
+}
+
 TEST(TimedInput, FutureMessageWaitsForClockAndKeepsOriginalStampAndArrival) {
   TimedInput<int> input;
   const auto wall = TimedInput<int>::Clock::now();

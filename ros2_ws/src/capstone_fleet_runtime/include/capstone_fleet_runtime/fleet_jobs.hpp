@@ -15,6 +15,8 @@ class FleetJobQueue {
   void release(double now);
   const capstone_mission::Job &find(const std::string &id) const;
   const std::vector<capstone_mission::Job> &jobs() const { return jobs_; }
+  // Все поступившие свободные заявки, без отбора по срокам; стабильный порядок ID.
+  std::vector<const capstone_mission::Job *> available_jobs() const;
   std::string owner(const std::string &id) const;
   void assign(const std::string &id, const std::string &robot);
   void mark_picked(const std::string &id, const std::string &robot, double now);

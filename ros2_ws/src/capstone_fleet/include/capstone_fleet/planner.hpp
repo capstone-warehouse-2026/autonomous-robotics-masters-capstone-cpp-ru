@@ -99,7 +99,7 @@ struct AssignmentResult {
   int total_cost{0};
 };
 
-// Матрица robots × jobs. Отрицательная стоимость запрещает назначение.
+// Венгерский алгоритм, матрица robots × jobs. Отрицательная стоимость запрещает назначение.
 // Сначала максимизируется число назначений, затем минимизируется сумма стоимости.
 AssignmentResult minimum_cost_assignment(const std::vector<std::vector<int>> &costs);
 

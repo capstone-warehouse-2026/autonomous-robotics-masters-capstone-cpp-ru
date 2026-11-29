@@ -238,8 +238,10 @@ TEST(FleetAssignment, LeavesUnreachableJobsUnassignedAndValidatesMatrix) {
 
 TEST(FleetAssignment, MatchesExhaustiveOracleOnRectangularAndUnreachableMatrices) {
   unsigned random = 2026;
-  for (int example = 0; example < 50; ++example) {
-    std::vector<std::vector<int>> costs(3, std::vector<int>(4));
+  for (int example = 0; example < 250; ++example) {
+    const int robots = 1 + example % 5;
+    const unsigned jobs = 1 + (example / 5) % 5;
+    std::vector<std::vector<int>> costs(robots, std::vector<int>(jobs));
     for (auto &row : costs) {
       for (auto &cost : row) {
         random = 1664525U * random + 1013904223U;
@@ -249,7 +251,7 @@ TEST(FleetAssignment, MatchesExhaustiveOracleOnRectangularAndUnreachableMatrices
     int best_count = -1, best_cost = INT_MAX;
     std::function<void(int, unsigned, int, int)> enumerate;
     enumerate = [&](int robot, unsigned taken, int count, int cost) {
-      if (robot == 3) {
+      if (robot == robots) {
         if (count > best_count || (count == best_count && cost < best_cost)) {
           best_count = count;
           best_cost = cost;
@@ -257,7 +259,7 @@ TEST(FleetAssignment, MatchesExhaustiveOracleOnRectangularAndUnreachableMatrices
         return;
       }
       enumerate(robot + 1, taken, count, cost);
-      for (unsigned job = 0; job < 4; ++job)
+      for (unsigned job = 0; job < jobs; ++job)
         if (!(taken & (1U << job)) && costs[robot][job] >= 0)
           enumerate(robot + 1, taken | (1U << job), count + 1, cost + costs[robot][job]);
     };
@@ -265,6 +267,48 @@ TEST(FleetAssignment, MatchesExhaustiveOracleOnRectangularAndUnreachableMatrices
     const auto actual = minimum_cost_assignment(costs);
     EXPECT_EQ(actual.assignments.size(), static_cast<std::size_t>(best_count));
     EXPECT_EQ(actual.total_cost, best_cost);
+    std::set<std::size_t> used_robots, used_jobs;
+    int actual_cost = 0;
+    for (const auto &pair : actual.assignments) {
+      ASSERT_LT(pair.robot, costs.size());
+      ASSERT_LT(pair.job, jobs);
+      EXPECT_TRUE(used_robots.insert(pair.robot).second);
+      EXPECT_TRUE(used_jobs.insert(pair.job).second);
+      EXPECT_GE(pair.cost, 0);
+      EXPECT_EQ(pair.cost, costs[pair.robot][pair.job]);
+      actual_cost += pair.cost;
+    }
+    EXPECT_EQ(actual_cost, actual.total_cost);
   }
+}
+
+TEST(FleetAssignment, ConsidersJobsBeyondTheNumberOfRobots) {
+  const auto result = minimum_cost_assignment({{90, 80, 1}, {80, 90, 2}});
+  ASSERT_EQ(result.assignments.size(), 2U);
+  EXPECT_EQ(result.total_cost, 81);
+  EXPECT_EQ(result.assignments[0].job, 2U);
+  EXPECT_EQ(result.assignments[1].job, 0U);
+}
+
+TEST(FleetAssignment, HandlesEmptyForbiddenAndZeroCostMatrices) {
+  EXPECT_TRUE(minimum_cost_assignment({{}, {}}).assignments.empty());
+  EXPECT_TRUE(minimum_cost_assignment({{-1, -2}, {-3, -1}}).assignments.empty());
+  const auto result = minimum_cost_assignment({{0, 0}, {0, 0}, {0, 0}});
+  EXPECT_EQ(result.assignments.size(), 2U);
+  EXPECT_EQ(result.total_cost, 0);
+  EXPECT_THROW(minimum_cost_assignment({{}, {1}}), std::invalid_argument);
+  EXPECT_THROW(minimum_cost_assignment(std::vector<std::vector<int>>(1001, {0})),
+               std::invalid_argument);
+  EXPECT_THROW(minimum_cost_assignment({std::vector<int>(1001, 0)}), std::invalid_argument);
+}
+
+TEST(FleetAssignment, UsesWidePenaltiesAndReportsResultOverflow) {
+  const auto result = minimum_cost_assignment({{0, INT_MAX}, {-1, 0}});
+  ASSERT_EQ(result.assignments.size(), 2U);
+  EXPECT_EQ(result.total_cost, 0);
+  const auto expensive = minimum_cost_assignment({{0, INT_MAX}, {0, -1}});
+  ASSERT_EQ(expensive.assignments.size(), 2U);
+  EXPECT_EQ(expensive.total_cost, INT_MAX);
+  EXPECT_THROW(minimum_cost_assignment({{INT_MAX, -1}, {-1, INT_MAX}}), std::overflow_error);
 }
 }  // namespace capstone_fleet
