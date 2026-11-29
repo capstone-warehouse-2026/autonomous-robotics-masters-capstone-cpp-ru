@@ -59,7 +59,7 @@ if [ "$interrupted" -eq 1 ] || [ "$status" -eq 130 ]; then
   exit 0
 fi
 # RViz 2 (Jazzy) often aborts while shutting down; the session itself worked.
-if [ "$status" -eq 134 ] && [ "${1:-}" = rviz2 ]; then
+if [ "$status" -eq 134 ] && { [ "${1:-}" = rviz2 ] || [ "${2:-}" = /workspace/scripts/rviz_warehouse.sh ]; }; then
   echo "RViz завершился с ошибкой при выходе (код 134) — известная ошибка RViz 2, на работу не влияет."
   exit 0
 fi
