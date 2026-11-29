@@ -40,6 +40,15 @@ target_include_directories(${PROJECT_NAME}_mpc PUBLIC include)
 target_link_libraries(${PROJECT_NAME}_mpc ${PROJECT_NAME}_algorithms)
 target_compile_options(${PROJECT_NAME}_mpc PRIVATE -Wall -Wextra -Wpedantic)
 
+# FollowPath session and obstacle grid, kept as a separate library.
+add_library(${PROJECT_NAME}_follow STATIC
+  src/follow_path_session.cpp
+  src/obstacle_grid.cpp)
+set_target_properties(${PROJECT_NAME}_follow PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(${PROJECT_NAME}_follow PUBLIC include)
+target_link_libraries(${PROJECT_NAME}_follow ${PROJECT_NAME}_algorithms)
+target_compile_options(${PROJECT_NAME}_follow PRIVATE -Wall -Wextra -Wpedantic)
+
 # PPO observation adapter: preserves the 61-element input contract from
 # ml/control/spec.py and is tested independently of ROS and ONNX Runtime.
 add_library(${PROJECT_NAME}_ppo_io STATIC src/ppo_observation.cpp)
@@ -72,6 +81,7 @@ add_executable(control_node src/main.cpp)
 target_link_libraries(control_node ${PROJECT_NAME}_core)
 target_compile_options(control_node PRIVATE -Wall -Wextra -Wpedantic)
 install(TARGETS control_node DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
 install(DIRECTORY include/ DESTINATION include)
 ament_export_include_directories(include)
 ament_export_dependencies(rclcpp rclcpp_action nav2_msgs nav_msgs geometry_msgs diagnostic_msgs tf2 tf2_ros tf2_geometry_msgs)
@@ -92,6 +102,13 @@ if(BUILD_TESTING)
   # Closed-loop MPC cases solve one optimization problem per control period.
   ament_add_gtest(test_mpc_controller test/test_mpc_controller.cpp TIMEOUT 120)
   target_link_libraries(test_mpc_controller ${PROJECT_NAME}_mpc)
+
+  ament_add_gtest(test_follow_path_session
+    test/test_follow_path_session.cpp
+    test/test_obstacle_grid.cpp
+    TIMEOUT 120)
+  target_link_libraries(test_follow_path_session
+    ${PROJECT_NAME}_follow ${PROJECT_NAME}_mpc)
 
   # Pure C++ algorithm tests; no ROS context is required.
   ament_add_gtest(test_control_algorithms

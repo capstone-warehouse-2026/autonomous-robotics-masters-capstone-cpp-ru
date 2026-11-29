@@ -7,6 +7,7 @@
   <license>MIT</license>
   <buildtool_depend>ament_cmake</buildtool_depend>
   <!-- Dependencies are rosdep keys; `make build` installs them into the dev image. -->
+  <exec_depend>launch_ros</exec_depend>
   <depend>ament_index_cpp</depend>
   <depend>rclcpp</depend>
   <depend>rclcpp_action</depend>
