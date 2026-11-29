@@ -11,6 +11,10 @@
 | `summary_series20.csv` | сводка 20 эпизодов: 20/20, Wilson 95 % CI `0.84…1.00`, mean 195.54 с, p95 195.63 с |
 | `series_audit_20.csv` | аудит каждого из 20 эпизодов: везде 1 FAIL (`/sensors/imu`), 1 WARN (заглушки) |
 | `faults.csv` | пять отказов: три с замером задержки, битая модель и заморозка `/clock` |
+| `c0_s1_success.csv` | C0 S1: один полный успешный эпизод — 6/6 вовремя, 208.784 с, 76.97 м |
+| `c0_s1_success_audit.json` | аудит того же прогона: 1 FAIL (frame скана), 2 WARN |
+| `c0_s1_timeout.csv` | C0 S1: повторный прогон — TIMEOUT, 0/6, остановка `COLLISION_RISK` |
+| `c0_s1_timeout_audit.json` | аудит повторного прогона |
 | `episode_example.csv` | одна строка эпизода по схеме `docs/EXPERIMENTS.md` |
 | `audit_example.json` | снимок аудита контрактов (эпизод 20) |
 | `manifest_example.json` | манифест эпизода: commit, id образа, measured_run, результат аудита |
