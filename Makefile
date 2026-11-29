@@ -17,7 +17,7 @@ BUILD_ARGS := --symlink-install $(if $(PKG),--packages-up-to $(PKG)) \
 TEST_ARGS := $(if $(PKG),--packages-select $(PKG))
 TEST_RESULT_ARGS := $(if $(PKG),--test-result-base build/$(PKG))
 
-.PHONY: help setup doctor images build test shell smoke sim sim-gui rqt-graph rqt rviz g2-dataset g2-labels g2-dataset-splits g2-train g2-eval g2-model g3-dataset g3-train g3-eval g3-model down clean dev-image dirs
+.PHONY: help setup doctor images build test shell smoke sim sim-gui rqt-graph rqt rviz start g2-dataset g2-labels g2-dataset-splits g2-train g2-eval g2-model g3-dataset g3-train g3-eval g3-model down clean dev-image dirs
 
 help: ## Показать эту справку
 	@echo "Команды проекта (PKG=имя_пакета ограничивает build/test одним пакетом):"
@@ -62,6 +62,9 @@ smoke: ## Проверка как в CI: сцена Webots загружаетс�
 	$(COMPOSE) down --remove-orphans >/dev/null 2>&1; \
 	if [ $$status -eq 0 ]; then echo "PASS: сцена Webots запустилась, /clock идёт"; \
 	else echo "FAIL: проверка не прошла (код $$status), причина — в логе выше"; fi; exit $$status
+
+start: ## G6: графический выбор методов G1-G5 и запуск системы
+	python3 scripts/system_launcher.py
 
 sim: ## Запустить симулятор без окна (остановка: Ctrl+C)
 	$(COMPOSE) build simulator
