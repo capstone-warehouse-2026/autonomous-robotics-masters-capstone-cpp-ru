@@ -40,6 +40,7 @@ import gymnasium as gym
 import numpy as np
 
 import control_core as cc
+import shield as sh
 import spec
 
 # Seed ranges of the splits (docs/EXPERIMENTS.md); disjoint.
@@ -47,7 +48,8 @@ SPLITS = {
     "train": range(0, 1000),
     "val": range(1000, 1100),
     "test": range(2000, 2020),
-    "ood": range(3000, 3020),
+    "ood": range(3000, 3020),  # same generator as the others: a second iid set, NOT a distribution shift
+    "hard": range(4000, 4020),  # shifted generator, see HARD: the actual out-of-distribution set
 }
 
 TRACKER_WINDOW = 1.5  # m, the search window of the node's PathTracker
@@ -127,6 +129,16 @@ START_OFFSET = 0.2
 START_YAW_ERROR = 0.3
 START_MARGIN = spec.ROBOT_RADIUS + 0.3  # free space around the start pose
 
+# Scene generator parameters per split family. "hard" is the out-of-distribution set: longer paths with more
+# turns, more boxes, narrow passages with 0.075-0.125 m of slack per side (the robot is 0.5 m wide), and up to
+# two faster dynamic obstacles. The path stays free of static points (the planner's contract, ADR 0004).
+NORMAL = dict(pieces=PIECES, piece_length=PIECE_LENGTH, boxes=BOXES, narrow_probability=NARROW_PROBABILITY,
+              narrow_gap=NARROW_GAP, dynamic_probability=DYNAMIC_PROBABILITY, dynamic_speed=DYNAMIC_SPEED,
+              dynamic_count=1, dynamic_distance_max=4.0)
+HARD = dict(pieces=(4, 6), piece_length=(1.5, 3.0), boxes=(5, 9), narrow_probability=0.6,
+            narrow_gap=(0.65, 0.8), dynamic_probability=0.7, dynamic_speed=(0.4, 0.8), dynamic_count=2,
+            dynamic_distance_max=10.0)  # a fast obstacle on a long path must start far away to still meet the robot
+
 
 def _resample(corners, step):
     """Polyline through `corners` with points at most `step` apart (both corners kept)."""
@@ -160,15 +172,17 @@ def _normal(xy, k):
     return np.array([-d[1], d[0]]) / (np.hypot(*d) + 1e-12)
 
 
-def generate_scenario(rng):
-    """Random scene from a numpy Generator; the same generator state gives the same scene."""
+def generate_scenario(rng, hard=False):
+    """Random scene from a numpy Generator; the same generator state gives the same scene. hard=True draws from
+    the shifted HARD generator (split \"hard\"); the draws for hard=False are unchanged."""
+    cfg = HARD if hard else NORMAL
     # Path: a random walk of straight pieces, resampled densely; each pose looks along its segment.
     heading = rng.uniform(-np.pi, np.pi)
     corners = [np.zeros(2)]
-    for i in range(int(rng.integers(PIECES[0], PIECES[1] + 1))):
+    for i in range(int(rng.integers(cfg["pieces"][0], cfg["pieces"][1] + 1))):
         if i > 0:
             heading += rng.uniform(-MAX_TURN, MAX_TURN)
-        corners.append(corners[-1] + rng.uniform(*PIECE_LENGTH) * np.array([np.cos(heading), np.sin(heading)]))
+        corners.append(corners[-1] + rng.uniform(*cfg["piece_length"]) * np.array([np.cos(heading), np.sin(heading)]))
     xy = _resample(np.array(corners), rng.uniform(*PATH_STEP))
     d = np.diff(xy, axis=0)
     segment_yaw = np.arctan2(d[:, 1], d[:, 0])
@@ -188,35 +202,37 @@ def generate_scenario(rng):
     # (the global planner would not have planned through it) or within START_MARGIN of the start (an episode
     # must not begin in a collision the robot cannot avoid).
     boxes = []
-    for _ in range(int(rng.integers(BOXES[0], BOXES[1] + 1))):
+    for _ in range(int(rng.integers(cfg["boxes"][0], cfg["boxes"][1] + 1))):
         k = int(rng.integers(5, len(xy) - 1))
         half = rng.uniform(*BOX_HALF)
         # Centre distance so that even the nearest corner (half * sqrt 2) stays clear, plus some slack.
         offset = PATH_MARGIN + half * np.sqrt(2) + rng.uniform(0.05, 0.6)
         boxes.append(_box(xy[k] + rng.choice([-1.0, 1.0]) * offset * _normal(xy, k), half))
-    if rng.uniform() < NARROW_PROBABILITY:
+    if rng.uniform() < cfg["narrow_probability"]:
         # Narrow passage: two boxes facing each other across the path.
         k = int(rng.integers(len(xy) // 4, len(xy) - 1))
         half = rng.uniform(*BOX_HALF)
-        offset = rng.uniform(*NARROW_GAP) / 2 + half * np.sqrt(2)
+        offset = rng.uniform(*cfg["narrow_gap"]) / 2 + half * np.sqrt(2)
         boxes += [_box(xy[k] + side * offset * _normal(xy, k), half) for side in (-1.0, 1.0)]
     boxes = [b for b in boxes if _min_distance(b, xy) >= PATH_MARGIN
              and _min_distance(b, start_xy[None]) >= START_MARGIN]
     obstacles = np.concatenate(boxes) if boxes else np.zeros((0, 2))
 
-    # Dynamic obstacle: starts beside the path and walks across it, timed to arrive about when the robot does.
+    # Dynamic obstacles: each starts beside the path and walks across it, timed to arrive about when the robot
+    # does (one for the normal generator, up to dynamic_count for HARD).
     positions, velocities = np.zeros((0, 2)), np.zeros((0, 2))
-    if rng.uniform() < DYNAMIC_PROBABILITY:
-        k = int(rng.integers(len(xy) // 3, len(xy) - 1))
-        arc = float(np.sum(np.hypot(*d[:k].T)))  # path length to the crossing point
-        speed = rng.uniform(*DYNAMIC_SPEED)
-        side = rng.choice([-1.0, 1.0])
-        distance = np.clip(speed * arc / NOMINAL_SPEED, 1.0, 4.0)
-        position = xy[k] + side * distance * _normal(xy, k)
-        # A path that turns back may pass the start: the disc must not begin on top of the robot.
-        if np.hypot(*(position - start_xy)) - Scenario.dynamic_radius >= START_MARGIN:
-            positions = position[None, :]
-            velocities = (-side * speed * _normal(xy, k))[None, :]
+    for _ in range(cfg["dynamic_count"]):
+        if rng.uniform() < cfg["dynamic_probability"]:
+            k = int(rng.integers(len(xy) // 3, len(xy) - 1))
+            arc = float(np.sum(np.hypot(*d[:k].T)))  # path length to the crossing point
+            speed = rng.uniform(*cfg["dynamic_speed"])
+            side = rng.choice([-1.0, 1.0])
+            distance = np.clip(speed * arc / NOMINAL_SPEED, 1.0, cfg["dynamic_distance_max"])
+            position = xy[k] + side * distance * _normal(xy, k)
+            # A path that turns back may pass the start: the disc must not begin on top of the robot.
+            if np.hypot(*(position - start_xy)) - Scenario.dynamic_radius >= START_MARGIN:
+                positions = np.vstack([positions, position[None, :]])
+                velocities = np.vstack([velocities, (-side * speed * _normal(xy, k))[None, :]])
 
     return Scenario(path=path, obstacles=obstacles, start=start, dynamic_positions=positions,
                     dynamic_velocities=velocities)
@@ -240,11 +256,14 @@ class WarehouseEnv(gym.Env):
 
     metadata = {"render_modes": []}
 
-    def __init__(self, split="train", domain_randomization=True):
+    def __init__(self, split="train", domain_randomization=True, shield=None):
         if split not in SPLITS:
             raise ValueError(f"unknown split {split!r}")
         self.split = split
         self.domain_randomization = domain_randomization
+        # shield: a shield.ShieldParams makes the safety monitor part of the loop (port of capstone_safety);
+        # None is the controller alone, "without shield" runs that must be marked separately (projects/04_control.md).
+        self.shield = shield
         self.limits = cc.CommandLimits()
         self.observation_space = gym.spaces.Box(-10.0, 10.0, shape=(spec.OBS_SIZE,), dtype=np.float32)
         self.action_space = gym.spaces.Box(-1.0, 1.0, shape=(spec.ACTION_SIZE,), dtype=np.float32)
@@ -258,7 +277,7 @@ class WarehouseEnv(gym.Env):
                 raise ValueError(f"seed {seed} is not in split {self.split!r} {SPLITS[self.split]}")
         super().reset(seed=seed)
         rng = np.random.default_rng(seed)
-        self.scenario = options["scenario"] if "scenario" in options else generate_scenario(rng)
+        self.scenario = options["scenario"] if "scenario" in options else generate_scenario(rng, hard=self.split == "hard")
         randomize = options.get("randomize", self.domain_randomization)
         self.randomization = sample_randomization(rng) if randomize else Randomization()
 
@@ -275,6 +294,8 @@ class WarehouseEnv(gym.Env):
         self.max_steps = int((path_length(self.scenario.path) / TIME_LIMIT_SPEED + TIME_LIMIT_EXTRA) / spec.DT)
         self.rng = rng
         self.collision = self.success = self.lost = False
+        self.interventions = 0  # steps on which the shield replaced the command by zero
+        self.shielded = False
         self.clearance = self._clearance()
         self.goal_potential = self._goal_potential()
         return self._observe(), self._info()
@@ -284,7 +305,15 @@ class WarehouseEnv(gym.Env):
         previous_progress = self.tracker.progress()
         target = spec.action_to_target(action)
         self.command = np.array(cc.limit_command(target, tuple(self.command), spec.DT, self.limits))
-        self._advance(self.command)
+        # The monitor sits behind the limiter and in front of the actuation delay, as in the node chain; its zero
+        # does not pass through the limiter (self.command, the limiter state, stays what the controller asked).
+        executed = self.command
+        self.shielded = self.shield is not None and sh.intervenes(
+            self.command, self.measured[0], self._local_points(noisy=False), self.shield)
+        if self.shielded:
+            executed = np.zeros(2)
+            self.interventions += 1
+        self._advance(executed)
         self.tracker.update(self.pose)
         self.steps += 1
         reward, terminated = self._reward(previous_command, previous_progress)
@@ -345,14 +374,16 @@ class WarehouseEnv(gym.Env):
     def _observe(self):
         """spec.build_observation from the tracker and the obstacles in the robot frame."""
         points, remaining, goal_yaw = spec.path_features(self.tracker, self.pose)
-        # Obstacles in base_link of the TRUE pose: localization noise belongs to G1, not to this method.
-        # control_core.to_robot_frame, vectorized: this runs for hundreds of points every step.
-        world = self._obstacle_points(noisy=True)
+        return spec.build_observation(points, remaining, goal_yaw, self._local_points(noisy=True), *self.measured)
+
+    def _local_points(self, noisy):
+        """Obstacle points within RANGE_MAX in base_link of the TRUE pose (localization noise belongs to G1, not to
+        this method). control_core.to_robot_frame, vectorized: this runs for hundreds of points every step."""
+        world = self._obstacle_points(noisy=noisy)
         dx, dy = world[:, 0] - self.pose[0], world[:, 1] - self.pose[1]
         c, s = np.cos(self.pose[2]), np.sin(self.pose[2])
         local = np.column_stack([c * dx + s * dy, -s * dx + c * dy])
-        local = local[np.hypot(local[:, 0], local[:, 1]) <= spec.RANGE_MAX]
-        return spec.build_observation(points, remaining, goal_yaw, local, *self.measured)
+        return local[np.hypot(local[:, 0], local[:, 1]) <= spec.RANGE_MAX]
 
     # ---------------------------------------------------------------- reward
 
@@ -434,4 +465,6 @@ class WarehouseEnv(gym.Env):
             "gain_v": float(r.gain_v),
             "gain_w": float(r.gain_w),
             "delay_steps": int(r.delay_steps),
+            "shielded": bool(self.shielded),
+            "interventions": int(self.interventions),
         }
