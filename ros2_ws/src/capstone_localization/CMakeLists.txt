@@ -26,6 +26,7 @@ target_compile_options(localization_node PRIVATE -Wall -Wextra -Wpedantic)
 add_executable(localization_replay src/replay.cpp)
 target_link_libraries(localization_replay ${PROJECT_NAME}_core)
 install(TARGETS localization_replay localization_node DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY launch maps DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)

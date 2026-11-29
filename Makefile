@@ -79,7 +79,7 @@ rqt: dev-image ## Инструменты rqt: изображения камер�
 	@scripts/gui.sh gui rqt
 
 rviz: dev-image ## RViz с конфигурацией проекта (rviz/capstone.rviz)
-	@scripts/gui.sh gui rviz2 -d /workspace/rviz/capstone.rviz
+	@scripts/gui.sh gui bash /workspace/scripts/rviz_warehouse.sh
 
 # G2, method B: training data (ml/perception/README.md).
 SAMPLES ?= 200
@@ -220,3 +220,14 @@ fleet-build: ## Собрать распределение заявок, CBS/ECBS
 
 fleet-test: ## Испытать встречные доставки двух роботов; FLEET_METHOD=cbs|ecbs
 	@scripts/run_fleet_system.sh --method $(FLEET_METHOD) $(FLEET_ARGS)
+.PHONY: g1-localization
+g1-localization: dev-image ## Запустить классическую локализацию G1 с фиксированной картой склада
+	$(COMPOSE) run --rm dev bash -c '$(DEV_ENV) && exec ros2 launch capstone_localization warehouse_localization.launch.py'
+
+.PHONY: g2-classic g2-learned
+g2-classic: G2_METHOD := classical
+g2-learned: G2_METHOD := learned
+g2-classic: ## Запустить классический метод G2
+g2-learned: ## Запустить нейросетевой метод G2
+g2-classic g2-learned: dev-image
+	$(COMPOSE) run --rm dev bash -c '$(DEV_ENV) && exec ros2 launch capstone_perception perception.launch.py method:=$(G2_METHOD) target_frame:=odom'
