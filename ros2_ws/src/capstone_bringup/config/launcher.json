@@ -34,10 +34,9 @@
       "title": "G4 — управление (safety включён всегда)",
       "argument": "g4_method",
       "options": [
-        {"method": "classical", "label": "MPC FollowPath", "available": false,
-         "note": "ждём ROS-узел FollowPath (Кирилл/Раф)"},
+        {"method": "classical", "label": "MPC FollowPath", "available": true},
         {"method": "learned", "label": "PPO FollowPath", "available": false,
-         "note": "ждём ROS-узел FollowPath"}
+         "note": "ждём PPO-контроллер (ветка g4/ppo)"}
       ]
     },
     {

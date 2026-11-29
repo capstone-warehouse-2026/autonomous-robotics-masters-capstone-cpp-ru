@@ -49,6 +49,7 @@ add_executable(control_node src/main.cpp)
 target_link_libraries(control_node ${PROJECT_NAME}_core)
 target_compile_options(control_node PRIVATE -Wall -Wextra -Wpedantic)
 install(TARGETS control_node DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
