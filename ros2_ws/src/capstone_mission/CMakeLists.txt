@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.22)
 project(capstone_mission LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -60,7 +60,11 @@ if(BUILD_TESTING)
   ament_target_dependencies(test_navigation_client rosgraph_msgs)
   target_compile_definitions(test_navigation_client PRIVATE CAPSTONE_MISSION_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   set_tests_properties(test_navigation_client PROPERTIES ENVIRONMENT "ROS_DOMAIN_ID=173")
-  ament_add_gtest(test_mission_node test/test_mission_node.cpp)
+  find_package(ament_cmake_ros REQUIRED)
+  ament_add_ros_isolated_gtest(test_mission_node test/test_mission_node.cpp)
+  # An inherited Docker domain would disable the runner's automatic isolation.
+  set_tests_properties(test_mission_node PROPERTIES
+    ENVIRONMENT_MODIFICATION "ROS_DOMAIN_ID=unset:")
   target_link_libraries(test_mission_node ${PROJECT_NAME}_core)
 endif()
 ament_export_targets(export_capstone_mission HAS_LIBRARY_TARGET)

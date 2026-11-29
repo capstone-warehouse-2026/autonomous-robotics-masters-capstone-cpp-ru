@@ -17,7 +17,7 @@ BUILD_ARGS := --symlink-install $(if $(PKG),--packages-up-to $(PKG)) \
 TEST_ARGS := $(if $(PKG),--packages-select $(PKG))
 TEST_RESULT_ARGS := $(if $(PKG),--test-result-base build/$(PKG))
 
-.PHONY: help setup doctor images build test shell smoke sim sim-gui rqt-graph rqt rviz g2-dataset g2-labels g2-dataset-splits g2-train g2-eval g2-model down clean dev-image dirs
+.PHONY: help setup doctor images build test shell smoke sim sim-gui rqt-graph rqt rviz start g2-dataset g2-labels g2-dataset-splits g2-train g2-eval g2-model g3-dataset g3-train g3-eval g3-model down clean dev-image dirs
 
 help: ## Показать эту справку
 	@echo "Команды проекта (PKG=имя_пакета ограничивает build/test одним пакетом):"
@@ -64,6 +64,9 @@ smoke: ## Проверка как в CI: сцена Webots загружаетс�
 	if [ $$status -eq 0 ]; then echo "PASS: сцена Webots запустилась, /clock идёт"; \
 	else echo "FAIL: проверка не прошла (код $$status), причина — в логе выше"; fi; exit $$status
 
+start: ## G6: графический выбор методов G1-G5 и запуск системы
+	python3 scripts/system_launcher.py
+
 sim: ## Запустить симулятор без окна (остановка: Ctrl+C)
 	$(COMPOSE) build simulator
 	@status=0; $(COMPOSE) run --rm -v "$(CURDIR)/simulation:/opt/capstone/simulation:ro" simulator || status=$$?; \
@@ -79,7 +82,7 @@ rqt: dev-image ## Инструменты rqt: изображения камер�
 	@scripts/gui.sh gui rqt
 
 rviz: dev-image ## RViz с конфигурацией проекта (rviz/capstone.rviz)
-	@scripts/gui.sh gui rviz2 -d /workspace/rviz/capstone.rviz
+	@scripts/gui.sh gui bash /workspace/scripts/rviz_warehouse.sh
 
 # G2, method B: training data (ml/perception/README.md).
 SAMPLES ?= 200
@@ -121,6 +124,25 @@ g2-dataset-splits: ## G2: записать и разметить все план
 		$(MAKE) --no-print-directory g2-dataset LAYOUT=$$layout RUN=$$layout SAMPLES=$(SAMPLES) && \
 		$(MAKE) --no-print-directory g2-labels RUN=$$layout || exit 1; \
 	done
+
+G3_RUN := $(COMPOSE) --profile train run --rm -w /workspace/ml/planning train
+
+g3-dataset: dirs ## G3: сгенерировать эпизоды и метки задержки в data/g3 (симулятор ml/planning/sim.py)
+	$(COMPOSE) --profile train build train
+	$(G3_RUN) python3 dataset.py
+
+g3-train: dirs ## G3: обучить CNN-стоимость метода B и абляцию без истории (TRAIN_ARGS=...)
+	$(COMPOSE) --profile train build train
+	$(G3_RUN) python3 train.py $(TRAIN_ARGS)
+	$(G3_RUN) python3 train.py --no-history $(TRAIN_ARGS)
+
+g3-eval: build ## G3: сравнить A, B и B без истории в замкнутом цикле на тестовых складах data/g3/test
+	$(DEV_RUN) '$(DEV_ENV) && cd ml/planning && python3 evaluate.py \
+		--replay /workspace/install/capstone_planning/lib/capstone_planning/planning_replay $(EVAL_ARGS)'
+
+g3-model: dirs ## G3: положить data/g3/models/latest в пакет capstone_planning (модель и эталон теста C++)
+	$(COMPOSE) --profile train build train
+	$(G3_RUN) python3 release_model.py
 
 down: ## Остановить все контейнеры проекта
 	$(COMPOSE) --profile dev --profile gui down --remove-orphans
@@ -201,3 +223,14 @@ fleet-build: ## Собрать распределение заявок, CBS/ECBS
 
 fleet-test: ## Испытать встречные доставки двух роботов; FLEET_METHOD=cbs|ecbs
 	@scripts/run_fleet_system.sh --method $(FLEET_METHOD) $(FLEET_ARGS)
+.PHONY: g1-localization
+g1-localization: dev-image ## Запустить классическую локализацию G1 с фиксированной картой склада
+	$(COMPOSE) run --rm dev bash -c '$(DEV_ENV) && exec ros2 launch capstone_localization warehouse_localization.launch.py'
+
+.PHONY: g2-classic g2-learned
+g2-classic: G2_METHOD := classical
+g2-learned: G2_METHOD := learned
+g2-classic: ## Запустить классический метод G2
+g2-learned: ## Запустить нейросетевой метод G2
+g2-classic g2-learned: dev-image
+	$(COMPOSE) run --rm dev bash -c '$(DEV_ENV) && exec ros2 launch capstone_perception perception.launch.py method:=$(G2_METHOD) target_frame:=odom'
