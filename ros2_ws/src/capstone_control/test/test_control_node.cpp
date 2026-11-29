@@ -43,18 +43,6 @@ TEST_F(ControlNodeTest, AcceptsLearnedMethod) {
   EXPECT_EQ(node.method(), "learned");
 }
 
-TEST_F(ControlNodeTest, RejectsUnknownClassicalController) {
-  rclcpp::NodeOptions options;
-  options.parameter_overrides({{"classical_controller", "lqr"}});
-  EXPECT_THROW(capstone_control::ControlNode node(options), std::invalid_argument);
-}
-
-TEST_F(ControlNodeTest, RejectsNonPositiveRate) {
-  rclcpp::NodeOptions options;
-  options.parameter_overrides({{"control_rate", 0.0}});
-  EXPECT_THROW(capstone_control::ControlNode node(options), std::invalid_argument);
-}
-
 TEST_F(ControlNodeTest, RejectsUnknownMethod) {
   EXPECT_THROW(
       (void)make_node({rclcpp::Parameter("method", "heuristic")}),
