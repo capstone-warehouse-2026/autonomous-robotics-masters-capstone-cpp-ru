@@ -19,6 +19,7 @@ def stamp(msg):
 GT_TOPIC = '/evaluation/ground_truth'
 GT_TYPE = 'nav_msgs/msg/Odometry'
 PILOT_EVIDENCE = 'evidence=nominal_pilot_not_training_or_scored'
+SEALED_PILOT = Path(__file__).with_name('train0_sealed_scoring_contract.json')
 
 
 def marked_pilot(bag):
@@ -32,8 +33,21 @@ def marked_pilot(bag):
     return False
 
 
-def dataset_source(split, bags, synthetic):
-    if any(marked_pilot(bag) for bag in bags) and split != 'pilot':
+def has_sealed_pilot_storage(*inventories):
+    """Identify byte-for-byte copies, including renamed storage and sidecars."""
+    contract = json.loads(SEALED_PILOT.read_text())
+    storage_hashes = {
+        digest
+        for capture in ('sealed_capture', 'rootless_repeat')
+        for name, digest in contract[capture]['sha256'].items()
+        if name.endswith('.db3')
+    }
+    return any(storage_hashes.intersection(files.values()) for files in inventories if files)
+
+
+def dataset_source(split, bags, synthetic, *inventories):
+    if split != 'pilot' and (any(marked_pilot(bag) for bag in bags)
+                             or has_sealed_pilot_storage(*inventories)):
         raise ValueError('Known pilot inputs require --split pilot; not train/validation/test')
     if synthetic:
         return 'synthetic_fixture'
@@ -95,13 +109,13 @@ def main():
     p.add_argument('--storage', default='sqlite3')
     args = p.parse_args()
     bags = [args.bag, args.ground_truth_bag] if args.ground_truth_bag else [args.bag]
-    source = dataset_source(args.split, bags, args.synthetic_fixture)
     if args.ground_truth_storage and not args.ground_truth_bag:
         p.error('--ground-truth-storage requires --ground-truth-bag')
     if args.ground_truth_bag and args.ground_truth_bag.resolve() == args.bag.resolve():
         p.error('Ground truth sidecar must be a separate bag')
     bag_hashes = inventory(args.bag)
     gt_hashes = inventory(args.ground_truth_bag) if args.ground_truth_bag else None
+    source = dataset_source(args.split, bags, args.synthetic_fixture, bag_hashes, gt_hashes)
     needed = {'/sensors/wheel_odom', '/sensors/imu', '/sensors/scan', '/map', '/tf_static'}
     messages = read_bag(args.bag, args.storage, needed if args.ground_truth_bag else needed | {GT_TOPIC},
                         exclude_embedded=bool(args.ground_truth_bag))
@@ -186,7 +200,7 @@ def main():
     if not counts['wheel'] or not counts['scan'] or not truth:
         raise ValueError('Required wheel/scan/GT stream missing')
     counts['ground_truth'] = len(truth)
-    with (args.output/'ground_truth.csv').open('w') as out:
+    with (args.output/'ground_truth.csv').open('w', newline='') as out:
         writer = csv.writer(out); writer.writerow(['stamp', 'x', 'y', 'yaw']); writer.writerows(truth)
     origin = grid.info.origin
     with (args.output/'map.txt').open('w') as out:

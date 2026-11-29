@@ -1,6 +1,9 @@
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -26,6 +29,8 @@
 #include <webots_ros2_driver/PluginInterface.hpp>
 #include <webots_ros2_driver/WebotsNode.hpp>
 
+#include "capstone_sim/simulation_pacer.hpp"
+
 namespace capstone_sim {
 namespace {
 
@@ -34,6 +39,39 @@ constexpr int motion_period_ms = 20;
 constexpr int scan_period_ms = 100;
 constexpr int64_t ns_per_ms = 1000000;
 constexpr double ns_to_seconds = 1e-9;
+
+// Private, optional source-side performance log. On the supported Linux host,
+// steady_clock is CLOCK_MONOTONIC and shares its epoch between the sensor plugin,
+// G1 and the observer (including containers on the same kernel). It is never
+// subtracted from a ROS simulation timestamp or compared across different hosts.
+class SensorPerformance {
+ public:
+  void open() {
+    const char *path = std::getenv("G1_SENSOR_PERFORMANCE_OUTPUT");
+    if (path == nullptr || *path == '\0') return;
+    stream_.open(path);
+    if (!stream_) throw std::runtime_error("Cannot open G1_SENSOR_PERFORMANCE_OUTPUT");
+    stream_ << "event,source_stamp_ns,received_sim_ns,steady_ns,duration_us,budget_us,outcome,accepted,fallback\n";
+  }
+
+  int64_t before_publish() const {
+    if (!stream_.is_open()) return 0;
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+  }
+
+  void published(const char *event, int64_t stamp, int64_t steady, int period_ms) {
+    if (!stream_.is_open()) return;
+    // Record after publish so buffered CSV I/O is outside the measured path.
+    stream_ << event << ',' << stamp << ',' << stamp << ',' << steady
+            << ",0," << period_ms * 1000 << ",published,1,0\n";
+    if (++rows_ % 100 == 0) stream_.flush();
+  }
+
+ private:
+  std::ofstream stream_;
+  std::size_t rows_ = 0;
+};
 
 const std::string &required(const Parameters &parameters, const std::string &key) {
   const auto value = parameters.find(key);
@@ -81,6 +119,16 @@ geometry_msgs::msg::TransformStamped static_transform(const std::string &child) 
 class LocalizationSensors : public webots_ros2_driver::PluginInterface {
  public:
   void init(webots_ros2_driver::WebotsNode *node, Parameters &parameters) override {
+    performance_.open();
+    if (const char *rate = std::getenv("G1_SIM_MAX_REALTIME_FACTOR"); rate != nullptr && *rate != '\0') {
+      std::size_t used = 0;
+      const auto factor = std::stod(rate, &used);
+      if (used != std::string(rate).size())
+        throw std::invalid_argument("Invalid G1_SIM_MAX_REALTIME_FACTOR");
+      pacer_ = SimulationPacer(factor);
+    }
+    if (pacer_.factor() > 0.)
+      RCLCPP_INFO(node->get_logger(), "Developer Webots pacing enabled: step factor %.3f, no catch-up bursts", pacer_.factor());
     const int basic_step = static_cast<int>(wb_robot_get_basic_time_step());
     if (basic_step <= 0 || motion_period_ms % basic_step != 0 || scan_period_ms % basic_step != 0) {
       throw std::runtime_error("LocalizationSensors: basicTimeStep must divide 20 ms and 100 ms");
@@ -148,6 +196,7 @@ class LocalizationSensors : public webots_ros2_driver::PluginInterface {
 
   void step() override {
     const int64_t now = simulation_time_ns();
+    pacer_.pace(now);
     if (now < last_step_) {
       reset(now);
     }
@@ -165,7 +214,9 @@ class LocalizationSensors : public webots_ros2_driver::PluginInterface {
         // Webots stores +FOV/2 first. ROS consumers expect increasing angles.
         std::reverse_copy(ranges, ranges + scan_.ranges.size(), scan_.ranges.begin());
         scan_.header.stamp = stamp;
+        const auto steady = performance_.before_publish();
         scan_pub_->publish(scan_);
+        performance_.published("scan_source_publish", now, steady, scan_period_ms);
       }
     }
   }
@@ -219,7 +270,9 @@ class LocalizationSensors : public webots_ros2_driver::PluginInterface {
       odom_.twist.twist = geometry_msgs::msg::Twist();
     }
     odom_.header.stamp = stamp;
+    const auto steady = performance_.before_publish();
     wheel_pub_->publish(odom_);
+    performance_.published("wheel_source_publish", now, steady, motion_period_ms);
   }
 
   void publish_imu(const rclcpp::Time &stamp) {
@@ -249,6 +302,8 @@ class LocalizationSensors : public webots_ros2_driver::PluginInterface {
   rclcpp::Publisher<sensor_msgs::msg::Imu>::SharedPtr imu_pub_;
   rclcpp::Publisher<sensor_msgs::msg::LaserScan>::SharedPtr scan_pub_;
   std::unique_ptr<tf2_ros::StaticTransformBroadcaster> static_tf_;
+  SensorPerformance performance_;
+  SimulationPacer pacer_;
 };
 
 class GroundTruth : public webots_ros2_driver::PluginInterface {

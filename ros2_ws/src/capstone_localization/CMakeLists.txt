@@ -25,17 +25,38 @@ target_link_libraries(localization_node ${PROJECT_NAME}_core)
 target_compile_options(localization_node PRIVATE -Wall -Wextra -Wpedantic)
 add_executable(localization_replay src/replay.cpp)
 target_link_libraries(localization_replay ${PROJECT_NAME}_core)
-install(TARGETS localization_replay localization_node DESTINATION lib/${PROJECT_NAME})
+add_executable(localization_metrics src/metrics.cpp)
+target_link_libraries(localization_metrics ${PROJECT_NAME}_core)
+target_compile_options(localization_metrics PRIVATE -Wall -Wextra -Wpedantic)
+add_executable(localization_runtime_metrics src/runtime_metrics.cpp)
+target_compile_options(localization_runtime_metrics PRIVATE -Wall -Wextra -Wpedantic)
+add_executable(localization_runtime_observer src/runtime_observer.cpp)
+target_include_directories(localization_runtime_observer PRIVATE include)
+ament_target_dependencies(localization_runtime_observer rclcpp nav_msgs geometry_msgs)
+target_compile_options(localization_runtime_observer PRIVATE -Wall -Wextra -Wpedantic)
+install(TARGETS localization_replay localization_node localization_metrics
+  localization_runtime_metrics localization_runtime_observer DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY launch maps DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   find_package(ament_cmake_ros REQUIRED)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME localization_metrics_cli
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/check_metrics.py
+    $<TARGET_FILE:localization_metrics>)
+  add_test(NAME localization_runtime_metrics_cli
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/check_runtime_metrics.py
+    $<TARGET_FILE:localization_runtime_metrics>)
   ament_add_ros_isolated_gtest(test_localization_node test/test_localization_node.cpp)
   # An inherited Docker domain would disable the runner's automatic isolation.
   set_tests_properties(test_localization_node PROPERTIES
     ENVIRONMENT_MODIFICATION "ROS_DOMAIN_ID=unset:")
   target_link_libraries(test_localization_node ${PROJECT_NAME}_core)
+  ament_add_ros_isolated_gtest(test_runtime_telemetry test/test_runtime_telemetry.cpp)
+  set_tests_properties(test_runtime_telemetry PROPERTIES
+    ENVIRONMENT_MODIFICATION "ROS_DOMAIN_ID=unset:")
+  target_link_libraries(test_runtime_telemetry ${PROJECT_NAME}_core)
   ament_add_gtest(test_estimator test/test_estimator.cpp)
   target_link_libraries(test_estimator ${PROJECT_NAME}_core)
 endif()
