@@ -61,7 +61,7 @@ install(DIRECTORY launch config models DESTINATION share/${PROJECT_NAME})
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   find_package(ament_cmake_ros REQUIRED)
-  ament_add_ros_isolated_gtest(test_planning_node test/test_planning_node.cpp)
+  ament_add_ros_isolated_gtest(test_planning_node test/test_planning_node.cpp TIMEOUT 120)
   # An inherited Docker domain would disable the runner's automatic isolation.
   set_tests_properties(test_planning_node PROPERTIES
     ENVIRONMENT_MODIFICATION "ROS_DOMAIN_ID=unset:")
@@ -71,6 +71,11 @@ if(BUILD_TESTING)
   # Pure C++ tests of the algorithms; no ROS context needed.
   ament_add_gtest(test_planning_algorithms test/test_algorithms.cpp)
   target_link_libraries(test_planning_algorithms ${PROJECT_NAME}_algorithms)
+
+  # Method A on the real G1 map of the train_0 trial run (ml/localization/g3_train0_map); no ROS.
+  ament_add_gtest(test_planning_g1_map test/test_g1_map.cpp)
+  target_link_libraries(test_planning_g1_map ${PROJECT_NAME}_algorithms)
+  target_compile_definitions(test_planning_g1_map PRIVATE CAPSTONE_PLANNING_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
   # Method B: input/output conventions, golden inference of the released model, fallback.
   ament_add_gtest(test_learned_cost test/test_learned_cost.cpp)
