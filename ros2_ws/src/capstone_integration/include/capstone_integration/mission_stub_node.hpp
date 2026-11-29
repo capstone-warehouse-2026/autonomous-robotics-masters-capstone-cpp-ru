@@ -11,6 +11,7 @@
 #include <nav_msgs/msg/path.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_action/rclcpp_action.hpp>
+#include <std_msgs/msg/bool.hpp>
 
 #include "capstone_integration/jobs.hpp"
 #include "capstone_integration/kinematics.hpp"
@@ -62,6 +63,7 @@ class MissionStubNode : public rclcpp::Node {
   std::string scenario_id_{"S1"};
   std::string jobs_file_;
   bool auto_start_{true};
+  bool ready_signal_{false};
 
   std::vector<Job> jobs_;
   std::vector<bool> released_;
@@ -88,6 +90,7 @@ class MissionStubNode : public rclcpp::Node {
   double distance_m_{0.0};
 
   rclcpp::Subscription<geometry_msgs::msg::PoseWithCovarianceStamped>::SharedPtr pose_sub_;
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr ready_sub_;
   rclcpp::Publisher<diagnostic_msgs::msg::DiagnosticArray>::SharedPtr status_pub_;
   PathClient::SharedPtr path_client_;
   FollowClient::SharedPtr follow_client_;

@@ -48,6 +48,10 @@ MissionStubNode::MissionStubNode(const rclcpp::NodeOptions &options)
   scenario_id_ = declare_parameter<std::string>("scenario_id", "S1");
   jobs_file_ = declare_parameter<std::string>("jobs_file", "");
   auto_start_ = declare_parameter<bool>("auto_start", true);
+  const std::string method = declare_parameter<std::string>("method", "classical");
+  if (method != "classical" && method != "learned") {
+    throw std::invalid_argument("mission_stub: method must be classical or learned");
+  }
 
   if (!(service_time_s_ >= 0.0) || !(mission_timeout_s_ > 0.0)) {
     throw std::invalid_argument("mission_stub: service_time_s >= 0 and mission_timeout_s > 0");
@@ -74,6 +78,12 @@ MissionStubNode::MissionStubNode(const rclcpp::NodeOptions &options)
       });
   status_pub_ = create_publisher<diagnostic_msgs::msg::DiagnosticArray>(
       "/mission/status", rclcpp::QoS(10).reliable());
+  ready_sub_ = create_subscription<std_msgs::msg::Bool>(
+      "/system/ready", rclcpp::QoS(1).reliable(), [this](const std_msgs::msg::Bool &message) {
+        if (message.data) {
+          ready_signal_ = true;
+        }
+      });
 
   path_client_ = rclcpp_action::create_client<ComputePath>(this, "/planning/compute_path");
   follow_client_ = rclcpp_action::create_client<FollowPath>(this, "/control/follow_path");
@@ -106,7 +116,7 @@ void MissionStubNode::tick() {
   if (finished_) {
     return;
   }
-  if (auto_start_ && !started_) {
+  if (!started_ && (auto_start_ || ready_signal_)) {
     start_time_ = now();
     started_ = true;
     RCLCPP_INFO(get_logger(), "episode %s started with %zu jobs", episode_id_.c_str(),
@@ -123,7 +133,7 @@ void MissionStubNode::tick() {
 
   switch (state_) {
     case State::Init:
-      if (auto_start_ && has_pose_ && path_client_->action_server_is_ready() &&
+      if ((auto_start_ || ready_signal_) && has_pose_ && path_client_->action_server_is_ready() &&
           follow_client_->action_server_is_ready()) {
         state_ = State::Idle;
       }

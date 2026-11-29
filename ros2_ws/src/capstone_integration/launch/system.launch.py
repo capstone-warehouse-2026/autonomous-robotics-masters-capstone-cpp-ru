@@ -43,6 +43,11 @@ def generate_launch_description():
     start_localization = LaunchConfiguration('start_localization')
     start_planning = LaunchConfiguration('start_planning')
     publish_stub_localization = LaunchConfiguration('publish_stub_localization')
+    localization_method = LaunchConfiguration('localization_method')
+    perception_method = LaunchConfiguration('perception_method')
+    planning_method = LaunchConfiguration('planning_method')
+    control_method = LaunchConfiguration('control_method')
+    mission_method = LaunchConfiguration('mission_method')
     autostart_mission = LaunchConfiguration('autostart_mission')
     episode_id = LaunchConfiguration('episode_id')
     results_dir = LaunchConfiguration('results_dir')
@@ -68,6 +73,16 @@ def generate_launch_description():
                               description='false when G1 localization is running'),
         DeclareLaunchArgument('start_planning', default_value='false',
                               description='start the real G3 planning node'),
+        DeclareLaunchArgument('localization_method', default_value='classical',
+                              description='G1 method: classical | learned'),
+        DeclareLaunchArgument('perception_method', default_value='classical',
+                              description='G2 method: classical | learned'),
+        DeclareLaunchArgument('planning_method', default_value='classical',
+                              description='G3 method: classical | learned'),
+        DeclareLaunchArgument('control_method', default_value='classical',
+                              description='G4 label; the placeholder follower is not learned'),
+        DeclareLaunchArgument('mission_method', default_value='classical',
+                              description='G5 label; the placeholder mission is not learned'),
         DeclareLaunchArgument('autostart_mission', default_value='true',
                               description='start the episode without an external command'),
         DeclareLaunchArgument('episode_id', default_value='stub-001',
@@ -96,7 +111,7 @@ def generate_launch_description():
             condition=IfCondition(start_localization),
             parameters=[{
                 'use_sim_time': use_sim_time,
-                'method': 'classical',
+                'method': localization_method,
                 'initial_x': -8.0,
                 'initial_y': 0.0,
                 'initial_yaw': 0.0,
@@ -117,7 +132,7 @@ def generate_launch_description():
             executable='drive_stub_node',
             name='drive_stub',
             output='screen',
-            parameters=[params, {'use_sim_time': use_sim_time}],
+            parameters=[params, {'use_sim_time': use_sim_time, 'method': control_method}],
         ),
         # PLACEHOLDER G5: one fixed job and the episode CSV.
         Node(
@@ -129,6 +144,7 @@ def generate_launch_description():
             parameters=[params, {
                 'use_sim_time': use_sim_time,
                 'auto_start': autostart_mission,
+                'method': mission_method,
                 'episode_id': episode_id,
                 'results_dir': results_dir,
                 'jobs_file': PathJoinSubstitution(
@@ -160,12 +176,12 @@ def generate_launch_description():
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(perception_launch),
             condition=IfCondition(start_perception),
-            launch_arguments={'method': 'classical', 'target_frame': 'odom'}.items(),
+            launch_arguments={'method': perception_method, 'target_frame': 'odom'}.items(),
         ),
         # Real G3 planning: /planning/compute_path action server.
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(planning_launch),
             condition=IfCondition(start_planning),
-            launch_arguments={'method': 'classical'}.items(),
+            launch_arguments={'method': planning_method}.items(),
         ),
     ])
