@@ -45,6 +45,7 @@ WorldStubNode::WorldStubNode(const rclcpp::NodeOptions &options)
   map_origin_x_ = declare_parameter<double>("map_origin_x", -10.0);
   map_origin_y_ = declare_parameter<double>("map_origin_y", -10.0);
   publish_localization_ = declare_parameter<bool>("publish_localization", true);
+  publish_map_ = declare_parameter<bool>("publish_map", true);
 
   if (odom_rate <= 0.0 || scan_rate <= 0.0 || map_resolution_ <= 0.0 || map_width_m_ <= 0.0 ||
       map_height_m_ <= 0.0) {
@@ -64,9 +65,10 @@ WorldStubNode::WorldStubNode(const rclcpp::NodeOptions &options)
         }
       });
 
-  map_pub_ = create_publisher<nav_msgs::msg::OccupancyGrid>(
-      "/map", rclcpp::QoS(1).reliable().transient_local());
-
+  if (publish_map_) {
+    map_pub_ = create_publisher<nav_msgs::msg::OccupancyGrid>(
+        "/map", rclcpp::QoS(1).reliable().transient_local());
+  }
   if (publish_localization_) {
     wheel_odom_pub_ = create_publisher<nav_msgs::msg::Odometry>("/sensors/wheel_odom", 10);
     state_odom_pub_ = create_publisher<nav_msgs::msg::Odometry>(
@@ -97,13 +99,15 @@ WorldStubNode::WorldStubNode(const rclcpp::NodeOptions &options)
     odom_timer_ = create_wall_timer(odom_period, [this]() { publish_odometry(); });
     scan_timer_ = create_wall_timer(scan_period, [this]() { publish_scan_and_pose(); });
   }
-  // Three attempts: /map uses transient_local, but a late subscriber still needs the sample.
-  map_timer_ = create_wall_timer(500ms, [this]() {
-    publish_map();
-    if (++map_publish_count_ >= 3) {
-      map_timer_->cancel();
-    }
-  });
+  if (publish_map_) {
+    // Three attempts: /map uses transient_local, but a late subscriber still needs the sample.
+    map_timer_ = create_wall_timer(500ms, [this]() {
+      publish_map();
+      if (++map_publish_count_ >= 3) {
+        map_timer_->cancel();
+      }
+    });
+  }
 
   RCLCPP_WARN(get_logger(),
               "PLACEHOLDER G1: dead-reckoning sensors and localization from /cmd_vel; "
@@ -203,6 +207,9 @@ void WorldStubNode::publish_scan_and_pose() {
 }
 
 void WorldStubNode::publish_map() {
+  if (!publish_map_ || !map_pub_) {
+    return;
+  }
   const auto width = static_cast<std::uint32_t>(std::lround(map_width_m_ / map_resolution_));
   const auto height = static_cast<std::uint32_t>(std::lround(map_height_m_ / map_resolution_));
 

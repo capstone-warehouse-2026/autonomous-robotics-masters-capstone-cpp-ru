@@ -37,6 +37,16 @@ def launch_setup(context, *args, **kwargs):
         raise RuntimeError(f"unknown config '{config}': expected one of {sorted(CONFIG_METHODS)}")
     localization, perception, planning, control, mission = CONFIG_METHODS[config]
 
+    stub_localization = LaunchConfiguration('publish_stub_localization').perform(context) == 'true'
+    stub_planning = LaunchConfiguration('start_path_stub').perform(context) == 'true'
+    placeholders = []
+    if stub_localization:
+        placeholders += ['g1_sensors', 'g1_localization']
+    if stub_planning:
+        placeholders.append('g3_planning')
+    placeholders += ['g4_control', 'g5_mission']
+    placeholder_components = ';'.join(placeholders)
+
     integration = os.path.join(get_package_share_directory('capstone_integration'), 'launch',
                                'system.launch.py')
     actions = [
@@ -58,6 +68,11 @@ def launch_setup(context, *args, **kwargs):
                 'use_sim_time': LaunchConfiguration('use_sim_time'),
                 'start_localization': LaunchConfiguration('start_localization'),
                 'publish_stub_localization': LaunchConfiguration('publish_stub_localization'),
+                'use_warehouse_map': LaunchConfiguration('use_warehouse_map'),
+                'publish_map': LaunchConfiguration('publish_map'),
+                'jobs_file': LaunchConfiguration('jobs_file'),
+                'config_id': config,
+                'placeholder_components': placeholder_components,
                 'start_planning': LaunchConfiguration('start_planning'),
                 'start_path_stub': LaunchConfiguration('start_path_stub'),
                 'start_perception': LaunchConfiguration('start_perception'),
@@ -84,6 +99,8 @@ def launch_setup(context, *args, **kwargs):
 
 
 def generate_launch_description():
+    jobs_map = os.path.join(get_package_share_directory('capstone_integration'), 'config',
+                            'jobs_map.csv')
     return LaunchDescription([
         DeclareLaunchArgument('config', default_value='C0',
                               description='C0..C6: method of each component'),
@@ -91,10 +108,16 @@ def generate_launch_description():
         DeclareLaunchArgument('episode_id', default_value='g6-001'),
         DeclareLaunchArgument('results_dir', default_value='/workspace/results'),
         DeclareLaunchArgument('readiness_timeout', default_value='60.0'),
-        DeclareLaunchArgument('start_localization', default_value='true',
-                              description='run real G1 localization'),
+        DeclareLaunchArgument('start_localization', default_value='false',
+                              description='run real G1 localization without the warehouse map'),
         DeclareLaunchArgument('publish_stub_localization', default_value='false',
                               description='the stub publishes sensors/TF only when no real G1'),
+        DeclareLaunchArgument('use_warehouse_map', default_value='true',
+                              description='nav2 map_server + G1 warehouse localization'),
+        DeclareLaunchArgument('publish_map', default_value='false',
+                              description='false: map_server owns /map'),
+        DeclareLaunchArgument('jobs_file', default_value=jobs_map,
+                              description='job manifest in map coordinates'),
         DeclareLaunchArgument('start_planning', default_value='true',
                               description='run real G3 planning'),
         DeclareLaunchArgument('start_path_stub', default_value='false',

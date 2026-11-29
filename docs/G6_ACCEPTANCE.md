@@ -11,9 +11,9 @@
 | 1 | Чистая сборка всех компонентов | `make build` в Docker | `make build` | 17 пакетов, 0 ошибок | 17 пакетов, только warning в G1 | лог сборки | **пройдено** |
 | 2 | Тесты компонентов | `make test PKG=...` | G1 17, G2 37, G3 45, G4 safety 54, G5 mission 49, benchmark 24, system_test 7, bringup 8, integration 60 | 0 падений | все 0 падений | `build/*/test_results` | **пройдено** |
 | 3 | Интерфейсы по `INTERFACES.md` | `graph_audit` на живом стеке | `ros2 run capstone_integration graph_audit` | все контракты зелёные | `/sensors/scan` frame `lidar_link` вместо `base_link`; `/localization/pose` 41 Гц; `/perception/obstacles` 6.4 Гц | `results/real-1/audit.json` | **не пройдено** |
-| 4 | Готовность входов до старта миссии | `system_readiness` ждёт clock/odom/pose/obstacles/map/actions | `ros2 launch capstone_bringup system.launch.py config:=C0` | `SYSTEM READY` | узел реализован и покрыт тестами; в живом прогоне ждал карту | лог launch | **пройдено** (узел), live — частично |
-| 5 | C0–C6 без правки исходников | профили методов в bringup | `config:=C0..C6` | методы переключаются параметрами | профили реализованы; C4/C6 предупреждают, что G4-узла нет | лог launch | **не проверено** (нет G4) |
-| 6 | Полный цикл заявки (S1, C0) | миссия 6 заявок | `tools/run_series.sh` / `system.launch.py` | 6/6 доставок | реальный прогон: локализация G1 разошлась на ~4 м, safety остановил, CSV нет | `docs/INTEGRATION_MERGE_NOTES.md` | **не пройдено** |
+| 4 | Готовность входов до старта миссии | `system_readiness` ждёт clock/odom/pose/obstacles/map/actions | `ros2 launch capstone_bringup system.launch.py config:=C0` | `SYSTEM READY` | в обоих прогонах C0: `SYSTEM READY: clock=advancing odom=ok pose=ok obstacles=ok map=present actions=planning/control` | лог launch | **пройдено** |
+| 5 | C0–C6 без правки исходников | профили методов в bringup | `config:=C0..C6` | методы переключаются параметрами | C0 запускается; C4/C6 предупреждают, что ROS-узла G4 нет | лог launch | **не проверено** (C4/C6), C0 — см. п. 6 |
+| 6 | Полный цикл заявки (S1, C0) | миссия 6 заявок с настоящими G1/G2/G3 и safety | `system.launch.py config:=C0` | 6/6 доставок в каждом эпизоде | `c0-s1`: `SUCCESS`, 6/6 вовремя, 208.784 с, 76.97 м; `c0-s1b`: `TIMEOUT`, 0/6, `COLLISION_RISK` | `docs/results/c0_s1_success.csv`, `c0_s1_timeout.csv` | **не пройдено** (1 из 2; нет воспроизводимости) |
 | 7 | Обнаружение препятствия и остановка | safety по лидару | реальный прогон | остановка без столкновения | `halt: COLLISION_RISK`, робот остановлен | лог safety | **пройдено** |
 | 8 | Перепланирование | G3 после обновления карты | реальный прогон | новый путь | G3 опубликовал «last planned path is blocked, replanning needed»; миссия не запросила новый путь | лог G3 | **не пройдено** (нет recovery у G5-заглушки) |
 | 9 | Отказ: пропадание датчика | инжектор | `tools/run_faults.sh` | стоп ≤ 300 мс, `STALE_SCAN` | 0.347 с, `STALE_SCAN`, восстановление | `docs/results/faults.csv` | **пройдено** |
@@ -35,9 +35,11 @@
 
 - Инженерная часть G6 готова: сборка, тесты, аудит, профили C0–C6, готовность, серия,
   агрегатор, стенд отказов, документы.
+- **C0 S1 прошёл один раз полностью** (6/6, 208.8 с) с настоящими картой, G1, G2, G3 и safety.
+  Второй прогон остановился `COLLISION_RISK` и не восстановился — воспроизводимости нет.
 - Системная приёмка не достигнута по трём причинам, и все они вне G6:
-  1. локализация G1 расходится (~4 м) на новой симуляции — миссия S1 не завершается;
-  2. нет ROS-узла G4 (FollowPath) — C4/C6 невозможны, в прогонах стоит заглушка;
+  1. нестабильная локализация/остановка C0 (эпизодически);
+  2. нет ROS-узла G4 (FollowPath) — C4/C6 невозможны;
   3. safety не обнаруживает заморозку `/clock` — одно из пяти обязательных испытаний не проходит.
 - Пункты «560 прогонов» и «50 отказов» нельзя закрыть без исправления 1–3; в матрице они
   честно стоят как «не проверено».

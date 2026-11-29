@@ -1,0 +1,10 @@
+# Job manifest in the frozen warehouse map frame (warehouse-map.yaml).
+# map(0,0) = Webots(-8,0); stations are shifted by +8 m in x:
+# STATION_1 (-8.8,7.5) -> (-0.8,7.5), STATION_5 (-1,8.8) -> (7,8.8), etc.
+job_id,pickup_x,pickup_y,dropoff_x,dropoff_y,release_s,due_s
+j1,-0.8,7.5,7.0,8.8,0,120
+j2,7.0,8.8,16.8,7.5,20,120
+j3,16.8,7.5,16.8,-7.5,50,120
+j4,16.8,-7.5,7.0,-8.8,80,120
+j5,7.0,-8.8,-0.8,-7.5,120,120
+j6,-0.8,-7.5,-0.8,7.5,160,120

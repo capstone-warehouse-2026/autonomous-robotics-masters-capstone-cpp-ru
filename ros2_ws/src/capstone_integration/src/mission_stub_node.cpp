@@ -45,6 +45,8 @@ MissionStubNode::MissionStubNode(const rclcpp::NodeOptions &options)
   results_dir_ = declare_parameter<std::string>("results_dir", "/workspace/results");
   episode_id_ = declare_parameter<std::string>("episode_id", "stub-001");
   config_id_ = declare_parameter<std::string>("config_id", "SKELETON");
+  placeholder_components_ = declare_parameter<std::string>(
+      "placeholder_components", "g1_sensors;g1_localization;g3_planning;g4_control;g5_mission");
   scenario_id_ = declare_parameter<std::string>("scenario_id", "S1");
   jobs_file_ = declare_parameter<std::string>("jobs_file", "");
   auto_start_ = declare_parameter<bool>("auto_start", true);
@@ -338,6 +340,7 @@ void MissionStubNode::write_episode() {
   record.collision_count = 0;
   record.distance_m = distance_m_;
   record.deadline_misses = std::max(0, record.released - record.on_time);
+  record.placeholder_components = placeholder_components_;
 
   try {
     const std::filesystem::path directory =

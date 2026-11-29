@@ -32,6 +32,8 @@ def generate_launch_description():
                                      'perception.launch.py')
     planning_launch = os.path.join(get_package_share_directory('capstone_planning'), 'launch',
                                    'planning.launch.py')
+    warehouse_launch = os.path.join(get_package_share_directory('capstone_localization'), 'launch',
+                                    'warehouse_localization.launch.py')
 
     use_sim_time = LaunchConfiguration('use_sim_time')
     start_safety = LaunchConfiguration('start_safety')
@@ -48,6 +50,11 @@ def generate_launch_description():
     planning_method = LaunchConfiguration('planning_method')
     control_method = LaunchConfiguration('control_method')
     mission_method = LaunchConfiguration('mission_method')
+    use_warehouse_map = LaunchConfiguration('use_warehouse_map')
+    publish_map = LaunchConfiguration('publish_map')
+    jobs_file = LaunchConfiguration('jobs_file')
+    config_id = LaunchConfiguration('config_id')
+    placeholder_components = LaunchConfiguration('placeholder_components')
     autostart_mission = LaunchConfiguration('autostart_mission')
     episode_id = LaunchConfiguration('episode_id')
     results_dir = LaunchConfiguration('results_dir')
@@ -83,6 +90,19 @@ def generate_launch_description():
                               description='G4 label; the placeholder follower is not learned'),
         DeclareLaunchArgument('mission_method', default_value='classical',
                               description='G5 label; the placeholder mission is not learned'),
+        DeclareLaunchArgument('use_warehouse_map', default_value='false',
+                              description='start nav2 map_server + G1 warehouse localization'),
+        DeclareLaunchArgument('publish_map', default_value='true',
+                              description='false when nav2 map_server owns /map'),
+        DeclareLaunchArgument('jobs_file',
+                              default_value=PathJoinSubstitution(
+                                  [FindPackageShare('capstone_integration'), 'config', 'jobs.csv']),
+                              description='job manifest; jobs_map.csv for warehouse map coordinates'),
+        DeclareLaunchArgument('config_id', default_value='SKELETON',
+                              description='C0..C6 label written to the episode CSV'),
+        DeclareLaunchArgument('placeholder_components',
+                              default_value='g1_sensors;g1_localization;g3_planning;g4_control;g5_mission',
+                              description='components that are still stubs in this run'),
         DeclareLaunchArgument('autostart_mission', default_value='true',
                               description='start the episode without an external command'),
         DeclareLaunchArgument('episode_id', default_value='stub-001',
@@ -100,7 +120,13 @@ def generate_launch_description():
                 'use_sim_time': use_sim_time,
                 'publish_localization': ParameterValue(publish_stub_localization,
                                                        value_type=bool),
+                'publish_map': ParameterValue(publish_map, value_type=bool),
             }],
+        ),
+        # Real G1 localization with the frozen warehouse map (map_server owns /map).
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(warehouse_launch),
+            condition=IfCondition(use_warehouse_map),
         ),
         # Real G1 localization: sensors come from the simulator adapter.
         Node(
@@ -145,10 +171,11 @@ def generate_launch_description():
                 'use_sim_time': use_sim_time,
                 'auto_start': autostart_mission,
                 'method': mission_method,
+                'config_id': config_id,
+                'placeholder_components': placeholder_components,
                 'episode_id': episode_id,
                 'results_dir': results_dir,
-                'jobs_file': PathJoinSubstitution(
-                    [FindPackageShare('capstone_integration'), 'config', 'jobs.csv']),
+                'jobs_file': jobs_file,
             }],
         ),
         # Fault injector for the fault suite (docs/INTERFACES.md, fault table).

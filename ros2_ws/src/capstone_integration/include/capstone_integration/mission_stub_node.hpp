@@ -60,6 +60,8 @@ class MissionStubNode : public rclcpp::Node {
   std::string results_dir_{"/workspace/results"};
   std::string episode_id_{"stub-001"};
   std::string config_id_{"SKELETON"};
+  std::string placeholder_components_{
+      "g1_sensors;g1_localization;g3_planning;g4_control;g5_mission"};
   std::string scenario_id_{"S1"};
   std::string jobs_file_;
   bool auto_start_{true};
