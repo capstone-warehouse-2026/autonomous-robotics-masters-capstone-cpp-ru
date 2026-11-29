@@ -17,8 +17,8 @@
       <wheelRadius>0.0985</wheelRadius>
       <wheelSeparation>0.4044</wheelSeparation>
       <lidar>capstone lidar</lidar>
-      <!-- TiagoBase lidarSlot pose (0.202 0 -0.004) + Lidar pose (0 0 0.224). -->
-      <lidarTranslation>0.202 0 0.22</lidarTranslation>
+      <!-- TiagoBase lidarSlot pose (0.202 0 -0.004) + Lidar pose (0.198 0 0.059). -->
+      <lidarTranslation>0.4 0 0.055</lidarTranslation>
       <accelerometer>accelerometer</accelerometer>
       <gyro>gyro</gyro>
     </plugin>
