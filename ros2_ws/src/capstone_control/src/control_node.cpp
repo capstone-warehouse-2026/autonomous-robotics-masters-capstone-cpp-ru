@@ -63,16 +63,43 @@ ControlNode::ControlNode(const rclcpp::NodeOptions &options)
   }
   period_ = 1.0 / rate;
 
+  // A fleet may require tighter stops than the single-robot contract. Keep the
+  // existing defaults and configure both the tracker and the completion checker.
+  GoalTolerance tolerance;
+  tolerance.xy = declare_parameter<double>("goal_xy_tolerance", tolerance.xy);
+  tolerance.yaw = declare_parameter<double>("goal_yaw_tolerance", tolerance.yaw);
+  PurePursuitParams pursuit;
+  pursuit.final_position_tolerance = declare_parameter<double>(
+      "pursuit.final_position_tolerance", pursuit.final_position_tolerance);
+  pursuit.final_yaw_tolerance = declare_parameter<double>(
+      "pursuit.final_yaw_tolerance", pursuit.final_yaw_tolerance);
+  pursuit.rotate_in_place_angle = declare_parameter<double>(
+      "pursuit.rotate_in_place_angle", pursuit.rotate_in_place_angle);
+  pursuit.lookahead = declare_parameter<double>("pursuit.lookahead", pursuit.lookahead);
+  pursuit.max_speed = declare_parameter<double>("pursuit.max_speed", pursuit.max_speed);
+  for (double value : {tolerance.xy, tolerance.yaw, pursuit.final_position_tolerance,
+                       pursuit.final_yaw_tolerance, pursuit.rotate_in_place_angle,
+                       pursuit.lookahead, pursuit.max_speed}) {
+    if (!std::isfinite(value) || value <= 0.0) {
+      throw std::invalid_argument("goal and pursuit parameters must be finite and positive");
+    }
+  }
+  if (classical_controller_ == "pure_pursuit" &&
+      (pursuit.final_position_tolerance > tolerance.xy ||
+       pursuit.final_yaw_tolerance > tolerance.yaw)) {
+    throw std::invalid_argument("pursuit must stop inside the goal checker tolerances");
+  }
+
   if (method_ == "classical") {
     std::unique_ptr<Controller> controller;
     if (classical_controller_ == "mpc") {
       controller = std::make_unique<MpcController>();
       params.require_perception = true;  // the MPC avoids obstacles: no driving on an old map
     } else {
-      controller = std::make_unique<PurePursuitController>();
+      controller = std::make_unique<PurePursuitController>(pursuit);
     }
     session_ = std::make_unique<FollowPathSession>(std::move(controller), CommandLimits{},
-                                                   GoalTolerance{}, ProgressParams{}, params);
+                                                   tolerance, ProgressParams{}, params);
   }
 
   tf_buffer_ = std::make_shared<tf2_ros::Buffer>(get_clock());

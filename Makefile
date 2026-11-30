@@ -218,7 +218,7 @@ FLEET_ARGS ?=
 .PHONY: fleet-setup fleet-build fleet-test
 fleet-setup: g5-system-setup ## Скачать Webots для физического испытания нескольких роботов
 
-fleet-build: ## Собрать распределение заявок, CBS/ECBS и исполнитель Nav2
+fleet-build: ## Собрать распределение заявок, CBS/ECBS, G4 и локализацию
 	@scripts/build_g5_system.sh capstone_fleet_runtime
 
 fleet-test: ## Испытать встречные доставки двух роботов; FLEET_METHOD=cbs|ecbs

@@ -14,10 +14,69 @@ import yaml
 
 
 class FleetRun(SystemRun):
+    def verify_execution_graph(self, robots):
+        """Check command ownership and per-robot actions before allowing movement."""
+        import rclpy
+        from rclpy.action.graph import get_action_server_names_and_types_by_node
+        from rclpy.context import Context
+        from rclpy.executors import SingleThreadedExecutor
+
+        context = Context()
+        rclpy.init(args=[], context=context, domain_id=self.args.domain)
+        node = rclpy.create_node('fleet_execution_contract', context=context)
+        executor = SingleThreadedExecutor(context=context)
+        executor.add_node(node)
+        expected_controller = 'control' if self.args.controller == 'g4' else 'controller_server'
+        expected_raw = 'control' if self.args.controller == 'g4' else 'nav2_contracts'
+        deadline = time.monotonic() + 20
+        report = {}
+        try:
+            while True:
+                self.check_stack()
+                report = {}
+                valid = True
+                nodes = node.get_node_names_and_namespaces()
+                for robot in robots:
+                    namespace = '/' + robot['id']
+                    entry = {}
+                    for topic, owner in [('control/cmd_vel_raw', expected_raw),
+                                         ('cmd_vel', 'safety_monitor')]:
+                        publishers = node.get_publishers_info_by_topic(namespace + '/' + topic)
+                        entry[topic] = [info.node_namespace + '/' + info.node_name
+                                        for info in publishers]
+                        valid &= entry[topic] == [namespace + '/' + owner]
+                    action = namespace + '/control/follow_path'
+                    servers = []
+                    for name, ns in nodes:
+                        if ns != namespace:
+                            continue
+                        actions = get_action_server_names_and_types_by_node(node, name, ns)
+                        if any(topic == action and 'nav2_msgs/action/FollowPath' in types
+                               for topic, types in actions):
+                            servers.append(ns + '/' + name)
+                    entry['follow_path_servers'] = servers
+                    valid &= servers == [namespace + '/' + expected_controller]
+                    report[robot['id']] = entry
+                # Absolute G4 endpoints would mix robots if remapping were missing.
+                valid &= not node.get_publishers_info_by_topic('/control/cmd_vel_raw')
+                if valid:
+                    (self.output / 'execution_graph.json').write_text(json.dumps(report, indent=2))
+                    print(f'Execution contract verified: {self.args.controller}, {len(robots)} robots',
+                          flush=True)
+                    return
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(f'Не выполнен контракт исполнителя флота: {report}')
+                executor.spin_once(timeout_sec=0.1)
+        finally:
+            executor.shutdown()
+            node.destroy_node()
+            rclpy.shutdown(context=context)
+
     def save_provenance(self):
         folders = ['simulation/fleet', 'ros2_ws/src/capstone_fleet',
                    'ros2_ws/src/capstone_fleet_runtime', 'ros2_ws/src/capstone_nav2',
-                   'ros2_ws/src/capstone_webots_bridge', 'ros2_ws/src/capstone_safety']
+                   'ros2_ws/src/capstone_webots_bridge', 'ros2_ws/src/capstone_safety',
+                   'ros2_ws/src/capstone_control']
         sources = [path for folder in folders for path in (ROOT / folder).rglob('*')
                    if path.is_file() and '__pycache__' not in path.parts]
         sources += [Path(__file__).resolve(), ROOT / 'scripts/warehouse_fleet.py',
@@ -38,6 +97,8 @@ class FleetRun(SystemRun):
             'code_commit': commit, 'worktree_dirty': bool(subprocess.check_output(
                 ['git', 'status', '--porcelain'], cwd=ROOT, text=True)),
             'method': self.args.method, 'weight': self.args.weight, 'world': self.args.world,
+            'controller': self.args.controller,
+            'g4_controller': 'pure_pursuit' if self.args.controller == 'g4' else None,
             'ros_domain_id': self.args.domain, 'webots': 'R2025a', 'versions': versions,
             'command': sys.argv,
             'source_sha256': {str(path.relative_to(ROOT)): hashlib.sha256(
@@ -59,7 +120,7 @@ class FleetRun(SystemRun):
         world = ROOT / 'simulation/fleet/warehouse.wbt'
         map_path = ROOT / 'simulation/fleet/map.yaml'
         if self.args.world == 'warehouse-tiago':
-            world, map_path = prepare_warehouse(self.output, scenario)
+            world, map_path = prepare_warehouse(self.output, scenario, self.args.controller)
         if self.args.dashboard:
             dashboard = self.start('dashboard', [
                 '/usr/bin/python3', ROOT / 'scripts/fleet_dashboard.py',
@@ -106,16 +167,19 @@ class FleetRun(SystemRun):
                 '-p', 'absolute_time:=true', '-p', 'enable_reset:=false', *bridge_parameters])
             self.start(name + '_nav2', [
                 'ros2', 'launch', 'capstone_nav2', 'fleet_robot.launch.py',
-                f'namespace:={name}', f'map:={map_path}',
+                f'namespace:={name}', f'map:={map_path}', f'controller:={self.args.controller}',
                 f'initial_x:={station["x"]}', f'initial_y:={station["y"]}',
                 f'initial_yaw:={station.get("yaw", 0.0)}', 'autostart:=false'])
-        names = [f'{robot["id"]}/{node}' for robot in robots
-                 for node in ['map_server', 'amcl', 'planner_server', 'controller_server']]
+        lifecycle_nodes = ['map_server', 'amcl', 'planner_server']
+        if self.args.controller == 'nav2':
+            lifecycle_nodes.append('controller_server')
+        names = [f'{robot["id"]}/{node}' for robot in robots for node in lifecycle_nodes]
         manager_groups = []
         for robot in robots:
             group = [name for name in names if name.startswith(robot['id'] + '/')]
             manager_groups.append((f'{robot["id"]}/lifecycle_fleet', group))
         self.wait_for_navigation(names, manager_groups)
+        self.verify_execution_graph(robots)
         for robot in robots:
             self.start(robot['id'] + '_diagnostics', [
                 'ros2', 'topic', 'echo', f'/{robot["id"]}/diagnostics',
@@ -162,6 +226,8 @@ class FleetRun(SystemRun):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--method', choices=['cbs', 'ecbs'], default='cbs')
+    parser.add_argument('--controller', choices=['g4', 'nav2'], default='g4',
+                        help='G4 Pure Pursuit или прежний исполнитель Nav2 RPP')
     parser.add_argument('--weight', type=float, default=1.5)
     parser.add_argument('--mode', choices=['delivery', 'cancel'], default='delivery')
     parser.add_argument('--world', choices=['fleet', 'warehouse-tiago'], default='fleet')

@@ -61,4 +61,20 @@ TEST_F(ControlNodeTest, RejectsUnknownMethod) {
   EXPECT_THROW(capstone_control::ControlNode node(options), std::invalid_argument);
 }
 
+TEST_F(ControlNodeTest, RejectsTrackerStoppingOutsideFleetGoalTolerance) {
+  rclcpp::NodeOptions options;
+  options.parameter_overrides({{"classical_controller", "pure_pursuit"},
+                              {"goal_xy_tolerance", 0.04}});
+  EXPECT_THROW(capstone_control::ControlNode node(options), std::invalid_argument);
+}
+
+TEST_F(ControlNodeTest, AcceptsConsistentTightFleetTolerances) {
+  rclcpp::NodeOptions options;
+  options.parameter_overrides({{"classical_controller", "pure_pursuit"},
+                              {"goal_xy_tolerance", 0.04},
+                              {"pursuit.final_position_tolerance", 0.03}});
+  capstone_control::ControlNode node(options);
+  EXPECT_TRUE(node.has_controller());
+}
+
 }  // namespace

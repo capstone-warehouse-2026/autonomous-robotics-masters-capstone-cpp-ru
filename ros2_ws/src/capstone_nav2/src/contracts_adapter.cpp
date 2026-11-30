@@ -37,8 +37,15 @@ void ContractsAdapter::read_parameters() {
 void ContractsAdapter::create_ros_interfaces() {
   tf_buffer_ = std::make_unique<tf2_ros::Buffer>(get_clock());
   tf_listener_ = std::make_unique<tf2_ros::TransformListener>(*tf_buffer_);
-  command_pub_ = create_publisher<geometry_msgs::msg::TwistStamped>(
-      "control/cmd_vel_raw", rclcpp::QoS(1).reliable());
+  // With G4 execution this node only adapts sensors/localization. G4 is then the
+  // sole raw-command publisher; the safety monitor remains the cmd_vel owner.
+  if (declare_parameter<bool>("forward_nav2_commands", true)) {
+    command_pub_ = create_publisher<geometry_msgs::msg::TwistStamped>(
+        "control/cmd_vel_raw", rclcpp::QoS(1).reliable());
+    command_sub_ = create_subscription<geometry_msgs::msg::Twist>(
+        "nav2/cmd_vel", rclcpp::QoS(1).reliable(),
+        [this](const geometry_msgs::msg::Twist &command) { on_command(command); });
+  }
   grid_pub_ = create_publisher<nav_msgs::msg::OccupancyGrid>(
       "perception/obstacles", rclcpp::QoS(1).reliable());
   pose_pub_ = create_publisher<geometry_msgs::msg::PoseWithCovarianceStamped>(
@@ -46,9 +53,6 @@ void ContractsAdapter::create_ros_interfaces() {
   initial_pose_pub_ = create_publisher<geometry_msgs::msg::PoseWithCovarianceStamped>(
       "initialpose", rclcpp::QoS(1).reliable());
   diagnostics_pub_ = create_publisher<diagnostic_msgs::msg::DiagnosticArray>("diagnostics", 10);
-  command_sub_ = create_subscription<geometry_msgs::msg::Twist>(
-      "nav2/cmd_vel", rclcpp::QoS(1).reliable(),
-      [this](const geometry_msgs::msg::Twist &command) { on_command(command); });
   scan_sub_ = create_subscription<sensor_msgs::msg::LaserScan>(
       "sensors/scan", rclcpp::SensorDataQoS(),
       [this](const sensor_msgs::msg::LaserScan &scan) { on_scan(scan); });

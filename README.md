@@ -221,7 +221,8 @@ flowchart LR
 
 **Три TIAGo в общем складе main:** `make fleet-warehouse FLEET_METHOD=cbs`
 или `FLEET_METHOD=ecbs`. Hungarian распределяет заявки, CBS/ECBS устраняет
-конфликты встречного и поперечного движения.
+конфликты встречного и поперечного движения. Пути исполняет G4 Pure Pursuit
+из обновлённого main; у каждого робота отдельный safety monitor.
 [Сценарий и независимая физическая проверка](docs/G5_WAREHOUSE_THREE.md).
 
 **Панель склада в браузере:** `make fleet-dashboard-live` запускает три TIAGo

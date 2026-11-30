@@ -54,6 +54,20 @@ TEST_F(AdapterTest, OnlyFreshCommandsAreStampedAndNoCmdVelPublisherExists) {
   EXPECT_EQ(received, 2);
   EXPECT_DOUBLE_EQ(last.twist.linear.x, 0.0);
 }
+
+TEST_F(AdapterTest, G4SensorAdapterHasNoCommandPublisherOrSubscription) {
+  rclcpp::NodeOptions options;
+  options.arguments({"--ros-args", "-r", "__ns:=/g4_sensor_adapter"});
+  options.parameter_overrides({{"forward_nav2_commands", false}});
+  auto sensor_adapter = std::make_shared<capstone_nav2::ContractsAdapter>(options);
+  executor.add_node(sensor_adapter);
+  spin_for(300ms);
+  EXPECT_EQ(driver->count_publishers("/g4_sensor_adapter/control/cmd_vel_raw"), 0U);
+  EXPECT_EQ(driver->count_subscribers("/g4_sensor_adapter/nav2/cmd_vel"), 0U);
+  EXPECT_EQ(driver->count_publishers("/g4_sensor_adapter/localization/pose"), 1U);
+  EXPECT_EQ(driver->count_publishers("/g4_sensor_adapter/perception/obstacles"), 1U);
+  executor.remove_node(sensor_adapter);
+}
 TEST_F(AdapterTest, ForwardsActualAmclMeasurementWithoutRestamping) {
   auto input = driver->create_publisher<geometry_msgs::msg::PoseWithCovarianceStamped>("amcl_pose", 1);
   int received = 0;

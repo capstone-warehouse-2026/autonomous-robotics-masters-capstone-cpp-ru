@@ -27,6 +27,7 @@
   <exec_depend>nav2_lifecycle_manager</exec_depend>
   <exec_depend>nav2_common</exec_depend>
   <exec_depend>capstone_safety</exec_depend>
+  <exec_depend>capstone_control</exec_depend>
   <test_depend>ament_cmake_gtest</test_depend>
   <export><build_type>ament_cmake</build_type></export>
 </package>

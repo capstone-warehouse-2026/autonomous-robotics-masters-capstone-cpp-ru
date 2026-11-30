@@ -10,7 +10,9 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def prepare_warehouse(output, scenario):
+def prepare_warehouse(output, scenario, controller='nav2'):
+    if controller not in ('nav2', 'g4'):
+        raise ValueError('controller must be nav2 or g4')
     source = ROOT / 'simulation/worlds/warehouse.wbt'
     text = source.read_text()
     marker = '\nTiagoBase {'
@@ -66,7 +68,8 @@ def prepare_warehouse(output, scenario):
         'map_to_webots_translation': [-8.0, 0.0, 0.0],
         'robots': names,
         'localization': 'AMCL on main warehouse map; encoder odometry',
-        'controller': 'Nav2 RPP with independent safety monitor per robot',
+        'controller': ('G4 Pure Pursuit' if controller == 'g4' else 'Nav2 RPP') +
+                      ' with independent safety monitor per robot',
     }, sort_keys=False))
     return world, map_path
 

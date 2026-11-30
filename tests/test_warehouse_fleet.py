@@ -49,6 +49,12 @@ class WarehouseFleetTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare_warehouse(self.output, self.scenario)
 
+    def test_records_actual_g4_execution_profile(self):
+        prepare_warehouse(self.output, self.scenario, controller='g4')
+        contract = yaml.safe_load((self.output / 'inputs/world_contract.yaml').read_text())
+        self.assertEqual(contract['controller'],
+                         'G4 Pure Pursuit with independent safety monitor per robot')
+
 
 if __name__ == '__main__':
     unittest.main()

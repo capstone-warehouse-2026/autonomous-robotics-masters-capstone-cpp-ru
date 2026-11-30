@@ -1,4 +1,4 @@
-"""Изолированный Nav2 одного робота флота в общей физической карте."""
+"""Локализация и исполнитель G4 (либо Nav2 baseline) одного робота флота."""
 
 from pathlib import Path
 import re
@@ -20,6 +20,9 @@ def launch_robot(context):
     initial_x = float(LaunchConfiguration('initial_x').perform(context))
     initial_y = float(LaunchConfiguration('initial_y').perform(context))
     initial_yaw = float(LaunchConfiguration('initial_yaw').perform(context))
+    executor = LaunchConfiguration('controller').perform(context)
+    if executor not in ('g4', 'nav2'):
+        raise ValueError('controller must be g4 or nav2')
     parameters = ParameterFile(RewrittenYaml(
         source_file=LaunchConfiguration('params_file'), root_key=namespace,
         convert_types=True, param_rewrites={
@@ -60,16 +63,35 @@ def launch_robot(context):
         package='nav2_planner', executable='planner_server', name='planner_server',
         namespace=namespace, output='screen', parameters=[parameters, sim_time],
         remappings=transforms + [('compute_path_to_pose', 'planning/compute_path')])
-    controller = Node(
-        package='nav2_controller', executable='controller_server', name='controller_server',
-        namespace=namespace, output='screen', parameters=[parameters, sim_time],
-        remappings=transforms + [('follow_path', 'control/follow_path'),
-                                 ('cmd_vel', 'nav2/cmd_vel')])
+    lifecycle_nodes = ['map_server', 'amcl', 'planner_server']
+    if executor == 'nav2':
+        controller = Node(
+            package='nav2_controller', executable='controller_server', name='controller_server',
+            namespace=namespace, output='screen', parameters=[parameters, sim_time],
+            remappings=transforms + [('follow_path', 'control/follow_path'),
+                                     ('cmd_vel', 'nav2/cmd_vel')])
+        lifecycle_nodes.append('controller_server')
+    else:
+        controller = Node(
+            package='capstone_control', executable='control_node', name='control',
+            namespace=namespace, output='screen', remappings=transforms + [
+                (name, f'/{namespace}{name}') for name in (
+                    '/state/odom', '/perception/obstacles',
+                    '/control/follow_path', '/control/cmd_vel_raw')],
+            parameters=[sim_time, {
+                'method': 'classical', 'classical_controller': 'pure_pursuit',
+                'goal_xy_tolerance': 0.04, 'goal_yaw_tolerance': 0.10,
+                'pursuit.final_position_tolerance': 0.03,
+                'pursuit.final_yaw_tolerance': 0.08,
+                'pursuit.rotate_in_place_angle': 0.15,
+                'pursuit.lookahead': 0.4, 'pursuit.max_speed': 0.35,
+            }])
     contracts = Node(
         package='capstone_nav2', executable='nav2_contracts', name='nav2_contracts',
         namespace=namespace, output='screen', remappings=transforms,
         parameters=[parameters, sim_time, {
-            'initial_x': initial_x, 'initial_y': initial_y, 'initial_yaw': initial_yaw}])
+            'initial_x': initial_x, 'initial_y': initial_y,
+            'initial_yaw': initial_yaw, 'forward_nav2_commands': executor == 'nav2'}])
     monitor = Node(
         package='capstone_safety', executable='safety_monitor_node', name='safety_monitor',
         namespace=namespace, output='screen', remappings=transforms + [
@@ -85,14 +107,15 @@ def launch_robot(context):
         namespace=namespace, output='screen', parameters=[sim_time, {
             'autostart': ParameterValue(LaunchConfiguration('autostart'), value_type=bool),
             'bond_timeout': 4.0,
-            'node_names': ['map_server', 'amcl', 'planner_server', 'controller_server']}])
+            'node_names': lifecycle_nodes}])
     return [map_server, localization, planner, controller, contracts, monitor, lifecycle]
 
 
 def generate_launch_description():
     package = Path(get_package_share_directory('capstone_nav2'))
     return LaunchDescription([
-        DeclareLaunchArgument('namespace', description='robot_1 или robot_2'),
+        DeclareLaunchArgument('namespace', description='Пространство имён одного робота'),
+        DeclareLaunchArgument('controller', default_value='g4', description='g4 | nav2'),
         DeclareLaunchArgument('map', description='Общая статическая карта YAML'),
         DeclareLaunchArgument('params_file',
                               default_value=str(package / 'config/navigation.yaml')),

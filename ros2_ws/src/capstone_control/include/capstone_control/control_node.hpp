@@ -26,6 +26,10 @@ namespace capstone_control {
 ///  - `classical_controller`: "mpc" (default) or "pure_pursuit" (no obstacle avoidance).
 ///  - `control_rate` (20 Hz), `max_data_age` (0.3 s), `tf_error_timeout` (2 s),
 ///    `obstacle_range` (3.5 m), `max_obstacles` (200).
+///  - `goal_xy_tolerance`, `goal_yaw_tolerance`: optional tighter completion checks.
+///  - `pursuit.*`: lookahead, max_speed, rotate_in_place_angle,
+///    final_position_tolerance and final_yaw_tolerance. Defaults are unchanged;
+///    fleet values are documented in docs/adr/0005-g4-fleet-execution.md.
 ///
 /// All the behaviour lives in FollowPathSession; the node feeds it odometry, TF and the
 /// obstacle grid every cycle and publishes the command to /control/cmd_vel_raw.
