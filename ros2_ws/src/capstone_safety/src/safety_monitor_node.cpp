@@ -105,7 +105,7 @@ SafetyMonitorNode::CallbackReturn SafetyMonitorNode::on_configure(const rclcpp_l
       "/control/cmd_vel_raw", rclcpp::QoS(1).reliable().durability_volatile(),
       [this](const geometry_msgs::msg::TwistStamped &msg) { on_cmd(msg); });
   odom_sub_ = create_subscription<nav_msgs::msg::Odometry>(
-      "/state/odom", rclcpp::QoS(5).reliable().durability_volatile(),
+      "/state/odom", rclcpp::SensorDataQoS(),
       [this](const nav_msgs::msg::Odometry &msg) { on_odom(msg); });
   scan_sub_ = create_subscription<sensor_msgs::msg::LaserScan>(
       "/sensors/scan", rclcpp::SensorDataQoS(),

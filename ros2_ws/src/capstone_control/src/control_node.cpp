@@ -1,39 +1,38 @@
 #include "capstone_control/control_node.hpp"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
+#include <cstdint>
+#include <functional>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
+#include <ament_index_cpp/get_package_share_directory.hpp>
+#include <diagnostic_msgs/msg/diagnostic_status.hpp>
+#include <diagnostic_msgs/msg/key_value.hpp>
+#include <geometry_msgs/msg/transform_stamped.hpp>
+#include <tf2/LinearMath/Matrix3x3.h>
+#include <tf2/LinearMath/Quaternion.h>
+#include <tf2/exceptions.h>
+#include <tf2/utils.h>
+#include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
+
 #include "capstone_control/mpc_controller.hpp"
+#include "capstone_control/ppo_controller.hpp"
 #include "capstone_control/pure_pursuit_controller.hpp"
 
-namespace capstone_control {
+using namespace std::chrono_literals;
 
+namespace capstone_control {
 namespace {
 
-constexpr const char *kPathFrame = "map";
-constexpr const char *kBaseFrame = "base_link";
-
-double yaw_of(const geometry_msgs::msg::Quaternion &q) {
-  return std::atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z));
+std::string default_model_path() {
+  return ament_index_cpp::get_package_share_directory("capstone_control") + "/models/ppo_policy.onnx";
 }
 
-Pose2D pose_of(const geometry_msgs::msg::Pose &p) {
-  return Pose2D{p.position.x, p.position.y, yaw_of(p.orientation)};
-}
-
-uint16_t error_code(FollowError error) {
-  using Result = nav2_msgs::action::FollowPath::Result;
-  switch (error) {
-    case FollowError::NONE: return Result::NONE;
-    case FollowError::INVALID_PATH: return Result::INVALID_PATH;
-    case FollowError::TF_ERROR: return Result::TF_ERROR;
-    case FollowError::NO_VALID_CONTROL: return Result::NO_VALID_CONTROL;
-    case FollowError::FAILED_TO_MAKE_PROGRESS: return Result::FAILED_TO_MAKE_PROGRESS;
-  }
-  return Result::UNKNOWN;
+rclcpp::QoS reliable_qos(std::size_t depth) {
+  return rclcpp::QoS(rclcpp::KeepLast(depth)).reliable().durability_volatile();
 }
 
 }  // namespace
@@ -41,228 +40,530 @@ uint16_t error_code(FollowError error) {
 ControlNode::ControlNode(const rclcpp::NodeOptions &options)
     : rclcpp::Node("control", options),
       method_(declare_parameter<std::string>("method", "classical")),
-      classical_controller_(declare_parameter<std::string>("classical_controller", "mpc")) {
+      model_path_(declare_parameter<std::string>("model_path", default_model_path())),
+      base_frame_(declare_parameter<std::string>("base_frame", "base_link")),
+      global_frame_(declare_parameter<std::string>("global_frame", "map")),
+      odom_topic_(declare_parameter<std::string>("odom_topic", "/state/odom")),
+      obstacles_topic_(declare_parameter<std::string>("obstacles_topic", "/perception/obstacles")),
+      command_topic_(declare_parameter<std::string>("command_topic", "/control/cmd_vel_raw")),
+      control_rate_hz_(declare_parameter<double>("control_rate_hz", 20.0)),
+      max_path_gap_(declare_parameter<double>("max_path_gap", 1.0)),
+      sensor_timeout_sec_(declare_parameter<double>("sensor_timeout_sec", 0.30)),
+      tf_failure_timeout_sec_(declare_parameter<double>("tf_failure_timeout_sec", 2.0)),
+      obstacle_threshold_(declare_parameter<double>("obstacle_threshold", 50.0)),
+      obstacle_max_range_(declare_parameter<double>("obstacle_max_range", 3.0)),
+      obstacle_stride_(declare_parameter<int>("obstacle_stride", 1)),
+      invalid_control_limit_(declare_parameter<int>("invalid_control_limit", 3)),
+      onnx_threads_(declare_parameter<int>("onnx_threads", 1)),
+      limiter_(CommandLimits{}),
+      goal_checker_(GoalTolerance{}),
+      progress_checker_(ProgressParams{}) {
   if (method_ != "classical" && method_ != "learned") {
     throw std::invalid_argument("method must be 'classical' or 'learned', got '" + method_ + "'");
   }
-  if (classical_controller_ != "mpc" && classical_controller_ != "pure_pursuit") {
-    throw std::invalid_argument("classical_controller must be 'mpc' or 'pure_pursuit', got '" +
-                                classical_controller_ + "'");
+  if (!(control_rate_hz_ > 0.0) || !(max_path_gap_ > 0.0) || !(sensor_timeout_sec_ > 0.0) ||
+      !(tf_failure_timeout_sec_ > 0.0) || !(obstacle_max_range_ > 0.0) || obstacle_stride_ < 1 ||
+      invalid_control_limit_ < 1 || onnx_threads_ < 1) {
+    throw std::invalid_argument("invalid capstone_control parameter");
   }
 
-  const double rate = declare_parameter<double>("control_rate", 20.0);
-  max_data_age_ = declare_parameter<double>("max_data_age", 0.3);
-  SessionParams params;
-  params.tf_error_timeout = declare_parameter<double>("tf_error_timeout", 2.0);
-  obstacle_filter_.max_range = declare_parameter<double>("obstacle_range", 3.5);
-  obstacle_filter_.max_points =
-      static_cast<std::size_t>(std::max<int64_t>(1, declare_parameter<int64_t>("max_obstacles", 200)));
-  if (!(rate > 0.0) || !(max_data_age_ > 0.0) || !(params.tf_error_timeout > 0.0) ||
-      !(obstacle_filter_.max_range > 0.0)) {
-    throw std::invalid_argument("control_rate, max_data_age, tf_error_timeout and obstacle_range must be > 0");
-  }
-  period_ = 1.0 / rate;
-
-  if (method_ == "classical") {
-    std::unique_ptr<Controller> controller;
-    if (classical_controller_ == "mpc") {
-      controller = std::make_unique<MpcController>();
-      params.require_perception = true;  // the MPC avoids obstacles: no driving on an old map
-    } else {
-      controller = std::make_unique<PurePursuitController>();
-    }
-    session_ = std::make_unique<FollowPathSession>(std::move(controller), CommandLimits{},
-                                                   GoalTolerance{}, ProgressParams{}, params);
+  if (method_ == "learned") {
+    auto policy = std::make_shared<PpoPolicy>(model_path_, onnx_threads_);
+    controller_ = std::make_unique<PpoController>(std::move(policy));
+  } else {
+    // Method A in the project is MPC. PurePursuitController remains available only as a
+    // separately testable temporary controller and is not selected for the final comparison.
+    controller_ = std::make_unique<MpcController>();
   }
 
+  use_sim_time_ = get_parameter("use_sim_time").as_bool();
   tf_buffer_ = std::make_shared<tf2_ros::Buffer>(get_clock());
   tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
 
+  command_pub_ = create_publisher<geometry_msgs::msg::TwistStamped>(command_topic_, reliable_qos(1));
+  diagnostics_pub_ = create_publisher<diagnostic_msgs::msg::DiagnosticArray>("/diagnostics", reliable_qos(10));
+
+  // SensorDataQoS accepts the simulator's BEST_EFFORT wheel odometry as well as a
+  // RELIABLE G1 state estimator publisher. The public topic remains /state/odom.
   odom_sub_ = create_subscription<nav_msgs::msg::Odometry>(
-      "/state/odom", rclcpp::QoS(5).reliable().durability_volatile(),
-      [this](nav_msgs::msg::Odometry::ConstSharedPtr msg) { on_odometry(std::move(msg)); });
-  grid_sub_ = create_subscription<nav_msgs::msg::OccupancyGrid>(
-      "/perception/obstacles", rclcpp::QoS(1).reliable().durability_volatile(),
-      [this](nav_msgs::msg::OccupancyGrid::ConstSharedPtr msg) { on_grid(std::move(msg)); });
-  cmd_pub_ = create_publisher<geometry_msgs::msg::TwistStamped>(
-      "/control/cmd_vel_raw", rclcpp::QoS(1).reliable().durability_volatile());
+      odom_topic_, rclcpp::SensorDataQoS(),
+      std::bind(&ControlNode::on_odom, this, std::placeholders::_1));
+  obstacles_sub_ = create_subscription<nav_msgs::msg::OccupancyGrid>(
+      obstacles_topic_, reliable_qos(1),
+      std::bind(&ControlNode::on_obstacles, this, std::placeholders::_1));
 
   action_server_ = rclcpp_action::create_server<FollowPath>(
       this, "/control/follow_path",
-      [this](const rclcpp_action::GoalUUID &uuid, std::shared_ptr<const FollowPath::Goal> goal) {
-        return handle_goal(uuid, std::move(goal));
-      },
-      [this](std::shared_ptr<GoalHandle> gh) { return handle_cancel(std::move(gh)); },
-      [this](std::shared_ptr<GoalHandle> gh) { handle_accepted(std::move(gh)); });
+      std::bind(&ControlNode::handle_goal, this, std::placeholders::_1, std::placeholders::_2),
+      std::bind(&ControlNode::handle_cancel, this, std::placeholders::_1),
+      std::bind(&ControlNode::handle_accepted, this, std::placeholders::_1));
 
-  timer_ = create_wall_timer(std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                 std::chrono::duration<double>(period_)),
-                             [this] { on_timer(); });
+  const auto period = std::chrono::duration<double>(1.0 / control_rate_hz_);
+  control_timer_ = create_wall_timer(
+      std::chrono::duration_cast<std::chrono::nanoseconds>(period),
+      std::bind(&ControlNode::control_tick, this));
+  diagnostics_timer_ = create_wall_timer(1s, std::bind(&ControlNode::publish_diagnostics, this));
+  last_tick_ = std::chrono::steady_clock::now();
+  last_clock_advance_ = last_tick_;
+  last_ros_time_sec_ = now().seconds();
 
-  RCLCPP_INFO(get_logger(), "FollowPath server started: method=%s%s", method_.c_str(),
-              session_ ? (", controller=" + classical_controller_).c_str()
-                       : " (no controller yet, goals are rejected)");
+  RCLCPP_INFO(get_logger(), "control ready: method=%s, action=/control/follow_path, output=%s, model=%s",
+              method_.c_str(), command_topic_.c_str(), method_ == "learned" ? model_path_.c_str() : "n/a");
 }
 
-void ControlNode::on_odometry(nav_msgs::msg::Odometry::ConstSharedPtr msg) {
-  odom_stamp_ = rclcpp::Time(msg->header.stamp, get_clock()->get_clock_type());
-  odom_ = std::move(msg);
-}
-
-void ControlNode::on_grid(nav_msgs::msg::OccupancyGrid::ConstSharedPtr msg) {
-  grid_.width = msg->info.width;
-  grid_.height = msg->info.height;
-  grid_.resolution = msg->info.resolution;
-  grid_.origin = pose_of(msg->info.origin);
-  grid_.data = msg->data;
-  grid_frame_ = msg->header.frame_id;
-  grid_stamp_ = rclcpp::Time(msg->header.stamp, get_clock()->get_clock_type());
-  have_grid_ = true;
-}
-
-bool ControlNode::perception_fresh(const rclcpp::Time &now) const {
-  return have_grid_ && is_valid(grid_) && odom_ && grid_frame_ == odom_->header.frame_id &&
-         (now - grid_stamp_).seconds() <= max_data_age_;
-}
-
-std::optional<Measurement> ControlNode::measure(const rclcpp::Time &now) {
-  if (!odom_ || (now - odom_stamp_).seconds() > max_data_age_) {
-    return std::nullopt;
+ControlNode::GoalResponse ControlNode::handle_goal(
+    const rclcpp_action::GoalUUID &, std::shared_ptr<const FollowPath::Goal> goal) {
+  if (!goal || goal->path.header.frame_id != global_frame_ || goal->path.poses.empty()) {
+    RCLCPP_WARN(get_logger(), "Rejecting FollowPath goal: empty goal or path frame is not '%s'",
+                global_frame_.c_str());
+    return GoalResponse::REJECT;
   }
+
+  Path candidate;
+  candidate.reserve(goal->path.poses.size());
+  for (const auto &pose_msg : goal->path.poses) {
+    const auto &p = pose_msg.pose;
+    const auto &q = p.orientation;
+    const double q_norm_sq = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+    if (!std::isfinite(p.position.x) || !std::isfinite(p.position.y) ||
+        !std::isfinite(q.x) || !std::isfinite(q.y) || !std::isfinite(q.z) ||
+        !std::isfinite(q.w) || !std::isfinite(q_norm_sq) || q_norm_sq < 1e-12) {
+      RCLCPP_WARN(get_logger(), "Rejecting FollowPath goal: pose contains invalid position or quaternion");
+      return GoalResponse::REJECT;
+    }
+    const double inv_norm = 1.0 / std::sqrt(q_norm_sq);
+    const double qx = q.x * inv_norm;
+    const double qy = q.y * inv_norm;
+    const double qz = q.z * inv_norm;
+    const double qw = q.w * inv_norm;
+    const double yaw = std::atan2(2.0 * (qw * qz + qx * qy),
+                                  1.0 - 2.0 * (qy * qy + qz * qz));
+    candidate.push_back(Pose2D{p.position.x, p.position.y, yaw});
+  }
+  if (const auto error = validate_path(candidate, max_path_gap_)) {
+    RCLCPP_WARN(get_logger(), "Rejecting FollowPath goal: %s", error->c_str());
+    return GoalResponse::REJECT;
+  }
+  return GoalResponse::ACCEPT_AND_EXECUTE;
+}
+
+ControlNode::CancelResponse ControlNode::handle_cancel(
+    const std::shared_ptr<GoalHandleFollowPath> goal_handle) {
+  if (goal_handle == active_goal_) {
+    RCLCPP_INFO(get_logger(), "FollowPath cancellation requested");
+    return CancelResponse::ACCEPT;
+  }
+  return CancelResponse::REJECT;
+}
+
+void ControlNode::handle_accepted(const std::shared_ptr<GoalHandleFollowPath> goal_handle) {
+  if (active_goal_ && active_goal_ != goal_handle && active_goal_->is_active()) {
+    auto previous = std::make_shared<FollowPath::Result>();
+    previous->error_code = FollowPath::Result::UNKNOWN;
+    previous->error_msg = "preempted by a newer FollowPath goal";
+    active_goal_->abort(previous);
+  }
+
+  active_goal_ = goal_handle;
+  active_path_.clear();
+  path_tracker_.reset();
+  invalid_control_count_ = 0;
+  tf_missing_active_ = false;
+  progress_initialized_ = false;
+  // Preserve the limiter's previous output across preemption. The previous goal is
+  // not stopped by the FollowPath contract, so resetting this state would create
+  // an artificial acceleration discontinuity.
+  controller_->reset();
+
+  const auto &path_msg = goal_handle->get_goal()->path;
+  active_path_.reserve(path_msg.poses.size());
+  for (const auto &pose_msg : path_msg.poses) {
+    const auto &p = pose_msg.pose;
+    const double yaw = tf2::getYaw(p.orientation);
+    active_path_.push_back(Pose2D{p.position.x, p.position.y, yaw});
+  }
+  goal_pose_ = active_path_.back();
+  path_tracker_ = std::make_unique<PathTracker>(active_path_, 1.5);
+  diagnostic_reason_ = "GOAL_ACCEPTED";
+}
+
+void ControlNode::on_odom(nav_msgs::msg::Odometry::ConstSharedPtr msg) {
+  latest_odom_ = std::move(msg);
+  odom_stamp_ = rclcpp::Time(latest_odom_->header.stamp, get_clock()->get_clock_type());
+  odom_received_ = std::chrono::steady_clock::now();
+  have_odom_ = true;
+}
+
+void ControlNode::on_obstacles(nav_msgs::msg::OccupancyGrid::ConstSharedPtr msg) {
+  latest_obstacles_ = std::move(msg);
+  obstacles_stamp_ = rclcpp::Time(latest_obstacles_->header.stamp, get_clock()->get_clock_type());
+  obstacles_received_ = std::chrono::steady_clock::now();
+  have_obstacles_ = true;
+}
+
+bool ControlNode::inputs_fresh(std::string &reason) const {
+  const auto steady_now = std::chrono::steady_clock::now();
+  const double ros_now = now().seconds();
+  if (!have_odom_ || !latest_odom_) {
+    reason = "WAIT_ODOM";
+    return false;
+  }
+  if (!have_obstacles_ || !latest_obstacles_) {
+    reason = "WAIT_PERCEPTION";
+    return false;
+  }
+  const double odom_age = ros_now - odom_stamp_.seconds();
+  const double obstacle_age = ros_now - obstacles_stamp_.seconds();
+  const double odom_steady_age = std::chrono::duration<double>(steady_now - odom_received_).count();
+  const double obstacle_steady_age = std::chrono::duration<double>(steady_now - obstacles_received_).count();
+  if (odom_age < -0.05 || odom_age > sensor_timeout_sec_ || odom_steady_age > sensor_timeout_sec_ * 2.0) {
+    reason = "STALE_ODOM";
+    return false;
+  }
+  if (obstacle_age < -0.05 || obstacle_age > sensor_timeout_sec_ ||
+      obstacle_steady_age > sensor_timeout_sec_ * 2.0) {
+    reason = "STALE_PERCEPTION";
+    return false;
+  }
+  reason.clear();
+  return true;
+}
+
+bool ControlNode::get_robot_pose(Pose2D &pose, std::string &error) {
+  try {
+    const auto transform = tf_buffer_->lookupTransform(global_frame_, base_frame_, tf2::TimePointZero);
+    const double stamp = rclcpp::Time(transform.header.stamp, get_clock()->get_clock_type()).seconds();
+    const double age = now().seconds() - stamp;
+    if (stamp > 0.0 && (age < -0.05 || age > sensor_timeout_sec_)) {
+      error = "TF_STALE";
+      return false;
+    }
+    pose.x = transform.transform.translation.x;
+    pose.y = transform.transform.translation.y;
+    pose.yaw = tf2::getYaw(transform.transform.rotation);
+    if (!is_finite(pose)) {
+      error = "TF_NONFINITE";
+      return false;
+    }
+    error.clear();
+    return true;
+  } catch (const tf2::TransformException &ex) {
+    error = ex.what();
+    return false;
+  }
+}
+
+bool ControlNode::get_obstacles(std::vector<Point2D> &points, std::string &error) {
+  points.clear();
+  const auto &grid = *latest_obstacles_;
+  if (grid.header.frame_id.empty() || grid.info.width == 0 || grid.info.height == 0 ||
+      !(grid.info.resolution > 0.0) ||
+      grid.data.size() != static_cast<std::size_t>(grid.info.width) * grid.info.height) {
+    error = "INVALID_OBSTACLE_GRID";
+    return false;
+  }
+
   geometry_msgs::msg::TransformStamped tf;
   try {
-    tf = tf_buffer_->lookupTransform(kPathFrame, kBaseFrame, tf2::TimePointZero);
-  } catch (const tf2::TransformException &e) {
-    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "no TF %s -> %s: %s", kPathFrame,
-                         kBaseFrame, e.what());
-    return std::nullopt;
-  }
-  const rclcpp::Time tf_stamp(tf.header.stamp, get_clock()->get_clock_type());
-  if ((now - tf_stamp).seconds() > max_data_age_) {
-    return std::nullopt;
-  }
-  Measurement m;
-  m.pose = Pose2D{tf.transform.translation.x, tf.transform.translation.y,
-                  yaw_of(tf.transform.rotation)};
-  m.velocity = Command{odom_->twist.twist.linear.x, odom_->twist.twist.angular.z};
-  return m;
-}
-
-rclcpp_action::GoalResponse ControlNode::handle_goal(
-    const rclcpp_action::GoalUUID &, std::shared_ptr<const FollowPath::Goal>) {
-  if (!session_) {
-    RCLCPP_ERROR(get_logger(), "goal rejected: method '%s' has no controller yet", method_.c_str());
-    return rclcpp_action::GoalResponse::REJECT;
-  }
-  // The path is checked in handle_accepted so that the client gets INVALID_PATH in a result.
-  return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
-}
-
-rclcpp_action::CancelResponse ControlNode::handle_cancel(std::shared_ptr<GoalHandle>) {
-  return rclcpp_action::CancelResponse::ACCEPT;  // the timer ends the task
-}
-
-void ControlNode::handle_accepted(std::shared_ptr<GoalHandle> goal_handle) {
-  const auto goal = goal_handle->get_goal();
-  const auto abort_with = [&](FollowError error, const std::string &message) {
-    auto result = std::make_shared<FollowPath::Result>();
-    result->error_code = error_code(error);
-    result->error_msg = message;
-    RCLCPP_WARN(get_logger(), "goal aborted: %s: %s", to_string(error), message.c_str());
-    goal_handle->abort(result);
-  };
-
-  if (goal->path.header.frame_id != kPathFrame) {
-    abort_with(FollowError::INVALID_PATH, "path frame must be '" + std::string(kPathFrame) +
-                                              "', got '" + goal->path.header.frame_id + "'");
-    return;  // a running task is not touched
-  }
-  Path path;
-  path.reserve(goal->path.poses.size());
-  for (const auto &stamped : goal->path.poses) {
-    path.push_back(pose_of(stamped.pose));
-  }
-  if (const auto message = session_->start(std::move(path))) {
-    abort_with(FollowError::INVALID_PATH, *message);
-    return;
+    const rclcpp::Time grid_stamp(grid.header.stamp, get_clock()->get_clock_type());
+    if (grid_stamp.nanoseconds() == 0) {
+      error = "ZERO_OBSTACLE_STAMP";
+      return false;
+    }
+    tf = tf_buffer_->lookupTransform(base_frame_, grid.header.frame_id, grid_stamp,
+                                     rclcpp::Duration::from_seconds(0.05));
+  } catch (const tf2::TransformException &ex) {
+    error = ex.what();
+    return false;
   }
 
-  // The new task replaces the running one without a stop.
-  if (goal_) {
-    auto old_result = std::make_shared<FollowPath::Result>();
-    old_result->error_msg = "replaced by a new goal";
-    if (goal_->is_canceling()) {
-      goal_->canceled(old_result);
-    } else {
-      goal_->abort(old_result);
+  const double grid_yaw = tf2::getYaw(grid.info.origin.orientation);
+  const double grid_c = std::cos(grid_yaw);
+  const double grid_s = std::sin(grid_yaw);
+  const double tf_stamp = rclcpp::Time(tf.header.stamp, get_clock()->get_clock_type()).seconds();
+  const double tf_age = now().seconds() - tf_stamp;
+  if (tf_stamp > 0.0 && (tf_age < -0.05 || tf_age > sensor_timeout_sec_)) {
+    error = "STALE_OBSTACLE_TF";
+    return false;
+  }
+  const double tf_yaw = tf2::getYaw(tf.transform.rotation);
+  const double tf_c = std::cos(tf_yaw);
+  const double tf_s = std::sin(tf_yaw);
+  const double tf_x = tf.transform.translation.x;
+  const double tf_y = tf.transform.translation.y;
+  const double resolution = grid.info.resolution;
+  const auto width = static_cast<std::size_t>(grid.info.width);
+  const auto height = static_cast<std::size_t>(grid.info.height);
+  const std::size_t stride = static_cast<std::size_t>(obstacle_stride_);
+
+  for (std::size_t y = 0; y < height; y += stride) {
+    for (std::size_t x = 0; x < width; x += stride) {
+      const auto index = y * width + x;
+      const int8_t occupancy = grid.data[index];
+      if (occupancy < 0 || static_cast<double>(occupancy) < obstacle_threshold_) {
+        continue;
+      }
+      const double local_x = (static_cast<double>(x) + 0.5) * resolution;
+      const double local_y = (static_cast<double>(y) + 0.5) * resolution;
+      // OccupancyGrid origin is a pose: rotate the cell offset, then translate by origin.
+      const double wx = grid.info.origin.position.x + grid_c * local_x - grid_s * local_y;
+      const double wy = grid.info.origin.position.y + grid_s * local_x + grid_c * local_y;
+      const double bx = tf_c * wx - tf_s * wy + tf_x;
+      const double by = tf_s * wx + tf_c * wy + tf_y;
+      if (std::hypot(bx, by) <= obstacle_max_range_) {
+        points.push_back(Point2D{bx, by});
+      }
     }
   }
-  goal_ = std::move(goal_handle);
-  RCLCPP_INFO(get_logger(), "new goal: %zu poses", goal->path.poses.size());
+  error.clear();
+  return true;
 }
 
-void ControlNode::publish_command(const Command &command, const rclcpp::Time &now) {
+void ControlNode::publish_command(const Command &command) {
   geometry_msgs::msg::TwistStamped msg;
-  msg.header.stamp = now;
-  msg.header.frame_id = kBaseFrame;
+  msg.header.stamp = now();
+  msg.header.frame_id = base_frame_;
   msg.twist.linear.x = command.v;
   msg.twist.angular.z = command.w;
-  cmd_pub_->publish(msg);
+  command_pub_->publish(msg);
+  last_command_ = command;
 }
 
-void ControlNode::end_goal(const std::shared_ptr<FollowPath::Result> &result, FollowState state) {
-  if (state == FollowState::SUCCEEDED) {
-    goal_->succeed(result);
-  } else {
-    goal_->abort(result);
-  }
-  goal_.reset();
+void ControlNode::publish_hard_stop() {
+  publish_command(Command{});
+  last_command_ = Command{};
 }
 
-void ControlNode::on_timer() {
-  if (!goal_) {
-    return;  // no task: nothing is published, the monitor stops the robot on its own
-  }
-  const rclcpp::Time now = get_clock()->now();
-
-  if (goal_->is_canceling()) {
-    session_->cancel();
-    publish_command(Command{}, now);  // the one zero command at the end of a task
-    goal_->canceled(std::make_shared<FollowPath::Result>());
-    goal_.reset();
+void ControlNode::finish_goal(uint16_t error_code, const std::string &message, bool success, bool canceled) {
+  if (!active_goal_) {
     return;
   }
-
-  CycleInput in;
-  in.now = now.seconds();
-  in.dt = period_;
-  in.measurement = measure(now);
-  in.perception_fresh = perception_fresh(now);
-  if (in.measurement && in.perception_fresh && session_->params().require_perception) {
-    // The grid and the odometry pose are both in `odom`; the obstacles go to base_link.
-    in.obstacles = occupied_cells_near(grid_, pose_of(odom_->pose.pose), obstacle_filter_);
-  }
-
-  const CycleResult r = session_->step(in);
-  publish_command(r.command, now);  // zero on the last cycle of a task as well
-
-  if (r.state == FollowState::RUNNING) {
-    auto feedback = std::make_shared<FollowPath::Feedback>();
-    feedback->distance_to_goal = static_cast<float>(r.distance_to_goal);
-    feedback->speed = static_cast<float>(r.speed);
-    goal_->publish_feedback(feedback);
-    return;
-  }
-
+  publish_hard_stop();
   auto result = std::make_shared<FollowPath::Result>();
-  result->error_code = error_code(r.error);
-  if (r.state == FollowState::FAILED) {
-    result->error_msg = to_string(r.error);
-    RCLCPP_WARN(get_logger(), "goal failed: %s", to_string(r.error));
+  result->error_code = error_code;
+  result->error_msg = message;
+  auto handle = active_goal_;
+  active_goal_.reset();
+  path_tracker_.reset();
+  active_path_.clear();
+  controller_->reset();
+  invalid_control_count_ = 0;
+  progress_initialized_ = false;
+  if (canceled) {
+    handle->canceled(result);
+  } else if (success) {
+    handle->succeed(result);
   } else {
-    RCLCPP_INFO(get_logger(), "goal reached");
+    handle->abort(result);
   }
-  end_goal(result, r.state);
+  diagnostic_reason_ = success ? "SUCCEEDED" : (canceled ? "CANCELED" : message);
+}
+
+
+void ControlNode::control_tick() {
+  ++control_ticks_;
+  const auto steady_now = std::chrono::steady_clock::now();
+  const double ros_now = now().seconds();
+  double dt = std::chrono::duration<double>(steady_now - last_tick_).count();
+  last_tick_ = steady_now;
+  dt = std::clamp(dt, 0.001, 0.10);
+
+  if (use_sim_time_) {
+    if (ros_now + 0.05 < last_ros_time_sec_) {
+      // A simulator reset invalidates all cached measurements and the active path.
+      if (active_goal_) {
+        finish_goal(FollowPath::Result::TF_ERROR, "simulation clock moved backwards; action reset");
+      }
+      have_odom_ = false;
+      have_obstacles_ = false;
+      latest_odom_.reset();
+      latest_obstacles_.reset();
+      last_ros_time_sec_ = ros_now;
+      last_clock_advance_ = steady_now;
+      clock_stalled_ = false;
+      invalid_control_count_ = 0;
+      tf_missing_active_ = false;
+      diagnostic_reason_ = "TIME_RESET";
+      return;
+    }
+    if (ros_now > last_ros_time_sec_ + 1e-6) {
+      last_ros_time_sec_ = ros_now;
+      last_clock_advance_ = steady_now;
+      clock_stalled_ = false;
+    } else if (std::chrono::duration<double>(steady_now - last_clock_advance_).count() > sensor_timeout_sec_) {
+      clock_stalled_ = true;
+    }
+  }
+
+  if (!active_goal_) {
+    diagnostic_reason_ = clock_stalled_ ? "CLOCK_STALLED" : "IDLE";
+    return;
+  }
+
+  if (active_goal_->is_canceling()) {
+    finish_goal(FollowPath::Result::NONE, "goal canceled", false, true);
+    return;
+  }
+
+  if (active_path_.empty() || !path_tracker_) {
+    finish_goal(FollowPath::Result::INVALID_PATH, "path must be non-empty, finite, and in map frame");
+    return;
+  }
+  if (clock_stalled_) {
+    invalid_control_count_ = 0;
+    publish_hard_stop();
+    diagnostic_reason_ = "CLOCK_STALLED";
+    return;
+  }
+
+  std::string reason;
+  if (!inputs_fresh(reason)) {
+    invalid_control_count_ = 0;
+    if (reason != "WAIT_ODOM" && reason != "STALE_ODOM") {
+      tf_missing_active_ = false;
+    }
+    publish_hard_stop();
+    diagnostic_reason_ = reason;
+    if (reason == "WAIT_ODOM" || reason == "STALE_ODOM") {
+      if (!tf_missing_active_) {
+        tf_missing_since_ = steady_now;
+        tf_missing_active_ = true;
+      } else if (std::chrono::duration<double>(steady_now - tf_missing_since_).count() >=
+                 tf_failure_timeout_sec_) {
+        finish_goal(FollowPath::Result::TF_ERROR, "odometry unavailable or stale for 2 seconds");
+      }
+    }
+    return;
+  }
+
+  Pose2D robot_pose;
+  std::string tf_error;
+  if (!get_robot_pose(robot_pose, tf_error)) {
+    invalid_control_count_ = 0;
+    publish_hard_stop();
+    if (!tf_missing_active_) {
+      tf_missing_since_ = steady_now;
+      tf_missing_active_ = true;
+    }
+    diagnostic_reason_ = "TF_ERROR";
+    if (std::chrono::duration<double>(steady_now - tf_missing_since_).count() >= tf_failure_timeout_sec_) {
+      finish_goal(FollowPath::Result::TF_ERROR, "TF unavailable or stale for 2 seconds: " + tf_error);
+    }
+    return;
+  }
+  std::vector<Point2D> obstacles;
+  if (!get_obstacles(obstacles, reason)) {
+    invalid_control_count_ = 0;
+    publish_hard_stop();
+    diagnostic_reason_ = reason == "INVALID_OBSTACLE_GRID" ? reason : "PERCEPTION_TF_ERROR";
+    if (reason != "INVALID_OBSTACLE_GRID") {
+      if (!tf_missing_active_) {
+        tf_missing_since_ = steady_now;
+        tf_missing_active_ = true;
+      } else if (std::chrono::duration<double>(steady_now - tf_missing_since_).count() >=
+                 tf_failure_timeout_sec_) {
+        finish_goal(FollowPath::Result::TF_ERROR, "obstacle-grid TF unavailable or stale for 2 seconds: " + reason);
+      }
+    }
+    return;
+  }
+  tf_missing_active_ = false;
+
+  path_tracker_->update(robot_pose);
+  const Command measured{latest_odom_->twist.twist.linear.x, latest_odom_->twist.twist.angular.z};
+  if (!is_finite(measured)) {
+    invalid_control_count_ = 0;
+    publish_hard_stop();
+    diagnostic_reason_ = "ODOM_NONFINITE";
+    return;
+  }
+
+  if (goal_checker_.reached(robot_pose, goal_pose_, measured)) {
+    finish_goal(FollowPath::Result::NONE, "", true, false);
+    return;
+  }
+  if (!progress_initialized_) {
+    progress_checker_.reset(robot_pose, ros_now);
+    progress_initialized_ = true;
+  }
+  if (!progress_checker_.check(robot_pose, ros_now)) {
+    finish_goal(FollowPath::Result::FAILED_TO_MAKE_PROGRESS, "FAILED_TO_MAKE_PROGRESS");
+    return;
+  }
+
+  ControlInput input;
+  input.pose = robot_pose;
+  input.velocity = measured;
+  input.path = path_tracker_.get();
+  input.dt = dt;
+  input.obstacles = std::move(obstacles);
+
+  std::optional<Command> desired;
+  try {
+    desired = controller_->compute(input);
+  } catch (const std::exception &ex) {
+    RCLCPP_ERROR(get_logger(), "Controller threw an exception: %s", ex.what());
+    diagnostic_reason_ = "CONTROLLER_EXCEPTION";
+  } catch (...) {
+    RCLCPP_ERROR(get_logger(), "Controller threw an unknown exception");
+    diagnostic_reason_ = "CONTROLLER_EXCEPTION";
+  }
+  if (!desired || !is_finite(*desired)) {
+    publish_hard_stop();
+    ++invalid_control_count_;
+    ++invalid_control_total_;
+    diagnostic_reason_ = "NO_VALID_CONTROL";
+    if (invalid_control_count_ >= invalid_control_limit_) {
+      finish_goal(FollowPath::Result::NO_VALID_CONTROL,
+                  "controller returned no finite command for three consecutive cycles");
+    }
+    return;
+  }
+  invalid_control_count_ = 0;
+  const Command limited = limiter_.limit(*desired, last_command_, dt);
+  if (!is_finite(limited)) {
+    publish_hard_stop();
+    diagnostic_reason_ = "NONFINITE_LIMITED_COMMAND";
+    finish_goal(FollowPath::Result::NO_VALID_CONTROL, diagnostic_reason_);
+    return;
+  }
+  publish_command(limited);
+  diagnostic_reason_ = "OK";
+
+  auto feedback = std::make_shared<FollowPath::Feedback>();
+  feedback->distance_to_goal = static_cast<float>(path_tracker_->remaining_length());
+  feedback->speed = static_cast<float>(std::abs(measured.v));
+  active_goal_->publish_feedback(feedback);
+}
+
+void ControlNode::publish_diagnostics() {
+  diagnostic_msgs::msg::DiagnosticArray array;
+  array.header.stamp = now();
+  diagnostic_msgs::msg::DiagnosticStatus status;
+  status.name = "capstone_control/control_node";
+  status.hardware_id = "G4";
+  status.level = diagnostic_msgs::msg::DiagnosticStatus::OK;
+  if (diagnostic_reason_ != "OK" && diagnostic_reason_ != "IDLE" && diagnostic_reason_ != "SUCCEEDED") {
+    status.level = diagnostic_msgs::msg::DiagnosticStatus::WARN;
+  }
+  status.message = diagnostic_reason_;
+  auto add = [&status](const std::string &key, const std::string &value) {
+    diagnostic_msgs::msg::KeyValue item;
+    item.key = key;
+    item.value = value;
+    status.values.push_back(item);
+  };
+  add("method", method_);
+  add("active_goal", active_goal_ ? "true" : "false");
+  add("reason", diagnostic_reason_);
+  add("ticks", std::to_string(control_ticks_));
+  add("invalid_control_total", std::to_string(invalid_control_total_));
+  add("in_v", have_odom_ && latest_odom_ ? std::to_string(latest_odom_->twist.twist.linear.x) : "nan");
+  add("in_w", have_odom_ && latest_odom_ ? std::to_string(latest_odom_->twist.twist.angular.z) : "nan");
+  add("out_v", std::to_string(last_command_.v));
+  add("out_w", std::to_string(last_command_.w));
+  array.status.push_back(status);
+  diagnostics_pub_->publish(array);
 }
 
 }  // namespace capstone_control
