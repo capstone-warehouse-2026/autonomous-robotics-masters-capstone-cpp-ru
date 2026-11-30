@@ -17,7 +17,7 @@ BUILD_ARGS := --symlink-install $(if $(PKG),--packages-up-to $(PKG)) \
 TEST_ARGS := $(if $(PKG),--packages-select $(PKG))
 TEST_RESULT_ARGS := $(if $(PKG),--test-result-base build/$(PKG))
 
-.PHONY: help setup doctor images build test shell smoke sim sim-gui rqt-graph rqt rviz start g2-dataset g2-labels g2-dataset-splits g2-train g2-eval g2-model g3-dataset g3-train g3-eval g3-model g4-ml-test g4-train g4-eval g4-model down clean dev-image dirs
+.PHONY: help setup doctor images build test shell smoke sim sim-gui rqt-graph rqt rviz start g2-dataset g2-labels g2-dataset-splits g2-train g2-eval g2-model g3-dataset g3-train g3-eval g3-model g4-ml-test g4-faults-test g4-train g4-eval g4-model down clean dev-image dirs
 
 help: ## Показать эту справку
 	@echo "Команды проекта (PKG=имя_пакета ограничивает build/test одним пакетом):"
@@ -157,6 +157,10 @@ G4_SEEDS ?= 0 1 2
 g4-ml-test: dirs ## G4: pytest среды и контракта наблюдения PPO (ml/control)
 	$(COMPOSE) --profile train build train-control
 	$(G4_RUN) python3 -m pytest -q
+
+g4-faults-test: dirs ## G4: pytest инструментов fault suite и измерения торможения
+	$(COMPOSE) --profile train build train-control
+	$(G4_RUN) python3 -m pytest -q -p no:cacheprovider /workspace/ros2_ws/src/capstone_faults/tools
 
 g4-train: dirs ## G4: обучить PPO на сидах G4_SEEDS="0 1 2" (TRAIN_ARGS=--no-randomization для ablation)
 	$(COMPOSE) --profile train build train-control
