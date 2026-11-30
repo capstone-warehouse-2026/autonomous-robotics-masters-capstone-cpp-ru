@@ -1,10 +1,465 @@
-# CBS, ECBS и назначение заявок флоту
+# G5: заявки, распределение и движение трёх роботов
+
+Руководство по стенду G5 в общем складе main: три TIAGo в Webots R2025a,
+заявки из браузера или ROS, распределение Hungarian/DQN, планирование CBS/ECBS
+и выполнение через G4 Pure Pursuit с safety monitor.
+
+Сам `capstone_fleet` — библиотека C++17 без ROS. Полный стенд собирает несколько
+пакетов; их назначение и исходники перечислены ниже. Контракт ROS API находится
+в [docs/INTERFACES.md](../../../docs/INTERFACES.md).
+
+Навигация по руководству:
+
+- [Быстрый запуск](#быстрый-запуск) и [выбор алгоритмов](#выбор-алгоритмов-и-параметры-запуска).
+- [Работа с GUI](#gui-задать-цель-и-увидеть-маршруты) и [каталог станций](#где-задаются-станции-мир-и-карта).
+- [Наблюдение за ROS](#ros-подключение-и-наблюдение) и [отправка заданий](#ros-отправить-задания).
+- [Карта исходников](#где-находятся-алгоритмы-и-исполнение), [проверки и replay](#проверки-результаты-и-replay).
+- [Диагностика](#если-что-то-не-работает) и [техническое описание библиотеки](#техническое-описание-библиотеки).
+
+## Быстрый запуск
+
+Все команды ниже выполняются из **корня репозитория**, кроме явно показанного
+перехода в `ros2_ws` для `colcon`.
+
+```bash
+cd ~/autonomous-robotics-masters-capstone-cpp-ru  # или ваш путь к репозиторию
+
+# Подготовка Webots при первом запуске, затем сборка пакетов
+make fleet-setup
+make fleet-build
+
+# Пустая очередь, Hungarian + CBS, окно Webots и веб-панель
+make fleet-dashboard-live FLEET_ARGS='--gui'
+```
+
+Открыть **<http://127.0.0.1:8765>** и дождаться «Приём заявок открыт».
+Стартовые позиции: `robot_1` — Западная, `robot_2` — Восточная,
+`robot_3` — Южная. Без `--gui` физическая симуляция работает без отдельного окна,
+а карта и движение остаются доступны в браузере.
+
+Для этих `fleet-*` команд нужен подготовленный **нативный Ubuntu 24.04 / ROS 2
+Jazzy**: ROS в `/opt/ros/jazzy`, `colcon`, Nav2, зависимости workspace,
+Python 3 с NumPy, PyYAML и Pillow, Xvfb/xauth; для GUI — доступный X11-дисплей.
+`fleet-setup` подготавливает Webots и при необходимости локальный Xvfb, но не
+устанавливает ROS/Nav2. Сборка проверяет необходимые Nav2-пакеты.
+Подготовка общей среды описана в [DEVELOPMENT.md](../../../docs/DEVELOPMENT.md).
+Целевая среда курса — Docker/Jazzy; описанные физические демонстрации проверены
+нативно и не заменяют проверку курса в Docker.
+
+На одном хосте запускайте одну сцену Webots. Перед сменой режима завершите свой
+текущий стенд через `Ctrl-C` в терминале запуска. Интерактивная сессия сохраняется
+при пустой очереди: после завершения поездок можно отправлять следующие.
+
+## Выбор алгоритмов и параметры запуска
+
+Диспетчер выбирает владельца заявки, планировщик — совместные пути роботов.
+Выбор независимый:
+
+```bash
+# Hungarian + CBS (по умолчанию)
+make fleet-dashboard-live FLEET_DISPATCHER=hungarian FLEET_METHOD=cbs FLEET_ARGS='--gui'
+
+# DQN + CBS
+make fleet-dashboard-live FLEET_DISPATCHER=dqn FLEET_METHOD=cbs FLEET_ARGS='--gui'
+
+# DQN + ECBS
+make fleet-dashboard-live FLEET_DISPATCHER=dqn FLEET_METHOD=ecbs FLEET_ARGS='--gui'
+```
+
+Выполняйте одну из команд, не все одновременно. Переключателя алгоритма в GUI
+пока нет: для смены нужен перезапуск. Во всех этих вариантах работает G4.
+
+- **Hungarian:** максимум допустимых назначений, затем минимум суммарного пути
+  до pickup; для `navigate` pickup внутри исполнителя совпадает с целью.
+- **DQN:** общая сеть оценивает пары «робот — заявка»; Hungarian выбирает
+  совместное назначение по Q, сохраняя маски допустимости и уникальность пар.
+  В одном решении сеть видит максимум четыре заявки; остальные остаются в очереди.
+- **CBS/ECBS:** разрешают конфликты маршрутов и ожиданий. Уже назначенные заявки
+  остаются у своих роботов. G4 выполняет путь, safety monitor проверяет команды.
+
+В интерактивном режиме следующая группа назначается после завершения активной.
+Группа не содержит двух задач на одну pickup-станцию, на одну dropoff-станцию
+или двух задач, явно требующих одного робота. Свободные роботы при необходимости
+освобождают станции; их парковка включена в совместный план.
+
+**Веса DQN — локальный артефакт**, не входят в Git. Для нового checkout:
+
+```bash
+make fleet-dqn-train
+make fleet-build
+```
+
+Обучению дополнительно нужен SciPy; версии указаны в
+[requirements.txt](../../../ml/mission/requirements.txt). Модель:
+`ros2_ws/src/capstone_fleet_runtime/models/fleet_dqn.json`.
+При отсутствии или несовместимости модели происходит явный Hungarian fallback.
+Проверяйте `dispatch_fallbacks` в `/fleet/state` и `fallback` в `/fleet/assignment`.
+Обучение выполняется на синтетическом приближении, выбранная модель пока
+не превзошла Hungarian на offline test. Подробнее:
+[обучение, признаки, веса и результаты DQN](../../../ml/mission/FLEET_DQN.md).
+
+Дополнительные настройки передаются через `FLEET_ARGS`:
+
+| Параметр | Назначение |
+|---|---|
+| `--gui` | Окно Webots; лимит отображения по умолчанию 10 FPS |
+| `--domain 194` | DDS-домен; по умолчанию 193, тот же номер нужен в ROS-терминалах |
+| `--output results/my-fleet-run` | Новая папка результатов; существующая не перезаписывается |
+| `--timeout 1800` | Лимит ожидания launcher и horizon интерактивного сценария; по умолчанию 3600 |
+| `--weight 1.5` | Коэффициент ECBS, по умолчанию 1.5 |
+| `--dispatch-model /path/model.json` | Другие веса с контрактом `g5-fleet-v1` |
+| `--dashboard-exit-on-complete` | Закрыть весь тестовый стенд после итоговой проверки |
+
+Порт панели задаётся переменной Make:
+
+```bash
+make fleet-dashboard-live DASHBOARD_PORT=8766 \
+  FLEET_ARGS='--gui --domain 194 --output results/my-fleet-run'
+```
+
+Скрипт запуска: [run_fleet_system.py](../../../scripts/run_fleet_system.py).
+
+## GUI: задать цель и увидеть маршруты
+
+1. Выберите **«Доехать до станции»** и целевую станцию. Для автоматического
+   распределения оставьте «Назначить автоматически»; можно указать робота явно.
+2. Нажмите **«Добавить в список»**, затем **«Отправить заявки»**. До отправки это
+   только список в браузере, после подтверждения — очередь координатора ROS.
+3. Следите за таблицей заявок, целью на карточке/при наведении на робота,
+   положениями и следами движения на карте. Режим **«Оба варианта»** показывает
+   независимые пути и пути после CBS/ECBS.
+4. Для перевозки выберите **«Доставить груз»**, разные станции pickup/dropoff
+   и отправьте заявку тем же способом.
+
+Из начальных позиций **«Пример: встречный проезд» → «Отправить заявки»** задаёт
+цели: robot_1 → Восточная, robot_2 → Западная, robot_3 → Северная.
+Это пример встречных и пересекающихся маршрутов. После других поездок исходные
+позиции меняются, поэтому наличие того же конфликта уже не гарантируется.
+Есть также кнопка **«Пример: встречные доставки»**.
+
+Живая панель получает карту, станции, позы, заявки и пути **из ROS**.
+Файлы результата используются для отдельного режима replay. После обновления
+каталога станций или frontend обновите открытую вкладку через `Ctrl+F5`.
+
+## Где задаются станции, мир и карта
+
+Файл навигационных целей:
+[warehouse_three.yaml](../capstone_fleet_runtime/scenarios/warehouse_three.yaml),
+раздел `stations`. В ROS-заявках используется `id`, в GUI — `display_name`.
+
+| Название | ID для заявки | Точка остановки `(x, y)`, м |
+|---|---|---|
+| Станция 1 | `station_1` | (−9, 7) |
+| Станция 2 | `station_2` | (−9, −7) |
+| Станция 3 | `station_3` | (9, 7) |
+| Станция 4 | `station_4` | (9, −7) |
+| Станция 5 | `station_5` | (−1, 9) |
+| Станция 6 | `station_6` | (−1, −9) |
+| Западная | `west` | (−3, 1) |
+| Восточная | `east` | (3, 1) |
+| Южная | `south` | (−1, −2) |
+| Северная | `north` | (−1, 4) |
+
+```yaml
+- {id: station_1, display_name: Станция 1, x: -9.0, y: 7.0, yaw: 0.0}
+```
+
+Это frame `map` флота. Точки номерных станций лежат внутри напольных меток и
+совпадают с клетками решётки CBS; геометрический центр метки может отличаться
+от точки остановки. Менять YAML следует при остановленном стенде, затем запускать
+его заново. Новая цель должна лежать на решётке и быть достижима с учётом габарита
+робота. Одного добавления подписи в Webots недостаточно.
+
+- Мир и геометрические метки `STATION_1`–`STATION_6`:
+  [simulation/worlds/warehouse.wbt](../../../simulation/worlds/warehouse.wbt).
+- Существующая SLAM-карта:
+  [warehouse-map.yaml](../capstone_localization/maps/warehouse-map.yaml) и PGM рядом.
+- Подготовка мира для трёх TIAGo:
+  [warehouse_fleet.py](../../../scripts/warehouse_fleet.py). Геометрия и пиксели
+  карты сохраняются; для координат флота изменяется `origin.x` карты на −8 м.
+  Точные копии входов и хеши записываются в `results/<прогон>/inputs/`.
+
+В данном профиле робот локализуется AMCL по готовой карте. SLAM заново не запускается;
+ground truth Webots используется только независимым физическим оценщиком.
+
+## ROS: подключение и наблюдение
+
+В **каждом новом ROS-терминале**, из корня репозитория:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+source ros2_ws/install/setup.bash
+export ROS_DOMAIN_ID=193
+export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+export RMW_FASTRTPS_PUBLICATION_MODE=ASYNCHRONOUS
+
+ros2 topic list -t --no-daemon --spin-time 3
+ros2 service list -t --no-daemon --spin-time 3
+```
+
+При запуске с `--domain` замените 193 на тот же номер. Все узлы симуляции
+используют `use_sim_time=true`, источник `/clock` один.
+
+| Канал | Содержимое |
+|---|---|
+| `/fleet/state` | Станции, цели/фазы роботов, dispatcher, planner, число fallback |
+| `/fleet/jobs` | Заявки, фактические владельцы, состояния и `accepting_jobs` |
+| `/fleet/assignment` | Последнее назначение: пары, стоимости, признаки и Q |
+| `/fleet/plan` | Пути до/после CBS/ECBS, `initial_conflicts` и `final_conflicts` |
+| `/fleet/events` | Назначения, прибытия, обслуживание, остановки |
+| `/fleet/map` | `nav_msgs/msg/OccupancyGrid`, карта в frame `map` |
+| `/robot_1/localization/pose` | `PoseWithCovarianceStamped`, оценка положения |
+| `/robot_1/state/odom` | `Odometry`, одометрия робота |
+| `/robot_1/control/cmd_vel_raw` | `TwistStamped`, выход контроллера G4 |
+| `/robot_1/cmd_vel` | `TwistStamped`, команда после safety monitor |
+| `/clock` | `rosgraph_msgs/msg/Clock`, время симуляции |
+
+Для других роботов замените `robot_1` на `robot_2` или `robot_3`.
+
+```bash
+# Текущее состояние очереди и каталог целей
+ros2 topic echo /fleet/jobs --once --qos-durability transient_local
+ros2 topic echo /fleet/state --field stations --once --qos-durability transient_local
+
+# Последнее назначение (появляется после назначения первой заявки) и план
+ros2 topic echo /fleet/assignment --once --qos-durability transient_local
+ros2 topic echo /fleet/plan --once --qos-durability transient_local
+
+# Непрерывное наблюдение; Ctrl-C останавливает только это чтение
+ros2 topic echo /fleet/jobs
+
+# Тип, издатели/подписчики и частота позы
+ros2 topic info /robot_1/localization/pose -v
+ros2 topic hz /robot_1/localization/pose
+```
+
+Статические снимки флота используют reliable/transient-local QoS: новый
+подписчик получает последнее опубликованное значение. У `/fleet/plan` проверяйте
+`valid`; при начале нового планирования предыдущий план инвалидируется.
+Частоты позы зависят от работы локализации, это не гарантия фиксированной частоты.
+
+## ROS: отправить задания
+
+Заявки принимаются **сервисом `/fleet/submit_jobs`**. `/fleet/jobs` — выходной
+топик состояния, публикация в него не добавляет работу координатору.
+GUI использует тот же сервис через локальный HTTP-мост.
+
+```bash
+ros2 interface show capstone_fleet_interfaces/srv/SubmitJobs
+ros2 interface show capstone_fleet_interfaces/msg/JobRequest
+```
+
+Одна поездка на станцию 3 с автоматическим выбором робота:
+
+```bash
+ros2 service call /fleet/submit_jobs capstone_fleet_interfaces/srv/SubmitJobs "{
+  request_id: cli_request_001,
+  jobs: [{
+    id: cli_trip_001,
+    kind: navigate,
+    pickup: '',
+    dropoff: station_3,
+    due_in: 600.0,
+    requested_robot: ''
+  }]
+}"
+```
+
+Для конкретного робота замените пустой `requested_robot` на `robot_1`, `robot_2`
+или `robot_3`. Ограничение сохраняется при Hungarian и DQN.
+
+Три заявки одним запросом для совместного распределения:
+
+```bash
+ros2 service call /fleet/submit_jobs capstone_fleet_interfaces/srv/SubmitJobs "{
+  request_id: cli_batch_001,
+  jobs: [
+    {id: cli_a, kind: navigate, pickup: '', dropoff: station_1, due_in: 600.0, requested_robot: ''},
+    {id: cli_b, kind: navigate, pickup: '', dropoff: station_3, due_in: 600.0, requested_robot: ''},
+    {id: cli_c, kind: navigate, pickup: '', dropoff: station_5, due_in: 600.0, requested_robot: ''}
+  ]
+}"
+```
+
+Перевозка груза между двумя станциями:
+
+```bash
+ros2 service call /fleet/submit_jobs capstone_fleet_interfaces/srv/SubmitJobs "{
+  request_id: cli_delivery_request_001,
+  jobs: [{id: cli_delivery_001, kind: delivery, pickup: station_1,
+          dropoff: station_6, due_in: 900.0, requested_robot: ''}]
+}"
+```
+
+- `accepted: true` подтверждает **приём в очередь**, а не завершение задания.
+  В `/fleet/jobs` смотрите `robot_id` и `state`. Конечное состояние поездки —
+  `arrived`, доставки — `delivered`; ошибки отмечаются `failed`/состоянием миссии.
+- `due_in` — срок от принятия в секундах симуляции. Он должен быть положительным
+  и помещаться в оставшийся horizon сессии; не является таймаутом ROS-вызова.
+  Hungarian не использует срок в стоимости, DQN получает его как признак.
+- Для новых заданий задавайте новые `request_id` и `id`. Повтор принятого запроса
+  с тем же ID и содержимым не создаёт дублей; изменение содержимого с тем же
+  `request_id` отклоняется. Вся группа принимается или отклоняется целиком.
+- В одном запросе 1–50 заявок, максимум 200 за сессию. Заявки можно подавать
+  во время движения; они дождутся безопасной границы следующего назначения.
+
+Код приёма: [fleet_submissions.cpp](../capstone_fleet_runtime/src/fleet_submissions.cpp).
+Типы сообщений: [capstone_fleet_interfaces](../capstone_fleet_interfaces).
+
+Завершение и отмена:
+
+```bash
+# Закрыть приём, выполнить очередь и завершить смену
+ros2 service call /fleet/finish std_srvs/srv/Trigger "{}"
+
+# Отменить миссию и запросить остановку всех роботов
+ros2 service call /fleet/cancel std_srvs/srv/Trigger "{}"
+```
+
+Это альтернативные команды. После завершения/отмены для новой смены нужен
+перезапуск. В обычном интерактивном запуске панель и Webots остаются открыты;
+`Ctrl-C` в терминале запуска закрывает стенд.
+
+## Где находятся алгоритмы и исполнение
+
+| Компонент | Исходники |
+|---|---|
+| Hungarian | [src/assignment.cpp](src/assignment.cpp), `minimum_cost_assignment()` |
+| CBS, ECBS и поиск одного робота | [src/planner.cpp](src/planner.cpp), публичный вход `plan()` |
+| Публичный API библиотеки | [planner.hpp](include/capstone_fleet/planner.hpp) |
+| DQN: признаки, маски, совместное назначение | [fleet_dispatch.cpp](../capstone_fleet_runtime/src/fleet_dispatch.cpp) |
+| C++ вычисление сети | [dispatch.cpp](../capstone_mission/src/dispatch.cpp), `DqnModel::predict()` |
+| Обучение и среда DQN | [train_fleet.py](../../../ml/mission/train_fleet.py), [fleet_dqn.py](../../../ml/mission/fleet_dqn.py) |
+| Координатор и стадии исполнения | [fleet_node.cpp](../capstone_fleet_runtime/src/fleet_node.cpp) |
+| Очередь и владение заявками | [fleet_jobs.cpp](../capstone_fleet_runtime/src/fleet_jobs.cpp) |
+| Отправка FollowPath каждому роботу | [robot_navigator.cpp](../capstone_fleet_runtime/src/robot_navigator.cpp) |
+| G4 Pure Pursuit / ROS action server | [pure_pursuit_controller.cpp](../capstone_control/src/pure_pursuit_controller.cpp), [control_node.cpp](../capstone_control/src/control_node.cpp) |
+| Safety и единственный штатный издатель cmd_vel | [safety_core.cpp](../capstone_safety/src/safety_core.cpp), [safety_monitor_node.cpp](../capstone_safety/src/safety_monitor_node.cpp) |
+| AMCL, G4, safety и remapping роботов | [fleet_robot.launch.py](../capstone_nav2/launch/fleet_robot.launch.py) |
+| Webots: энкодеры, LiDAR, clock | [webots_bridge.cpp](../capstone_webots_bridge/src/webots_bridge.cpp) |
+| ROS-телеметрия и HTTP-панель | [fleet_live_data.py](../../../scripts/fleet_live_data.py), [fleet_dashboard.py](../../../scripts/fleet_dashboard.py), [frontend](../../../web/fleet-dashboard) |
+
+Данный профиль использует AMCL, CBS/ECBS и G4 Pure Pursuit; он не означает запуск
+всех исследовательских вариантов G1–G4. EDD одиночного G5 в диспетчере флота не
+используется. Дополнительные детали: [README исполнителя](../capstone_fleet_runtime/README.md).
+
+## Проверки, результаты и replay
+
+Узкие тесты пакетов в штатной Docker-среде курса:
+
+```bash
+make test PKG=capstone_fleet
+make test PKG=capstone_fleet_runtime
+```
+
+В подготовленной нативной среде, после `make fleet-build`:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+source ros2_ws/install/setup.bash
+cd ros2_ws
+colcon test --packages-select capstone_fleet capstone_fleet_runtime
+colcon test-result --verbose
+cd ..
+/usr/bin/python3 -m unittest discover -s tests -q
+OPENBLAS_NUM_THREADS=1 /usr/bin/python3 -m unittest discover -s ml/mission -p 'test*.py' -q
+```
+
+Проверка Python/C++ parity обученной DQN требует локальных весов; без них
+соответствующий тест отмечается SKIP. Тесты библиотеки не заменяют физическую
+проверку движения.
+
+Готовая физическая демонстрация трёх встречных доставок:
+
+```bash
+make fleet-warehouse FLEET_METHOD=cbs FLEET_ARGS='--gui'
+# Для ECBS заменить cbs на ecbs; для DQN добавить FLEET_DISPATCHER=dqn
+```
+
+Это автоматический сценарий: заявки заданы в YAML, GUI-приём не включён;
+после проверки стенд завершается. `make fleet-test` относится к отдельному
+**двухроботному** миру, не к общему складу с тремя TIAGo.
+
+Проверка доезда на все шесть номерных станций — отдельная тестовая сессия:
+
+```bash
+# Терминал 1, новая папка результатов
+make fleet-dashboard-live FLEET_DISPATCHER=dqn \
+  FLEET_ARGS='--gui --timeout 1800 --dashboard-exit-on-complete --output results/stations-check'
+```
+
+```bash
+# Терминал 2: отправляет задания в выбранный тестовый стенд и завершает его смену
+/usr/bin/python3 scripts/verify_numbered_stations.py --run results/stations-check
+```
+
+Другие сценарии проверки HTTP → ROS → Webots:
+[verify_online_fleet.py](../../../scripts/verify_online_fleet.py) — доставки,
+navigation и восстановление позы в ожидании;
+[verify_fleet_ros_topics.py](../../../scripts/verify_fleet_ros_topics.py) — позднее
+подключение панели только по ROS;
+[verify_fleet_fault_hold.py](../../../scripts/verify_fleet_fault_hold.py) —
+намеренная потеря локализации во время движения и ожидаемая защитная остановка.
+Последний тест сохраняет ожидаемый FAIL, он не является успешной доставкой.
+Параметры и результаты: [FLEET_DASHBOARD.md](../../../docs/FLEET_DASHBOARD.md).
+
+Каждый запуск создаёт отдельную папку `results/<прогон>/`:
+
+| Файл/каталог | Что проверять |
+|---|---|
+| `physical/audit.yaml` | Итог `success`, причина отказа, контакты, остановка, проверенные раунды |
+| `runtime/fleet_episode.yaml` | Терминальное состояние, выполненные заявки, dispatcher/fallback |
+| `runtime/accepted_jobs.yaml` | Принятая очередь |
+| `runtime/assignment_*.yaml` | Матрицы стоимостей, Q и выбранные пары |
+| `runtime/plans/`, `runtime/plans.csv` | Исходные и согласованные маршруты |
+| `runtime/events.csv` | Переходы выполнения |
+| `physical/trajectory.csv`, `physical/contacts.csv` | Физическая запись для независимой проверки |
+| `provenance.json`, `inputs/` | Версии кода, хеши модели, карта, мир и конфигурация |
+| `logs/coordinator.log`, `logs/webots.log`, `logs/robot_*` | Диагностика компонентов |
+
+Сохранённую запись можно открыть без новой симуляции:
+
+```bash
+make fleet-dashboard DASHBOARD_RUN=results/stations-check DASHBOARD_PORT=8767
+```
+
+В replay нельзя отправлять заявки. Другая панель/порт не разрешает запускать
+вторую сцену Webots поверх работающей.
+
+Зафиксированные физические проверки 30.11.2026: DQN+CBS — 5/5 доставок,
+DQN+ECBS — 4/4 поездок; отдельно все Станции 1–6 достигнуты, 6/6, без контактов.
+Встречные демонстрации показали 4 → 0 конфликтов; в поездках по всем шести
+номерным станциям исходные пути не конфликтовали. Это нативные демонстрации
+корректности, не полный курсовой A/B. Подробные результаты и неуспехи сохранены
+в [журнале проверок](../../../docs/FLEET_DASHBOARD.md).
+
+## Если что-то не работает
+
+| Симптом | Проверка и действие |
+|---|---|
+| В списке только четыре направления | Перезапустить стенд с обновлённым `warehouse_three.yaml`, затем Ctrl+F5 в браузере; проверить `stations` в `/fleet/state` |
+| Нет ROS-топиков/сервисов | Выполнить оба `source`, сверить `ROS_DOMAIN_ID` с `--domain`, дать DDS время обнаружения; проверить терминал запуска |
+| `waiting for service` при отправке | Проверить наличие `/fleet/submit_jobs` и что смена не завершена; после finish/cancel нужна новая сессия |
+| `accepted: false` | Прочитать `message`: станция/робот, уникальность ID, срок, достижимость, лимит очереди или закрытый приём |
+| Заявка принята, но робот пока стоит | Смотреть `/fleet/jobs`: может выполняться предыдущая группа; проверить состояние миссии и `accepting_jobs` |
+| Включён DQN, но появился fallback | Проверить локальный файл весов и контракт `g5-fleet-v1`, при необходимости выполнить `make fleet-dqn-train` и перезапустить |
+| `waiting_inputs` в ожидании | Приём временно закрыт до восстановления свежей позы; движение не начинается |
+| FAIL / `stale_navigation_input` / пропали контактные данные | Смотреть `physical/audit.yaml` и логи; это отказ проверки, а не автоматически доказанный crash Webots. Не ослаблять пороги ради PASS |
+| Порт занят / папка output уже существует | Завершить свой старый сервер или выбрать другой порт; для нового прогона задать новую папку |
+
+При отказе аудита launcher сначала запрашивает остановку, сохраняя физику и
+обратную связь. Если остановка подтверждена одометрией, обычный интерактивный
+стенд оставляет окно и панель открытыми для диагностики, приём закрыт. Если
+остановку подтвердить нельзя, либо задан `--dashboard-exit-on-complete`, стенд
+завершается. Во время активного движения потеря свежести остаётся отказом.
+
+## Техническое описание библиотеки
 
 `capstone_fleet` — C++17 библиотека без ROS-зависимостей. ROS-исполнение,
 жизненный цикл заявок, Nav2 и физическая проверка находятся в пакете исполнения
 флота. Этот пакет рассчитывает назначение и совместный дискретный маршрут.
 
-## Алгоритмы
+### CBS и ECBS
 
 CBS использует дерево ограничений на верхнем уровне и оптимальный поиск
 одного робота в пространстве `(клетка, время)` на нижнем. Найденный конфликт
@@ -24,7 +479,7 @@ ECBS реализует FOCAL на **обоих** уровнях. Нижний �
 поиска. Счётчики `*_focal_slack_expansions` показывают, использовал ли ECBS
 разрешённый выбор узлов сверх текущей минимальной оценки.
 
-## Модель движения и стоимость
+### Модель движения и стоимость
 
 `Grid` содержит четыре соседних направления и ожидание. `origin_x/y` — мировой
 центр клетки `(0,0)`, а `resolution` — расстояние между центрами. Занятые клетки
@@ -50,7 +505,7 @@ ECBS реализует FOCAL на **обоих** уровнях. Нижний �
 дополнены ожиданиями до общей длины; эти дополнительные ожидания не увеличивают
 стоимость результата.
 
-## API и ограничения
+### API и ограничения
 
 Основной интерфейс — `include/capstone_fleet/planner.hpp`:
 
@@ -80,11 +535,13 @@ const auto result = capstone_fleet::plan(grid, starts, goals, options);
 стоимость. Штраф за простой больше возможной суммы реальных стоимостей;
 потенциалы и штрафы используют 64-битные числа. Ни робот, ни заявка не появляются
 в результате дважды. Поддерживаются прямоугольные матрицы и недостижимые пары.
-Диспетчер передаёт все поступившие свободные заявки, без отбора EDD/EDF,
-и сохраняет владельца уже выполняемых заявок. CBS/ECBS рассчитывает совместные
-маршруты после назначения независимо от алгоритма распределения.
+Библиотека принимает матрицу кандидатов от вызывающего кода, без отбора EDD/EDF.
+Автоматический Hungarian-сценарий передаёт все поступившие свободные заявки;
+интерактивный runtime применяет ограничения вместимости станций, DQN дополнительно
+ограничивает окно четырьмя кандидатами. Владелец активной заявки сохраняется.
+CBS/ECBS рассчитывает совместные маршруты после назначения независимо от диспетчера.
 
-## Проверки
+### Тесты библиотеки
 
 `test_fleet_planner` проверяет:
 

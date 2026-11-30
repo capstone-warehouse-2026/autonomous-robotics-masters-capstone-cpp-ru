@@ -238,6 +238,7 @@ Q и выбранные пары доступны в `/fleet/assignment`.
 [Обучение и ограничения DQN для трёх роботов](ml/mission/FLEET_DQN.md).
 `make fleet-dashboard DASHBOARD_RUN=results/папка-прогона` открывает запись.
 [Управление панелью и источники данных](docs/FLEET_DASHBOARD.md).
+[Полное руководство G5: запуск, алгоритмы, станции и ROS-команды](ros2_ws/src/capstone_fleet/README.md).
 
 **Два робота, распределение заявок и CBS/ECBS:** `make fleet-setup`, `make fleet-build`,
 `make fleet-test FLEET_METHOD=cbs` или `FLEET_METHOD=ecbs`.
