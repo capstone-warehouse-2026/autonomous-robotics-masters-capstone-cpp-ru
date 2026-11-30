@@ -5,15 +5,18 @@
 #include <tf2_ros/transform_listener.h>
 
 #include <cmath>
+#include <cstdint>
 #include <diagnostic_msgs/msg/diagnostic_array.hpp>
 #include <geometry_msgs/msg/pose_with_covariance_stamped.hpp>
 #include <nav_msgs/msg/occupancy_grid.hpp>
 #include <nav_msgs/msg/odometry.hpp>
+#include <optional>
 #include <sensor_msgs/msg/imu.hpp>
 #include <sensor_msgs/msg/laser_scan.hpp>
 #include <stdexcept>
 
 #include "capstone_localization/localization.hpp"
+#include "capstone_localization/runtime_telemetry.hpp"
 namespace capstone_localization {
 namespace {
 double yaw(const geometry_msgs::msg::Quaternion &q) {
@@ -46,6 +49,8 @@ struct LocalizationNode::Impl {
     double imu_stamp = -1, imu_rate = 0, imu_timeout;
     bool imu_valid = false;
     bool publish_map_tf;
+    RuntimeTelemetry telemetry;
+    std::optional<std::int64_t> last_pose_stamp;
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr wheel;
     rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr map;
     rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr imu;
@@ -59,6 +64,10 @@ struct LocalizationNode::Impl {
             Pose(n.declare_parameter("initial_x", 0.0), n.declare_parameter("initial_y", 0.0),
                  n.declare_parameter("initial_yaw", 0.0));
         c.wheel_timeout = n.declare_parameter("wheel_timeout", 0.3);
+        const double covariance_scale = n.declare_parameter("covariance_scale", 1.0);
+        if (!std::isfinite(covariance_scale) || covariance_scale <= 0)
+            throw std::invalid_argument("covariance_scale must be finite and positive");
+        c.fixed_variance *= covariance_scale;
         return c;
     }
     explicit Impl(LocalizationNode &n)
@@ -68,13 +77,14 @@ struct LocalizationNode::Impl {
           buffer(n.get_clock()),
           listener(buffer),
           broadcaster(n),
-          imu_timeout(n.declare_parameter("imu_timeout", 0.1)) {
+          imu_timeout(n.declare_parameter("imu_timeout", 0.1)),
+          telemetry(n.declare_parameter<std::string>("performance_output", "")) {
         publish_map_tf = n.declare_parameter("publish_map_tf", true);
         if (!std::isfinite(imu_timeout) || imu_timeout <= 0)
             throw std::invalid_argument("imu_timeout must be positive");
-        odom = n.create_publisher<nav_msgs::msg::Odometry>("/state/odom", 10);
+        odom = n.create_publisher<nav_msgs::msg::Odometry>("/state/odom", rclcpp::QoS(5).reliable());
         pose = n.create_publisher<geometry_msgs::msg::PoseWithCovarianceStamped>(
-            "/localization/pose", 10);
+            "/localization/pose", rclcpp::QoS(5).reliable());
         diagnostics = n.create_publisher<diagnostic_msgs::msg::DiagnosticArray>("/diagnostics", 10);
         imu = n.create_subscription<sensor_msgs::msg::Imu>(
             "/sensors/imu", rclcpp::SensorDataQoS(),
@@ -90,17 +100,26 @@ struct LocalizationNode::Impl {
         wheel = n.create_subscription<nav_msgs::msg::Odometry>(
             "/sensors/wheel_odom", rclcpp::SensorDataQoS(),
             [this](nav_msgs::msg::Odometry::ConstSharedPtr m) {
-                if (m->child_frame_id != "base_link")
+                RuntimeTelemetry::Callback timing(telemetry, "wheel_callback",
+                    rclcpp::Time(m->header.stamp).nanoseconds(), node.now().nanoseconds(), 20000.);
+                if (m->child_frame_id != "base_link") {
+                    timing.result("invalid_child_frame");
                     return;
+                }
                 double t = rclcpp::Time(m->header.stamp).seconds();
                 if (filter.estimate() && t < filter.estimate()->stamp - 0.5) {
                     imu_valid = false;
+                    last_pose_stamp.reset();
                 }
                 std::optional<double> rate;
                 if (imu_valid && t >= imu_stamp && t - imu_stamp <= imu_timeout)
                     rate = imu_rate;
-                if (filter.wheel(t, m->twist.twist.linear.x, m->twist.twist.angular.z, rate))
+                if (filter.wheel(t, m->twist.twist.linear.x, m->twist.twist.angular.z, rate)) {
                     publish(m->header.stamp);
+                    timing.result("published", true);
+                } else {
+                    timing.result("invalid_or_duplicate_wheel");
+                }
             });
         map = n.create_subscription<nav_msgs::msg::OccupancyGrid>(
             "/map", rclcpp::QoS(1).transient_local().reliable(),
@@ -121,8 +140,11 @@ struct LocalizationNode::Impl {
         scan = n.create_subscription<sensor_msgs::msg::LaserScan>(
             "/sensors/scan", rclcpp::SensorDataQoS(),
             [this](sensor_msgs::msg::LaserScan::ConstSharedPtr m) {
+                RuntimeTelemetry::Callback timing(telemetry, "scan_callback",
+                    rclcpp::Time(m->header.stamp).nanoseconds(), node.now().nanoseconds(), 100000.);
                 if (!std::isfinite(m->angle_increment) || !std::isfinite(m->angle_min) ||
                     m->angle_increment == 0) {
+                    timing.result("invalid_scan");
                     report("invalid_scan", false);
                     return;
                 }
@@ -134,6 +156,7 @@ struct LocalizationNode::Impl {
                         extrinsic = Pose(tf.transform.translation.x, tf.transform.translation.y,
                                          yaw(tf.transform.rotation));
                     } catch (const tf2::TransformException &) {
+                        timing.result("missing_scan_transform");
                         report("missing_scan_transform", false);
                         return;
                     }
@@ -147,6 +170,7 @@ struct LocalizationNode::Impl {
                                 .head<2>());
                 }
                 auto update = filter.scan(rclcpp::Time(m->header.stamp).seconds(), points);
+                timing.result(update.reason, update.accepted, update.fallback);
                 report(update.reason, update.accepted && !update.fallback);
                 // TF is emitted only at wheel timestamps; the next wheel tick publishes
                 // corrections.
@@ -176,11 +200,22 @@ struct LocalizationNode::Impl {
         o.twist.twist.linear.x = e.forward_velocity;
         o.twist.twist.angular.z = e.yaw_rate;
         odom->publish(o);
-        geometry_msgs::msg::PoseWithCovarianceStamped p;
-        p.header.stamp = stamp;
-        p.header.frame_id = "map";
-        pose_msg(e.global, p.pose);
-        pose->publish(p);
+        telemetry.record("odom_publish", rclcpp::Time(stamp).nanoseconds(), node.now().nanoseconds(),
+                         RuntimeTelemetry::steady_ns(), 0., 20000., "published", true);
+        const auto stamp_ns = rclcpp::Time(stamp).nanoseconds();
+        // Keep the map-pose contract at 10 Hz while odometry and TF retain
+        // every accepted wheel update. Integer stamps avoid rounding drift.
+        if (!last_pose_stamp || stamp_ns < *last_pose_stamp ||
+            stamp_ns - *last_pose_stamp >= 100000000LL) {
+            geometry_msgs::msg::PoseWithCovarianceStamped p;
+            p.header.stamp = stamp;
+            p.header.frame_id = "map";
+            pose_msg(e.global, p.pose);
+            pose->publish(p);
+            telemetry.record("pose_publish", stamp_ns, node.now().nanoseconds(),
+                             RuntimeTelemetry::steady_ns(), 0., 100000., "published", true);
+            last_pose_stamp = stamp_ns;
+        }
         auto tf = [&](const std::string &parent, const std::string &child, const Pose &v) {
             geometry_msgs::msg::TransformStamped t;
             t.header.stamp = stamp;

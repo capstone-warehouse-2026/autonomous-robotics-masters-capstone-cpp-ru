@@ -1,14 +1,27 @@
 # G1 reproducible data → training → held-out A/B
 
+Итоговый эксперимент и команды сдачи собраны в [инструкции G1](g1_course_submission.md).
+
 **Course target: Ubuntu 24.04 / ROS 2 Jazzy in Docker.** The Humble commands
 below document the historical local workflow, not the reference build or final
 verification path. Start with the [G1 integration fixture](../../integration/g1_v1/README.md),
 then see [train_0 mapping](train0_commissioning.md) and the [classical replay diagnostic](train0_scoring_readout.md).
 
-Status: tooling, not a completed experiment. No real bag, SLAM map or trained
-submission model was present in this checkout when inspected on 2026-11-13.
-Synthetic fixtures in `test_pipeline.py` are unit tests, NOT empirical evidence.
-No Webots instance is started by any script in this directory.
+This checkout includes the G1 evaluation, data preparation and Docker demo work
+from `Mobile-robot` at `ec58998`, together with the shared repository's current
+warehouse integration. See the [integration notes](../../docs/G1_INTEGRATION.md)
+for scope and verification. Recorded experiment provenance is in
+`capture_plan_g1.md`; reproducing those results requires the external dataset,
+trained models and report described in [the submission guide](g1_course_submission.md).
+Those large artifacts are not included in Git. Synthetic fixtures in
+`test_pipeline.py` are unit tests, NOT empirical evidence. No Webots instance
+is started by any script in this directory.
+
+The source release has now been downloaded under `.cache/g1-validation` and
+verified: fresh C++ replay reproduced all 100 paired episodes, and both models
+were retrained on the supplied train/validation data with numerical parity.
+Jazzy tests and live A/B warehouse contract checks passed; see the integration
+notes for the exact scope, evidence and remaining full-team mission work.
 
 ## Resource and ownership rule
 
@@ -75,6 +88,23 @@ missing sensor/GT streams and invalid frames. Files are hash-locked in manifest.
 GT stays in a separate CSV; the estimator executable never receives that file.
 Memory use currently scales with bag size, so keep recordings bounded.
 
+To reproduce a sensor outage offline in Jazzy, supply a sensor-only SQLite bag
+and a window fixed before scoring. The times below are simulation seconds from
+the target messages' headers.
+
+```bash
+python3 ml/localization/make_sensor_dropout.py /absolute/path/bags/inputs /absolute/path/bags/imu_gap \
+  --sensor imu --start 8.500 --end 10.500
+```
+
+Use `--sensor lidar` to remove scans over the same half-open interval.
+`dropout.json` records the interval, message counts and both bag hashes.
+The tool copies retained serialized messages and their bag receive timestamps.
+Export the derived bag with the original, separate ground-truth sidecar, then
+give A and B the same filtered input. Keep the original episode ID in the
+experiment manifest. Derivatives of previously scored episodes serve as
+paired diagnostics and should be exported with `--split pilot`.
+
 ## 3. Build replay, fit, freeze, evaluate
 
 ```bash
@@ -120,11 +150,12 @@ ROS_DOMAIN_ID=173 colcon test --packages-select capstone_localization --executor
 colcon test-result --verbose
 ```
 
-Known remaining acceptance work: validate real sensor/world runtime, complete
-map/loop-closure evidence, collect independent data, run frozen A/B and ablation,
-inspect plots and failure episodes, measure ROS end-to-end timing, share actual
-bags/TF contract with G2/G3/G4, and complete the defense/report. A trained model
-from the unit tests must never be presented as the final learned method.
+The combined checkout's frozen A/B and ablation reproduction and shared
+sensor/world/TF contract have been checked. Full G2/G3/G4 interaction during a
+mission and ROS end-to-end timing under that load remain separate acceptance
+work. Historical captures and the component checks do not establish completion
+of the integrated team mission. A trained model from the unit tests must never
+be presented as the final learned method.
 
 An evaluator-only GT sidecar can be decoded without being republished in ROS.
 Pass --ground-truth-bag PATH when the input and truth were recorded separately;
@@ -138,5 +169,10 @@ the two sidecar folders and the recorded, declared initial pose and world→map
 transform. Outputs are marked recorded_pilot and are not eligible for model
 training, validation or scoring. The exporter also rejects other split values
 when the source path or adjacent provenance identifies this HW1 pilot. Keep
-provenance with any copied bag; this guard is not a substitute for maintaining
-the experiment's disjoint, predeclared splits.
+provenance with any copied bag. For the sealed train_0 commissioning capture,
+the exporter also rejects unchanged SQLite storage copies renamed or moved
+outside their original folders. It checks both input and evaluator-sidecar
+storage hashes. The training/evaluation pipeline checks these hashes again
+from exported manifests, including the training datasets embedded in the
+model card. This guard does not replace the disjoint, predeclared split
+manifest or establish provenance for re-encoded copies.
