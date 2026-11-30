@@ -6,7 +6,10 @@ one. Browser clicks/layout are not tested; HTTP, ROS and Webots execution are.
 """
 import argparse
 import json
+import os
 from pathlib import Path
+import re
+import signal
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -18,7 +21,11 @@ def main():
     parser.add_argument('--url', default='http://127.0.0.1:8766')
     parser.add_argument('--run', type=Path, required=True)
     parser.add_argument('--navigation', action='store_true', help='Check station-only trips and requested robots')
+    parser.add_argument('--idle-recovery', action='store_true',
+                        help='Pause this run\'s robot_1 AMCL while idle, then observe 65 seconds before navigation')
     args = parser.parse_args()
+    if args.idle_recovery and not args.navigation:
+        parser.error('--idle-recovery requires --navigation')
     evidence = []
     token = ''
 
@@ -58,7 +65,35 @@ def main():
     try:
         initial = wait(lambda s: s['accepting_jobs'])
         assert initial['total_jobs'] == 0
-        token = get('/api/info')['control_token']
+        info = get('/api/info')
+        assert info['run'] == args.run.name, 'selected HTTP panel belongs to a different run'
+        token = info['control_token']
+        if args.idle_recovery:
+            log = (args.run / 'logs/robot_1_nav2.log').read_text()
+            match = re.search(r'\[amcl-\d+\]: process started with pid \[(\d+)\]', log)
+            assert match, 'AMCL PID not found in selected run log'
+            pid = int(match[1])
+            command = Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0')
+            assert command[0].endswith(b'/amcl') and b'__ns:=/robot_1' in command
+            started = time.monotonic()
+            os.kill(pid, signal.SIGSTOP)
+            try:
+                paused = wait(lambda s: s['status'] == 'waiting_inputs' and not s['accepting_jobs'], 2)
+                assert not paused['accepting_jobs'] and paused['total_jobs'] == 0
+                assert not post('/api/jobs', {'request_id': 'during_pose_gap', 'jobs': [
+                    {**job('blocked_trip', '', 'east'), 'kind': 'navigate', 'due_in': 300.0}]}, 409)['accepted']
+            finally:
+                os.kill(pid, signal.SIGCONT)
+            evidence.append({'idle_pose_pause': {'pid': pid, 'wall_seconds': time.monotonic() - started}})
+            wait(lambda s: s['accepting_jobs'] and s['status'] == 'running', 6)
+            deadline = time.monotonic() + 65
+            while time.monotonic() < deadline:
+                state = get('/api/state')
+                assert state['status'] not in ['fault', 'stopping'], state['events'][-2:]
+                assert state['total_jobs'] == 0
+                time.sleep(.2)
+            wait(lambda s: s['accepting_jobs'])
+            print('PASS: idle pose loss blocked submissions, recovered, and GUI remained idle for 65 s', flush=True)
         if args.navigation:
             trips = [{**job(f'trip_{i+1}', '', target), 'kind': 'navigate',
                       'requested_robot': f'robot_{i+1}', 'due_in': 300.0}

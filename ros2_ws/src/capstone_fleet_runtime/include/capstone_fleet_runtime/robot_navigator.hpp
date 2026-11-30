@@ -25,6 +25,8 @@ class RobotNavigator {
   void cancel();
   bool terminal() const { return terminal_received_ && !response_pending_; }
   bool stopped() const;
+  // Evidence of zero motion alone; never sufficient to navigate without pose.
+  bool stationary_odometry() const;
   bool stop_complete() const;
   bool settled_at(double x, double y) const;
   bool edge_complete() const;

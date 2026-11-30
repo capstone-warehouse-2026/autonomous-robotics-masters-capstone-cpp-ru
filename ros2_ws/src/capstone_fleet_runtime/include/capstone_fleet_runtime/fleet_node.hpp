@@ -27,7 +27,7 @@ class FleetNode : public rclcpp::Node {
 
  private:
   using Clock = std::chrono::steady_clock;
-  enum class State { WaitingReady, Idle, Planning, Executing, Servicing, Stopping, Completed, Cancelled, Fault };
+  enum class State { WaitingReady, Idle, WaitingInputs, Planning, Executing, Servicing, Stopping, Completed, Cancelled, Fault };
   enum class TaskPhase { Idle, ToPickup, PickupService, ToDropoff, DropoffService };
   struct Robot {
     RobotSpec spec;
@@ -57,6 +57,8 @@ class FleetNode : public rclcpp::Node {
   void poll_stopping();
   void finish(State terminal, const std::string &reason, bool stopped);
   bool all_stopped() const;
+  bool idle_stationary() const;
+  void wait_for_idle_pose();
   double elapsed() const;
   std::string status_name() const;
   void publish_status();
@@ -89,6 +91,8 @@ class FleetNode : public rclcpp::Node {
   std::size_t step_{0};
   Clock::time_point started_wall_{Clock::now()}, last_clock_progress_{Clock::now()}, stopping_since_{};
   std::optional<Clock::time_point> ready_since_;
+  Clock::time_point input_wait_started_{};
+  std::optional<Clock::time_point> input_ready_since_;
   std::future<capstone_fleet::PlanResult> pending_plan_;
   std::vector<capstone_fleet::Cell> plan_starts_, plan_goals_;
   capstone_fleet::Paths joint_paths_;

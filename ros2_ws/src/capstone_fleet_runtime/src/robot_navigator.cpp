@@ -254,7 +254,12 @@ double RobotNavigator::distance_from_reserved_edge() const {
 }
 
 bool RobotNavigator::stopped() const {
-  return inputs_fresh() && stopped_since_ >= 0 && stopped_since_wall_ &&
+  return inputs_fresh() && stationary_odometry();
+}
+
+bool RobotNavigator::stationary_odometry() const {
+  return odometry_.fresh(node_.now().seconds(), Clock::now()) &&
+      stopped_since_ >= 0 && stopped_since_wall_ &&
       odometry_.sample()->stamp - stopped_since_ >= 0.2 &&
       std::chrono::duration<double>(odometry_.sample()->received - *stopped_since_wall_).count() >= 0.2;
 }

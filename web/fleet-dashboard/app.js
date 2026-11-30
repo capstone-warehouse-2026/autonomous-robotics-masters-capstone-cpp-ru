@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
 const phase = {waiting:'Ожидание',parking:'Освобождает станцию',navigating:'Едет на станцию',arrived:'Прибыл',to_pickup:'К месту погрузки',loading:'Погрузка',to_dropoff:'Доставка',unloading:'Разгрузка',delivered:'Доставлено'};
-const status = {waiting:'Ожидание миссии',running:'Миссия выполняется',completed:'Все заявки выполнены',stopping:'Остановка',cancelled:'Отменено',fault:'Миссия остановлена с ошибкой'};
+const status = {waiting:'Ожидание миссии',waiting_inputs:'Ожидание свежей локализации · движение заблокировано',running:'Миссия выполняется',completed:'Все заявки выполнены',stopping:'Остановка',cancelled:'Отменено',fault:'Миссия остановлена с ошибкой'};
 let info, state, selected = null, elapsed = 0, playing = true, lastTick = performance.now(), revision = 0, view, hovered = null, hoverPosition;
 const svg = $('map'), cards = new Map(), robotNodes = new Map();
 function node(tag, attrs = {}, text) {
@@ -182,7 +182,7 @@ function renderDrafts(){
 function renderOrders(){
   if(!info?.controls_enabled)return;
   const ready=!!state?.accepting_jobs;
-  $('intake-status').textContent=ready?'Приём заявок открыт':state?.coordinator_fresh?'Приём заявок закрыт':'Ожидание координатора';
+  $('intake-status').textContent=ready?'Приём заявок открыт':state?.status==='waiting_inputs'?'Ожидание локализации':state?.coordinator_fresh?'Приём заявок закрыт':'Ожидание координатора';
   $('submit-jobs').disabled=submitting||!drafts.length||(!ready&&!pendingSubmission);
   $('submit-jobs').textContent=pendingSubmission?'Повторить отправку':`Отправить заявки (${drafts.length})`;
   $('demo-jobs').disabled=submitting||!!pendingSubmission;

@@ -182,6 +182,10 @@ class FleetData:
                     method = event['detail'].removeprefix('method=')
                 if kind == 'fleet_completed':
                     status = 'completed'
+                if kind == 'waiting_inputs':
+                    status = 'waiting_inputs'
+                if kind == 'inputs_restored':
+                    status = 'running'
                 if kind == 'stopping':
                     status = 'stopping'
                 if kind == 'fleet_stopped':

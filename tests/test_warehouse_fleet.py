@@ -55,6 +55,19 @@ class WarehouseFleetTests(unittest.TestCase):
         self.assertEqual(contract['controller'],
                          'G4 Pure Pursuit with independent safety monitor per robot')
 
+    def test_gui_rate_limit_preserves_physics_sensors_and_static_geometry(self):
+        source = (ROOT / 'simulation/worlds/warehouse.wbt').read_text()
+        world, _ = prepare_warehouse(self.output, self.scenario, display_fps=20)
+        text = world.read_text()
+        self.assertIn('WorldInfo {\n  FPS 20\n', text)
+        static = text.split('\nTiagoBase {')[0].replace('  FPS 20\n', '').replace(
+            str(ROOT / 'simulation/protos/WarehouseRack.proto'), '../protos/WarehouseRack.proto')
+        self.assertEqual(static, source.split('\nTiagoBase {')[0])
+        self.assertIn('basicTimeStep 4', text)
+        self.assertEqual(text.count('name "capstone lidar"'), 3)
+        contract = yaml.safe_load((self.output / 'inputs/world_contract.yaml').read_text())
+        self.assertEqual(contract['display_fps_limit'], 20)
+
 
 if __name__ == '__main__':
     unittest.main()

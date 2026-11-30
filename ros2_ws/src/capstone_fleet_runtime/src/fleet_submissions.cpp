@@ -57,7 +57,8 @@ void FleetNode::submit_jobs(const SubmitJobs::Request &request, SubmitJobs::Resp
       return;
     }
     if (!interactive_ || !started_ || !map_ready_ || intake_closed_ || finished_ ||
-        state_ == State::Stopping) throw std::invalid_argument("fleet is not accepting jobs");
+        state_ == State::Stopping || state_ == State::WaitingInputs)
+      throw std::invalid_argument("fleet is not accepting jobs");
     if (jobs_.jobs().size() + request.jobs.size() > 200)
       throw std::invalid_argument("session job limit is 200");
     std::vector<capstone_mission::Job> additions;
@@ -125,7 +126,7 @@ void FleetNode::publish_jobs(bool force) {
   message.header.frame_id = "map";
   message.accepting_jobs = interactive_ && started_ && !intake_closed_ && !finished_ &&
       state_ != State::Stopping && state_ != State::Completed && state_ != State::Cancelled &&
-      state_ != State::Fault;
+      state_ != State::Fault && state_ != State::WaitingInputs;
   message.mission_state = status_name();
   for (const auto &job : jobs_.jobs()) {
     capstone_fleet_interfaces::msg::JobStatus item;

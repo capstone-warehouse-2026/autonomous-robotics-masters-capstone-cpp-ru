@@ -10,9 +10,11 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def prepare_warehouse(output, scenario, controller='nav2'):
+def prepare_warehouse(output, scenario, controller='nav2', display_fps=None):
     if controller not in ('nav2', 'g4'):
         raise ValueError('controller must be nav2 or g4')
+    if display_fps is not None and (not isinstance(display_fps, int) or not 1 <= display_fps <= 60):
+        raise ValueError('display_fps must be an integer in 1..60')
     source = ROOT / 'simulation/worlds/warehouse.wbt'
     text = source.read_text()
     marker = '\nTiagoBase {'
@@ -41,6 +43,15 @@ def prepare_warehouse(output, scenario, controller='nav2'):
     # The generated file lives in results; resolve the repository-specific PROTO explicitly.
     static = static.replace('"../protos/WarehouseRack.proto"',
                             '"' + str(ROOT / 'simulation/protos/WarehouseRack.proto') + '"')
+    if display_fps is not None:
+        begin = static.index('WorldInfo {')
+        end = static.index('\n}', begin)
+        info = static[begin:end]
+        if re.search(r'(?m)^\s*FPS\s+', info):
+            info = re.sub(r'(?m)^\s*FPS\s+[^\n]+', f'  FPS {display_fps}', info)
+        else:
+            info = info.replace('WorldInfo {', f'WorldInfo {{\n  FPS {display_fps}', 1)
+        static = static[:begin] + info + static[end:]
     world.write_text(static + '\n' + '\n'.join(instances))
     # Hide inactive RGB-D device overlays in the actual Webots screenshots.
     perspectives = ['Webots Project File version R2025a', 'textFiles: -1',
@@ -67,6 +78,7 @@ def prepare_warehouse(output, scenario, controller='nav2'):
         'geometry': 'unchanged main warehouse; original TiagoBase cloned three times',
         'map_to_webots_translation': [-8.0, 0.0, 0.0],
         'robots': names,
+        'display_fps_limit': display_fps,
         'localization': 'AMCL on main warehouse map; encoder odometry',
         'controller': ('G4 Pure Pursuit' if controller == 'g4' else 'Nav2 RPP') +
                       ' with independent safety monitor per robot',

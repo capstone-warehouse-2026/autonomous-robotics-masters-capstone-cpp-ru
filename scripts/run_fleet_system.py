@@ -14,6 +14,19 @@ import yaml
 
 
 class FleetRun(SystemRun):
+    def failure_reason(self):
+        reasons = []
+        for relative, key in [('runtime/fleet_episode.yaml', 'terminal_reason'),
+                              ('physical/audit.yaml', 'reason')]:
+            try:
+                report = yaml.safe_load((self.output / relative).read_text())
+                reason = report.get(key) if isinstance(report, dict) else None
+                if reason and reason not in reasons:
+                    reasons.append(str(reason))
+            except (OSError, yaml.YAMLError):
+                pass
+        return '; '.join(reasons) or 'причина ещё не записана'
+
     def verify_execution_graph(self, robots):
         """Check command ownership and per-robot actions before allowing movement."""
         import rclpy
@@ -126,7 +139,8 @@ class FleetRun(SystemRun):
         world = ROOT / 'simulation/fleet/warehouse.wbt'
         map_path = ROOT / 'simulation/fleet/map.yaml'
         if self.args.world == 'warehouse-tiago':
-            world, map_path = prepare_warehouse(self.output, scenario, self.args.controller)
+            world, map_path = prepare_warehouse(self.output, scenario, self.args.controller,
+                display_fps=self.args.gui_fps if self.args.gui or self.args.capture else None)
         if self.args.dashboard:
             dashboard = self.start('dashboard', [
                 '/usr/bin/python3', ROOT / 'scripts/fleet_dashboard.py',
@@ -210,10 +224,10 @@ class FleetRun(SystemRun):
                         (evaluator.poll() is not None and evaluator.returncode != 0),
                         self.args.timeout, 'миссия нескольких роботов')
         if coordinator.poll() is None:
-            raise RuntimeError('Физический evaluator отверг прогон; см. physical/audit.yaml')
+            raise RuntimeError(f'Физический evaluator отверг прогон: {self.failure_reason()}; см. physical/audit.yaml')
         self.wait_until(lambda: evaluator.poll() is not None, 15, 'физическая остановка флота')
         if evaluator.returncode != 0:
-            raise RuntimeError('Физическая проверка флота не прошла; см. physical/audit.yaml')
+            raise RuntimeError(f'Физическая проверка флота не прошла: {self.failure_reason()}; см. physical/audit.yaml')
         if self.args.mode == 'delivery' and coordinator.returncode != 0:
             raise RuntimeError('Координатор завершился с ошибкой; см. logs/coordinator.log')
         if self.args.require_conflict:
@@ -247,6 +261,7 @@ def main():
     parser.add_argument('--timeout', type=float, default=None)
     parser.add_argument('--interactive', action='store_true', help='Пустая очередь, заявки из GUI/ROS')
     parser.add_argument('--gui', action='store_true')
+    parser.add_argument('--gui-fps', type=int, default=20, help='GUI render limit (physics/sensor rates unchanged)')
     parser.add_argument('--capture', action='store_true', help='Save actual Webots screenshots')
     parser.add_argument('--require-conflict', action='store_true')
     parser.add_argument('--dashboard', action='store_true', help='Локальная панель флота')
@@ -256,6 +271,8 @@ def main():
     args = parser.parse_args()
     if args.timeout is None:
         args.timeout = 3600.0 if args.interactive else 480.0
+    if not 1 <= args.gui_fps <= 60:
+        parser.error('gui-fps: 1..60')
     if not 1 <= args.domain <= 220 or args.timeout <= 0 or not 1 <= args.weight <= 5:
         parser.error('domain: 1..220, timeout > 0, weight: 1..5')
     if not 1024 <= args.dashboard_port <= 65535:

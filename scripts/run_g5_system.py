@@ -140,12 +140,13 @@ class SystemRun:
                     pending[key] = (client.call_async(request), time.monotonic())
                     last_sent[key] = time.monotonic()
 
-        def pump():
+        def pump(poll_reads=True):
             self.check_stack()
             if time.monotonic() >= deadline:
                 raise RuntimeError(f'Таймаут старта Nav2: состояния={states}, managers={healthy}')
             executor.spin_once(timeout_sec=0.05)
-            poll_read_requests()
+            if poll_reads:
+                poll_read_requests()
 
         try:
             stable_since = None
@@ -170,13 +171,20 @@ class SystemRun:
             # Это не повтор переходов: каждый manager получает ровно один STARTUP.
             # Его ответ и GetState/health после запуска подтверждают activation и bonds.
             for manager, group in manager_groups:
+                # Lifecycle transitions already query these services internally.
+                # Avoid competing GetState/is_active requests while STARTUP owns
+                # node transitions; verify fresh state and bonds after its reply.
+                for key, (pending_future, _) in pending.items():
+                    reads[key].remove_pending_request(pending_future)
+                    pending_future.cancel()
+                pending.clear()
                 request = ManageLifecycleNodes.Request()
                 request.command = ManageLifecycleNodes.Request.STARTUP
                 client = startup_clients[manager]
                 sent_at = time.monotonic()
                 future = client.call_async(request)
                 while not future.done():
-                    pump()
+                    pump(poll_reads=False)
                     if time.monotonic() - sent_at > 30:
                         client.remove_pending_request(future)
                         future.cancel()

@@ -122,6 +122,14 @@ class DashboardTests(unittest.TestCase):
                 data.set_pose('robot_1', 1, float(value), 0, 0)
         self.assertIsNone(data.snapshot()['robots'][0]['pose'])
 
+    def test_idle_localization_wait_and_recovery_are_visible(self):
+        self.write_csv('runtime/events.csv', ['sim_time', 'event', 'job_id', 'robot_id', 'detail'],
+                       [self.events[0], [11, 'waiting_inputs', '', 'robot_1', 'stale pose'],
+                        [13, 'inputs_restored', '', '', '']])
+        data = FleetData(self.run, 'replay')
+        self.assertEqual(data.snapshot(1)['status'], 'waiting_inputs')
+        self.assertEqual(data.snapshot(3)['status'], 'running')
+
     def test_atomic_online_job_definitions_reload_and_replay_stays_read_only(self):
         scenario = yaml.safe_load((self.run / 'scenario.yaml').read_text())
         scenario['interactive'] = True

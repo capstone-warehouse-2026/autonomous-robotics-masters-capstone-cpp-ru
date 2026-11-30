@@ -293,7 +293,7 @@ class RobotActionTest : public ::testing::Test {
     pose.pose.pose.position.x = x_;
     pose.pose.pose.position.y = y_;
     pose.pose.pose.orientation.w = 1;
-    pose_pub_->publish(pose);
+    if (publish_pose_) pose_pub_->publish(pose);
   }
   template<class Predicate>
   bool until(Predicate predicate, std::chrono::milliseconds timeout = 2000ms) {
@@ -314,7 +314,7 @@ class RobotActionTest : public ::testing::Test {
   rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odom_pub_;
   rclcpp::Publisher<geometry_msgs::msg::PoseWithCovarianceStamped>::SharedPtr pose_pub_;
   rclcpp::TimerBase::SharedPtr timer_;
-  bool moving_{false}, complete_{true}, reject_{false};
+  bool moving_{false}, complete_{true}, reject_{false}, publish_pose_{true};
   int cancel_count_{0};
   double x_{0}, y_{0};
 };
@@ -327,6 +327,21 @@ TEST_F(RobotActionTest, SucceededResultDoesNotOpenBarrierUntilFreshPhysicalStop)
   EXPECT_FALSE(until([this] { return navigator_->edge_complete(); }, 100ms));
   moving_ = false;
   EXPECT_TRUE(until([this] { return navigator_->edge_complete(); }));
+}
+
+TEST_F(RobotActionTest, FreshStationaryOdometryDoesNotMakeStaleLocalizationNavigable) {
+  publish_pose_ = false;
+  ASSERT_TRUE(until([this] { return !navigator_->inputs_fresh(); }));
+  EXPECT_TRUE(navigator_->stationary_odometry());
+  EXPECT_FALSE(navigator_->ready());
+  EXPECT_THROW(navigator_->follow_edge(0, 0, 1, 0), std::runtime_error);
+  EXPECT_FALSE(navigator_->settled_at(0, 0));
+  EXPECT_FALSE(navigator_->stop_complete());
+  moving_ = true;
+  ASSERT_TRUE(until([this] { return !navigator_->stationary_odometry(); }));
+  moving_ = false;
+  publish_pose_ = true;
+  EXPECT_TRUE(until([this] { return navigator_->settled_at(0, 0); }));
 }
 
 TEST_F(RobotActionTest, StaticMapPathPosesUseLatestTransformAfterLocalizationCorrections) {

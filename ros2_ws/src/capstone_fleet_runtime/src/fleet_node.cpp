@@ -137,15 +137,26 @@ void FleetNode::on_tick() {
     if (clock > previous_clock_) last_clock_progress_ = Clock::now();
     previous_clock_ = clock;
     if (age(last_clock_progress_) > 1.5) { begin_stop(State::Fault, "frozen_clock"); return; }
+    if (elapsed() >= scene_.mission.horizon) { begin_stop(State::Fault, "episode_timeout"); return; }
+    if (state_ == State::WaitingInputs) { wait_for_idle_pose(); publish_status(); return; }
     for (const auto &robot : robots_) {
       if (!robot.navigation->inputs_fresh()) {
+        // An idle GUI session has no outstanding motion command. Keep it
+        // stationary while localization recovers; never dispatch on stale pose.
+        if (interactive_ && state_ == State::Idle && idle_stationary()) {
+          state_ = State::WaitingInputs;
+          input_wait_started_ = Clock::now();
+          input_ready_since_.reset();
+          event("waiting_inputs", "", robot.spec.id, robot.navigation->input_ages());
+          publish_status();
+          return;
+        }
         RCLCPP_ERROR(get_logger(), "%s input ages: %s", robot.spec.id.c_str(),
                      robot.navigation->input_ages().c_str());
         begin_stop(State::Fault, "stale_navigation_input:" + robot.spec.id);
         return;
       }
     }
-    if (elapsed() >= scene_.mission.horizon) { begin_stop(State::Fault, "episode_timeout"); return; }
     release_jobs();
     switch (state_) {
       case State::Idle: assign_and_plan(); break;
@@ -157,6 +168,29 @@ void FleetNode::on_tick() {
     publish_status();
   } catch (const std::exception &error) {
     begin_stop(State::Fault, std::string("runtime_error:") + error.what());
+  }
+}
+
+bool FleetNode::idle_stationary() const {
+  return std::all_of(robots_.begin(), robots_.end(), [](const auto &robot) {
+    return robot.phase == TaskPhase::Idle && robot.navigation->terminal() &&
+        robot.navigation->state() != RobotNavigator::ActionState::Failed &&
+        robot.navigation->stationary_odometry();
+  });
+}
+
+void FleetNode::wait_for_idle_pose() {
+  if (!idle_stationary()) { begin_stop(State::Fault, "unsafe_idle_localization_wait"); return; }
+  if (age(input_wait_started_) >= 5.0) { begin_stop(State::Fault, "idle_localization_timeout"); return; }
+  const bool ready = std::all_of(robots_.begin(), robots_.end(), [this](const auto &robot) {
+    const auto [x, y] = grid_.world(robot.cell);
+    return robot.navigation->ready() && robot.navigation->settled_at(x, y);
+  });
+  if (!ready) input_ready_since_.reset();
+  else if (!input_ready_since_) input_ready_since_ = Clock::now();
+  if (input_ready_since_ && age(*input_ready_since_) >= 0.5) {
+    state_ = State::Idle;
+    event("inputs_restored");
   }
 }
 
@@ -478,6 +512,7 @@ void FleetNode::request_shutdown() { begin_stop(State::Cancelled, "shutdown"); }
 std::string FleetNode::status_name() const {
   switch (state_) {
     case State::WaitingReady: return "waiting";
+    case State::WaitingInputs: return "waiting_inputs";
     case State::Stopping: return "stopping";
     case State::Completed: return "completed";
     case State::Cancelled: return "cancelled";
