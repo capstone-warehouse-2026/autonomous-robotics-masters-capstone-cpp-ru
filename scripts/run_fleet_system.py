@@ -9,11 +9,17 @@ import sys
 import time
 
 from run_g5_system import ROOT, SystemRun
-from warehouse_fleet import prepare_warehouse, seed_asset_cache
+from warehouse_fleet import prepare_warehouse, seed_asset_cache, warehouse_display_stations
 import yaml
 
 
 class FleetRun(SystemRun):
+    def __init__(self, args):
+        super().__init__(args)
+        # Keep synchronous DDS writes out of the Webots step/control loop when
+        # a dashboard or ros2 topic observer joins. Respect an explicit override.
+        self.env.setdefault('RMW_FASTRTPS_PUBLICATION_MODE', 'ASYNCHRONOUS')
+
     def failure_reason(self):
         reasons = []
         for relative, key in [('runtime/fleet_episode.yaml', 'terminal_reason'),
@@ -97,7 +103,7 @@ class FleetRun(SystemRun):
                     ROOT / 'scripts/fleet_evidence.py', ROOT / 'scripts/run_g5_system.py',
                     ROOT / 'scripts/run_fleet_system.sh']
         if self.args.dashboard:
-            sources += [ROOT / 'scripts/fleet_dashboard.py']
+            sources += [ROOT / 'scripts/fleet_dashboard.py', ROOT / 'scripts/fleet_live_data.py']
             sources += sorted((ROOT / 'web/fleet-dashboard').glob('*'))
         commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
         versions = {}
@@ -112,6 +118,7 @@ class FleetRun(SystemRun):
             'method': self.args.method, 'weight': self.args.weight, 'world': self.args.world,
             'controller': self.args.controller,
             'interactive': self.args.interactive,
+            'dds_publication_mode': self.env['RMW_FASTRTPS_PUBLICATION_MODE'],
             'g4_controller': 'pure_pursuit' if self.args.controller == 'g4' else None,
             'ros_domain_id': self.args.domain, 'webots': 'R2025a', 'versions': versions,
             'command': sys.argv,
@@ -122,6 +129,8 @@ class FleetRun(SystemRun):
     def run(self):
         scenario_path = self.args.manifest.resolve()
         scenario = yaml.safe_load(scenario_path.read_text())
+        if self.args.world == 'warehouse-tiago':
+            scenario['display_stations'] = warehouse_display_stations()
         if self.args.interactive:
             scenario['jobs'] = []
             scenario['interactive'] = True

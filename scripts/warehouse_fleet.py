@@ -10,6 +10,13 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def warehouse_display_stations():
+    text = (ROOT / 'simulation/worlds/warehouse.wbt').read_text()
+    pattern = r'DEF STATION_(\d+) Solid\s*\{\s*translation\s+([-\d.]+)\s+([-\d.]+)'
+    return [{'id': f'station_{number}', 'display_name': f'Станция {number}',
+             'x': float(x), 'y': float(y)} for number, x, y in re.findall(pattern, text)]
+
+
 def prepare_warehouse(output, scenario, controller='nav2', display_fps=None):
     if controller not in ('nav2', 'g4'):
         raise ValueError('controller must be nav2 or g4')

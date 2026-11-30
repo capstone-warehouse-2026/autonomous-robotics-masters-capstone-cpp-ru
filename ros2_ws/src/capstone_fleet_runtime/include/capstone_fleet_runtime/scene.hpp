@@ -11,10 +11,15 @@ struct RobotSpec {
   std::string id;
   std::string initial_station;
 };
+struct DisplayStation {
+  std::string id, name, kind;
+  double x, y;
+};
 struct Scene {
   capstone_mission::Scenario mission;
   capstone_fleet::Grid grid;
   std::vector<RobotSpec> robots;
+  std::vector<DisplayStation> display_stations;
 };
 Scene load_scene(const std::string &path);
 capstone_fleet::Cell station_cell(const Scene &scene, const std::string &station);

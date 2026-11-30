@@ -75,6 +75,20 @@ Scene load_scene(const std::string &path) {
     throw std::invalid_argument("fleet scenario requires 2..16 robots");
   }
   for (const auto &station : scene.mission.stations) station_cell(scene, station.id);
+  std::set<std::string> display_ids;
+  for (const auto &station : yaml["stations"]) {
+    const auto id = station["id"].as<std::string>();
+    scene.display_stations.push_back({id, station["display_name"].as<std::string>(id), "mission",
+                                     station["x"].as<double>(), station["y"].as<double>()});
+    display_ids.insert(id);
+  }
+  for (const auto &station : yaml["display_stations"]) {
+    const auto id = station["id"].as<std::string>();
+    const auto x = station["x"].as<double>(), y = station["y"].as<double>();
+    if (id.empty() || !display_ids.insert(id).second || !std::isfinite(x) || !std::isfinite(y))
+      throw std::invalid_argument("invalid display station");
+    scene.display_stations.push_back({id, station["display_name"].as<std::string>(id), "warehouse", x, y});
+  }
   return scene;
 }
 

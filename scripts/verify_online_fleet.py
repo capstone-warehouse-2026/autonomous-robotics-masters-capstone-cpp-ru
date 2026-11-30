@@ -126,7 +126,7 @@ def main():
             events = (args.run / 'runtime/events.csv').read_text()
             assert 'pickup_service' not in events and 'dropoff_service' not in events
             assert len(audit['service_positions']) == 4
-            print('PASS: 3 requested robot trips + automatic arrival, CBS 4→0, no cargo services or contacts', flush=True)
+            print(f'PASS: 3 requested robot trips + automatic arrival, {moving["method"].upper()} 4→0, no cargo services or contacts', flush=True)
             return
         invalid = {'request_id': 'invalid_batch', 'jobs': [
             job('not_added', 'west', 'east'), job('invalid', 'unknown_station', 'north')]}
@@ -161,7 +161,7 @@ def main():
         assert audit['success'] and audit['physical_stop_confirmed'], audit
         assert not any(audit['physical_contacts'].values()), audit
         assert audit['total_jobs'] == 5
-        print('PASS: HTTP → ROS → Hungarian → CBS → G4; 5/5 physical deliveries, no contacts', flush=True)
+        print(f'PASS: HTTP → ROS → Hungarian → {moving["method"].upper()} → G4; 5/5 physical deliveries, no contacts', flush=True)
     finally:
         (args.run / 'online-api-evidence.json').write_text(json.dumps(evidence, ensure_ascii=False, indent=2))
 

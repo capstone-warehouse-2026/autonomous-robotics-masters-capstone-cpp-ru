@@ -16,10 +16,10 @@ robots:
   - {id: robot_2, initial_station: east}
   - {id: robot_3, initial_station: south}
 stations:
-  - {id: west, x: -3.0, y: 1.0, yaw: 0.0}
-  - {id: east, x: 3.0, y: 1.0, yaw: 3.141592653589793}
-  - {id: south, x: -1.0, y: -2.0, yaw: 1.5707963267948966}
-  - {id: north, x: -1.0, y: 4.0, yaw: -1.5707963267948966}
+  - {id: west, display_name: Западная, x: -3.0, y: 1.0, yaw: 0.0}
+  - {id: east, display_name: Восточная, x: 3.0, y: 1.0, yaw: 3.141592653589793}
+  - {id: south, display_name: Южная, x: -1.0, y: -2.0, yaw: 1.5707963267948966}
+  - {id: north, display_name: Северная, x: -1.0, y: 4.0, yaw: -1.5707963267948966}
 jobs:
   - {id: west_to_east, pickup: west, dropoff: east, release_time: 0.0,
      due_time: 300.0, pickup_service: 1.0, dropoff_service: 1.0}

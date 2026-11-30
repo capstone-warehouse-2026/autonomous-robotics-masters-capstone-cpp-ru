@@ -140,6 +140,12 @@ async function poll() {
 }
 async function init() {
   info=await get('/api/info');
+  while(!info.ready){
+    $('connection').textContent='Ожидание карты и состояния флота из ROS…';
+    await new Promise(resolve=>setTimeout(resolve,500));
+    info=await get('/api/info');
+  }
+  $('map-raster').setAttribute('href',`/api/map.png?ready=${Date.now()}`);
   $('mode').textContent=info.mode==='live'?'ПРЯМОЙ ЭФИР':'ЗАПИСЬ';$('mode').className=`badge ${info.mode}`;
   $('source').textContent=info.position_source;$('robot-count').textContent=info.robots.length;$('station-count').textContent=info.stations.length;
   $('episode').textContent=`${info.episode_id} · ${info.run}`;

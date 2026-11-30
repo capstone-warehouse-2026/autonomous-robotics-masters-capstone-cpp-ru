@@ -1,0 +1,10 @@
+std_msgs/Header header
+string episode_id
+bool interactive
+string mission_state
+string planner
+uint64 plan_id
+uint32 step
+string reason
+capstone_fleet_interfaces/FleetRobotState[] robots
+capstone_fleet_interfaces/FleetStation[] stations

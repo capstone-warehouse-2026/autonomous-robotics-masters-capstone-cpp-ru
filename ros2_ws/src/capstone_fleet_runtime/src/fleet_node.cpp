@@ -81,6 +81,13 @@ void FleetNode::read_parameters() {
 }
 
 void FleetNode::create_interfaces() {
+  const auto retained = rclcpp::QoS(1).reliable().transient_local();
+  fleet_state_pub_ = create_publisher<capstone_fleet_interfaces::msg::FleetState>("fleet/state", retained);
+  fleet_plan_pub_ = create_publisher<capstone_fleet_interfaces::msg::FleetPlan>("fleet/plan", retained);
+  fleet_event_pub_ = create_publisher<capstone_fleet_interfaces::msg::FleetEvent>(
+      "fleet/events", rclcpp::QoS(64).reliable().transient_local());
+  fleet_map_pub_ = create_publisher<nav_msgs::msg::OccupancyGrid>("fleet/map", retained);
+  publish_fleet_plan();
   jobs_pub_ = create_publisher<capstone_fleet_interfaces::msg::FleetJobs>(
       "fleet/jobs", rclcpp::QoS(1).reliable().transient_local());
   submit_service_ = create_service<SubmitJobs>("fleet/submit_jobs",
@@ -118,6 +125,7 @@ void FleetNode::on_map(const nav_msgs::msg::OccupancyGrid &message) {
       }
     }
     map_ready_ = true;
+    fleet_map_pub_->publish(message);
     event("map_ready");
   } catch (const std::exception &error) {
     begin_stop(State::Fault, std::string("invalid_static_map:") + error.what());
@@ -329,6 +337,7 @@ void FleetNode::start_planning() {
   }
   ++plan_id_;
   state_ = State::Planning;
+  publish_fleet_plan();
   event("planning_started", "", "", "plan=" + std::to_string(plan_id_));
   // Планирование ограничено своим deadline и не блокирует ROS callbacks.
   pending_plan_ = std::async(std::launch::async,
@@ -366,6 +375,7 @@ void FleetNode::poll_planning() {
     return;
   }
   validate_joint_plan(result);
+  publish_fleet_plan(&result);
   joint_paths_ = result.paths;
   event("planning_succeeded", "", "", "plan=" + std::to_string(plan_id_) +
         ";initial_conflicts=" + std::to_string(result.initial_conflicts.size()));
@@ -503,6 +513,7 @@ void FleetNode::finish(State terminal, const std::string &reason, bool stopped) 
   write_yaml(std::filesystem::path(output_directory_) / "fleet_episode.yaml", output);
   publish_status();
   publish_jobs(true);
+  publish_fleet_state(true);
   exit_code_ = terminal == State::Completed ? 0 : 1;
   finished_ = true;
 }
@@ -523,6 +534,7 @@ std::string FleetNode::status_name() const {
 
 void FleetNode::publish_status() {
   publish_jobs();
+  publish_fleet_state();
   diagnostic_msgs::msg::DiagnosticArray message;
   message.header.stamp = now();
   diagnostic_msgs::msg::DiagnosticStatus status;
@@ -547,6 +559,14 @@ void FleetNode::event(const std::string &name, const std::string &job,
           << csv(job) << ',' << csv(robot) << ',' << csv(detail) << '\n';
   events_.flush();
   if (!events_) throw std::runtime_error("cannot persist fleet event");
+  capstone_fleet_interfaces::msg::FleetEvent message;
+  message.header.stamp = now();
+  message.header.frame_id = "map";
+  message.event = name;
+  message.job_id = job;
+  message.robot_id = robot;
+  message.detail = detail;
+  fleet_event_pub_->publish(message);
   RCLCPP_INFO(get_logger(), "event=%s robot=%s job=%s %s", name.c_str(), robot.c_str(), job.c_str(), detail.c_str());
 }
 

@@ -71,6 +71,10 @@ Stopping envelope включает измеренную задержку, `v²/(
 | `/fleet/submit_jobs` | `capstone_fleet_interfaces/srv/SubmitJobs` | Атомарный приём группы заявок с подтверждением и request_id |
 | `/fleet/jobs` | `capstone_fleet_interfaces/msg/FleetJobs` | Снимок заявок, владельцев и состояний; reliable, transient-local, depth 1, до 5 Гц |
 | `/fleet/finish` | `std_srvs/srv/Trigger` | Закрыть приём, выполнить принятую очередь и завершить с остановкой |
+| `/fleet/map` | `nav_msgs/msg/OccupancyGrid` | Статическая карта, frame map, reliable/transient-local/depth 1 |
+| `/fleet/state` | `capstone_fleet_interfaces/msg/FleetState` | Фазы/цели роботов, станции и состояние миссии, до 5 Гц, reliable/transient-local/depth 1 |
+| `/fleet/plan` | `capstone_fleet_interfaces/msg/FleetPlan` | Пути до/после CBS/ECBS и конфликты, reliable/transient-local/depth 1 |
+| `/fleet/events` | `capstone_fleet_interfaces/msg/FleetEvent` | События миссии, reliable/transient-local/depth 64 |
 
 Интерактивная сессия не заканчивается при временно пустой очереди. Принятие
 заявки не означает её назначения или доставки. Полный контракт повторов,
@@ -83,3 +87,7 @@ Stopping envelope включает измеренную задержку, `v²/(
 `requested_robot` пустой для автоматического назначения либо содержит ID робота.
 В `JobStatus` публикуются kind, requested_robot и фактический robot_id;
 завершение навигации обозначается `arrived`, доставки — `delivered`.
+
+Живая панель использует только ROS-телеметрию; файловые источники разрешены
+только в replay. Совпадение plan_id, правила обновления и подключения нового
+подписчика описаны в [ADR 0007](adr/0007-fleet-ros-telemetry.md).

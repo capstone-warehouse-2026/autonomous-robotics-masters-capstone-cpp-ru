@@ -17,6 +17,8 @@ from urllib.parse import parse_qs, urlsplit
 from PIL import Image
 import yaml
 
+from fleet_live_data import LiveFleetData
+
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / 'web/fleet-dashboard'
@@ -38,13 +40,15 @@ def finite(value):
     return value
 
 
-class FleetData:
-    def __init__(self, run, mode):
+class ReplayFleetData:
+    def __init__(self, run, mode='replay'):
+        if mode != 'replay':
+            raise ValueError('file-based dashboard state is replay-only')
         self.run, self.mode = run.resolve(), mode
         self.scenario = yaml.safe_load((run / 'scenario.yaml').read_text())
         self.robot_ids = [robot['id'] for robot in self.scenario['robots']]
         self.jobs = {job['id']: job for job in self.scenario['jobs']}
-        self.controls_enabled = mode == 'live' and self.scenario.get('interactive', False)
+        self.controls_enabled = False
         self.control_token = secrets.token_urlsafe(24)
         self.command_handler = None
         self.job_status = None
@@ -127,34 +131,8 @@ class FleetData:
         self.events, self.plans, self.signature = events, plans, signature
         self.jobs = {job['id']: job for job in jobs}
 
-    def set_jobs(self, message):
-        with self.lock:
-            self.job_status = {'accepting_jobs': message.accepting_jobs,
-                               'mission_state': message.mission_state,
-                               'jobs': [{key: getattr(job, key) for key in
-                                         ['id', 'pickup', 'dropoff', 'robot_id', 'state', 'kind', 'requested_robot']}
-                                        for job in message.jobs]}
-            self.jobs_received = time.monotonic()
-
-    def set_clock(self, stamp):
-        with self.lock:
-            if self.clock is not None and stamp < self.clock:
-                self.poses.clear()
-                self.trails = {name: [] for name in self.robot_ids}
-            self.clock, self.clock_received = stamp, time.monotonic()
-
-    def set_pose(self, robot, stamp, x, y, yaw):
-        values = [finite(value) for value in [stamp, x, y, yaw]]
-        with self.lock:
-            self.poses[robot] = dict(zip(['sim_time', 'x', 'y', 'yaw'], values),
-                                     received=time.monotonic())
-            trail = self.trails[robot]
-            if not trail or math.hypot(x - trail[-1][0], y - trail[-1][1]) > 0.025:
-                trail.append([x, y])
-                del trail[:-3000]
-
     def info(self):
-        return {'mode': self.mode, 'map': self.map, 'stations': self.stations,
+        return {'mode': self.mode, 'ready': True, 'map': self.map, 'stations': self.stations,
                 'controls_enabled': self.controls_enabled,
                 'control_token': self.control_token if self.controls_enabled else None,
                 'episode_id': self.scenario['episode_id'],
@@ -165,10 +143,7 @@ class FleetData:
     def snapshot(self, elapsed=0.0):
         with self.lock:
             self.load_runtime()
-            if self.mode == 'replay':
-                stamp = self.start + min(max(0.0, finite(elapsed)), self.end - self.start)
-            else:
-                stamp = self.clock if self.clock is not None else 0.0
+            stamp = self.start + min(max(0.0, finite(elapsed)), self.end - self.start)
             robots = {name: {'id': name, 'color': COLORS[index % len(COLORS)], 'job': None,
                             'phase': 'waiting', 'target': None, 'pose': None, 'stale': True,
                             'trail': [], 'planned': [], 'independent': []}
@@ -220,35 +195,26 @@ class FleetData:
             for name, robot in robots.items():
                 robot['planned'] = plan.get('resolved', {}).get(name, [])
                 robot['independent'] = plan.get('independent', {}).get(name, [])
-                if self.mode == 'replay':
-                    samples = [sample for sample in self.samples[name] if sample['sim_time'] <= stamp]
-                    if samples:
-                        robot['pose'] = samples[-1]
-                        robot['stale'] = False
-                        robot['trail'] = [[point['x'], point['y']] for point in samples[::5]]
-                elif name in self.poses:
-                    robot['pose'] = {key: value for key, value in self.poses[name].items()
-                                     if key != 'received'}
-                    sample = self.poses[name]
-                    robot['stale'] = (time.monotonic() - sample['received'] > 1.0 or
-                                      stamp - sample['sim_time'] > 0.3)
-                    robot['trail'] = list(self.trails[name])
+                samples = [sample for sample in self.samples[name] if sample['sim_time'] <= stamp]
+                if samples:
+                    robot['pose'] = samples[-1]
+                    robot['stale'] = False
+                    robot['trail'] = [[point['x'], point['y']] for point in samples[::5]]
             metadata = plan.get('metadata', {})
-            live_jobs = self.job_status or {'jobs': [], 'accepting_jobs': False}
             return {'mode': self.mode, 'sim_time': stamp,
-                    'elapsed': stamp - self.start if self.mode == 'replay' else stamp,
+                    'elapsed': stamp - self.start,
                     'status': status, 'method': method, 'robots': list(robots.values()),
                     'delivered': len(delivered), 'total_jobs': len(self.jobs),
                     'plan_id': plan_id, 'step': step,
-                    'job_status': live_jobs['jobs'],
-                    'accepting_jobs': bool(self.controls_enabled and live_jobs['accepting_jobs']
-                                           and time.monotonic() - self.jobs_received < 1.0),
-                    'coordinator_fresh': time.monotonic() - self.jobs_received < 1.0,
+                    'job_status': [], 'accepting_jobs': False, 'coordinator_fresh': False,
                     'initial_conflicts': metadata.get('initial_conflicts'),
                     'final_conflicts': metadata.get('final_conflicts'),
-                    'clock_fresh': self.mode == 'replay' or (self.clock_received is not None and
-                                   time.monotonic() - self.clock_received < 1.0),
+                    'clock_fresh': True,
                     'events': visible_events[-8:]}
+
+
+def FleetData(run, mode):
+    return LiveFleetData(run) if mode == 'live' else ReplayFleetData(run, mode)
 
 
 def start_ros(data, domain):
@@ -259,7 +225,8 @@ def start_ros(data, domain):
     from rclpy.executors import ExternalShutdownException
     from rclpy.qos import qos_profile_sensor_data
     from rosgraph_msgs.msg import Clock
-    from capstone_fleet_interfaces.msg import FleetJobs, JobRequest
+    from capstone_fleet_interfaces.msg import FleetJobs, JobRequest, FleetState, FleetPlan, FleetEvent
+    from nav_msgs.msg import OccupancyGrid
     from capstone_fleet_interfaces.srv import SubmitJobs
     from std_srvs.srv import Trigger
     from rclpy.qos import QoSProfile, DurabilityPolicy
@@ -267,8 +234,21 @@ def start_ros(data, domain):
     rclpy.init(args=[], domain_id=domain)
     node = Node('fleet_dashboard_observer', parameter_overrides=[
         Parameter('use_sim_time', value=True)])
-    node.create_subscription(FleetJobs, '/fleet/jobs', data.set_jobs,
-                             QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+    retained = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+
+    def observe(callback):
+        def guarded(message):
+            try:
+                callback(message)
+            except (ValueError, TypeError, AttributeError) as error:
+                node.get_logger().warning(f'Ignored invalid fleet telemetry: {error}', throttle_duration_sec=5)
+        return guarded
+
+    node.create_subscription(OccupancyGrid, '/fleet/map', observe(data.set_map), retained)
+    node.create_subscription(FleetJobs, '/fleet/jobs', observe(data.set_jobs), retained)
+    node.create_subscription(FleetPlan, '/fleet/plan', observe(data.set_plan), retained)
+    node.create_subscription(FleetEvent, '/fleet/events', observe(data.set_event),
+                             QoSProfile(depth=64, durability=DurabilityPolicy.TRANSIENT_LOCAL))
     submit = node.create_client(SubmitJobs, '/fleet/submit_jobs')
     finish = node.create_client(Trigger, '/fleet/finish')
 
@@ -320,9 +300,16 @@ def start_ros(data, domain):
                                                   1 - 2 * (q.y * q.y + q.z * q.z)))
         except ValueError:
             node.get_logger().warning('Ignored nonfinite pose', throttle_duration_sec=5)
-    for robot in data.robot_ids:
-        node.create_subscription(PoseWithCovarianceStamped, f'/{robot}/localization/pose',
-                                 lambda msg, name=robot: receive(name, msg), 5)
+    pose_subscriptions = {}
+
+    def receive_state(message):
+        data.set_state(message)
+        for robot in data.robot_ids:
+            if robot not in pose_subscriptions:
+                pose_subscriptions[robot] = node.create_subscription(
+                    PoseWithCovarianceStamped, f'/{robot}/localization/pose',
+                    lambda msg, name=robot: receive(name, msg), 5)
+    node.create_subscription(FleetState, '/fleet/state', observe(receive_state), retained)
     def spin():
         try:
             rclpy.spin(node)
@@ -380,6 +367,9 @@ def handler(data):
                                          allow_nan=False).encode()
                     kind = 'application/json'
                 elif url.path == '/api/map.png':
+                    if data.map_png is None:
+                        self.send_error(503, 'Waiting for ROS map')
+                        return
                     payload, kind = data.map_png, 'image/png'
                 elif url.path in ['/', '/index.html', '/app.js', '/style.css']:
                     filename = 'index.html' if url.path == '/' else url.path[1:]
@@ -410,11 +400,15 @@ def handler(data):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--run', type=Path, required=True)
+    parser.add_argument('--run', type=Path, help='Recording folder in replay; optional label in live mode')
     parser.add_argument('--mode', choices=['replay', 'live'], default='replay')
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--domain', type=int, default=193)
     args = parser.parse_args()
+    if args.run is None:
+        if args.mode == 'replay':
+            parser.error('--run is required for replay')
+        args.run = Path('live-ros')
     if not 1024 <= args.port <= 65535 or not 1 <= args.domain <= 220:
         parser.error('port: 1024..65535; domain: 1..220')
     data = FleetData(args.run, args.mode)

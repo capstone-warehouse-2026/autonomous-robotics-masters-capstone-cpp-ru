@@ -12,6 +12,9 @@
 #include <std_srvs/srv/trigger.hpp>
 #include <capstone_fleet_interfaces/srv/submit_jobs.hpp>
 #include <capstone_fleet_interfaces/msg/fleet_jobs.hpp>
+#include <capstone_fleet_interfaces/msg/fleet_state.hpp>
+#include <capstone_fleet_interfaces/msg/fleet_plan.hpp>
+#include <capstone_fleet_interfaces/msg/fleet_event.hpp>
 #include "capstone_fleet_runtime/robot_navigator.hpp"
 #include "capstone_fleet_runtime/scene.hpp"
 #include "capstone_fleet_runtime/fleet_jobs.hpp"
@@ -65,6 +68,8 @@ class FleetNode : public rclcpp::Node {
   using SubmitJobs = capstone_fleet_interfaces::srv::SubmitJobs;
   void submit_jobs(const SubmitJobs::Request &request, SubmitJobs::Response &response);
   void publish_jobs(bool force = false);
+  void publish_fleet_state(bool force = false);
+  void publish_fleet_plan(const capstone_fleet::PlanResult *result = nullptr);
   void save_jobs(const FleetJobQueue &queue);
   void event(const std::string &name, const std::string &job = "",
              const std::string &robot = "", const std::string &detail = "");
@@ -86,6 +91,7 @@ class FleetNode : public rclcpp::Node {
   bool map_ready_{false}, finished_{false}, started_{false};
   bool interactive_{false}, intake_closed_{false};
   Clock::time_point jobs_published_{};
+  Clock::time_point state_published_{};
   std::map<std::string, std::pair<std::string, std::vector<std::string>>> submissions_;
   int exit_code_{1}, plan_id_{0}, assignment_id_{0};
   std::size_t step_{0};
@@ -103,6 +109,10 @@ class FleetNode : public rclcpp::Node {
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr finish_service_;
   rclcpp::Service<SubmitJobs>::SharedPtr submit_service_;
   rclcpp::Publisher<capstone_fleet_interfaces::msg::FleetJobs>::SharedPtr jobs_pub_;
+  rclcpp::Publisher<capstone_fleet_interfaces::msg::FleetState>::SharedPtr fleet_state_pub_;
+  rclcpp::Publisher<capstone_fleet_interfaces::msg::FleetPlan>::SharedPtr fleet_plan_pub_;
+  rclcpp::Publisher<capstone_fleet_interfaces::msg::FleetEvent>::SharedPtr fleet_event_pub_;
+  rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr fleet_map_pub_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 }  // namespace capstone_fleet_runtime
