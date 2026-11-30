@@ -135,12 +135,11 @@ class MissionMetricsTests(unittest.TestCase):
         self.assertEqual(row['failed'], '1')
 
     def test_recorded_ros_ledgers(self):
-        repository = Path(__file__).resolve().parents[4]
-        fixture = repository / 'experiments/g5/ros-demo'
+        fixture = Path(__file__).resolve().parent / 'fixtures/mission_ledgers'
         for mode in ('classical', 'learned', 'blocked', 'controller_failure', 'frozen'):
             with self.subTest(mode=mode):
                 directory = fixture / mode
-                scenario = repository / 'ros2_ws/src/capstone_mission/config/demo.yaml'
+                scenario = fixture / 'demo.yaml'
                 if mode == 'frozen':
                     scenario = directory / 'scenario.yaml'
                 output = self.root / f'{mode}.csv'

@@ -31,11 +31,12 @@ FleetNode::FleetNode(const rclcpp::NodeOptions &options) : rclcpp::Node("fleet_c
   scene_ = load_scene(manifest_path_);
   jobs_ = FleetJobQueue(scene_.mission.jobs);
   grid_ = scene_.grid;
+  const double input_timeout = declare_parameter("input_timeout", 0.3);
   for (const auto &spec : scene_.robots) {
     Robot robot;
     robot.spec = spec;
     robot.cell = station_cell(scene_, spec.initial_station);
-    robot.navigation = std::make_unique<RobotNavigator>(*this, spec.id, edge_timeout_);
+    robot.navigation = std::make_unique<RobotNavigator>(*this, spec.id, edge_timeout_, input_timeout);
     robots_.push_back(std::move(robot));
   }
   std::filesystem::create_directories(std::filesystem::path(output_directory_) / "plans");

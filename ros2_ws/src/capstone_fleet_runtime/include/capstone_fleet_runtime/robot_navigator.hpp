@@ -15,7 +15,7 @@ namespace capstone_fleet_runtime {
 class RobotNavigator {
  public:
   enum class ActionState { Idle, Pending, Active, Cancelling, Succeeded, Cancelled, Failed };
-  RobotNavigator(rclcpp::Node &node, std::string robot_id, double timeout = 30.0);
+  RobotNavigator(rclcpp::Node &node, std::string robot_id, double timeout = 30.0, double input_timeout = 0.3);
   void update();
   bool ready() const;
   bool inputs_fresh() const;

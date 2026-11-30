@@ -1,0 +1,26 @@
+# Mission ledger test fixtures
+
+Byte-for-byte copies from PR #31 (1642257). The per-mode files come from
+`experiments/g5/ros-demo/`; `demo.yaml` comes from
+`ros2_ws/src/capstone_mission/config/`. These small fixtures validate the CLI
+without the repository layout or full experiment logs. SHA-256:
+
+```text
+b9d30f9f152ab456bbefa1584405ab4ab8aef9abbf0061e4baa52c91891d3105  demo.yaml
+a7c1199b5a5de9ad0220fa2927ed308bb8af5010e77a0c364738d029d6568ce5  blocked/events.csv
+e65d09fa7a98e8eadd286ec65bee1add56a5fb53915912fe07aa2f57e4519cb6  blocked/metrics.csv
+f056822e104e7af69a55f4d55d17f59e3c92e6f2c7dd02bb02d7045853923c10  classical/events.csv
+c2ed9a56ac64bf393279536c2764041b916bba708a5c1e2d29bfef754f410518  classical/metrics.csv
+4d6f91fe5499e51d91a760bbbfa19097e9821e6423949a527db06b129e09df42  controller_failure/events.csv
+63fc2333d73aa8c5f0c627b5e9b80a6133ca041d5638dab409016627dd6cc2ae  controller_failure/metrics.csv
+ed52eb1ae6eb7bccdce54ce7360b7d8a981be529bb2058a943d2bdfe27db87a2  frozen/events.csv
+44ee6af2a434a09330eaedbc70a781238f4519e1008be24f3f0cd8e8be2aba60  frozen/metrics.csv
+8977010d718db8ff0b98024a5180d5b5daa0997e69256237e1cd564bdae56333  learned/events.csv
+3de031dd342d0291c1d901178392c370e6f1ff3fd5027be457f29bfd62217068  learned/metrics.csv
+d9428bdfb122949c8962ad73e6d06e14ab036f6232b4049196a3650799995bba  blocked/episode.yaml
+d3c75353790677dd493bc78f89d733b367f2f32839041fea70b565e3ba9e372d  classical/episode.yaml
+31224dee31277062710cfd4bc5c714981f7a501c36d41eee2ec0839d04a0d8db  controller_failure/episode.yaml
+2ebaf1a0db140538532ea226ae1e11f30257a751386676c444aa374e4d97620c  frozen/episode.yaml
+6c7da048baf9694a2f7ea715ffe07b8270ef74698fda4b4fa8d09f187e0910f9  frozen/scenario.yaml
+172086d596dab22cd30834a6a53a05ef0e7b01b8c653e86e332379db4882acbb  learned/episode.yaml
+```

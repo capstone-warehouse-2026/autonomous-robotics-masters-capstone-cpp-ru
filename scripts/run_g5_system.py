@@ -34,7 +34,11 @@ class SystemRun:
         self.env['PATH'] = str(ROOT / '.cache/native-deps/usr/bin') + ':' + self.env['PATH']
 
     def executable(self, package, name):
-        path = ROOT / 'ros2_ws/install' / package / 'lib' / package / name
+        if package == 'capstone_fleet_runtime' and self.env.get('G5_FLEET_OVERLAY'):
+            install = Path(self.env['G5_FLEET_OVERLAY'])
+        else:
+            install = Path(self.env.get('G5_INSTALL_DIR', ROOT / 'ros2_ws/install'))
+        path = install / package / 'lib' / package / name
         if not path.is_file():
             raise RuntimeError(f'Нет {path}; выполните make g5-system-build')
         return str(path)

@@ -12,8 +12,10 @@ bool valid_orientation(const geometry_msgs::msg::Quaternion &q) {
 }
 }  // namespace
 
-RobotNavigator::RobotNavigator(rclcpp::Node &node, std::string robot_id, double timeout)
-    : node_(node), robot_id_(std::move(robot_id)), timeout_(timeout) {
+RobotNavigator::RobotNavigator(rclcpp::Node &node, std::string robot_id, double timeout, double input_timeout)
+    : node_(node), robot_id_(std::move(robot_id)),
+      odometry_(input_timeout), pose_(input_timeout), timeout_(timeout) {
+  if (!std::isfinite(input_timeout) || input_timeout <= 0) throw std::invalid_argument("invalid input timeout");
   if (!std::isfinite(timeout_) || timeout_ <= 0) throw std::invalid_argument("invalid edge timeout");
   const std::string prefix = "/" + robot_id_;
   // Центральный координатор явно выбирает робота; TF каждого Nav2 остаётся в его namespace.

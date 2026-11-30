@@ -4,13 +4,19 @@ set -eo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 output=${1:-"$root/results/g5-bridge-probe-$(date +%Y%m%d-%H%M%S)"}
 domain=${2:-186}
-[[ "$domain" =~ ^[0-9]+$ ]] && ((domain <= 232)) || { echo 'ROS_DOMAIN_ID: ожидается 0..232'; exit 2; }
+if ! [[ "$domain" =~ ^[0-9]{1,3}$ ]] || ((10#$domain > 232)); then
+  echo 'ROS_DOMAIN_ID: ожидается 0..232' >&2
+  exit 2
+fi
+domain=$((10#$domain))
 [[ ! -e "$output" ]] || { echo "Каталог уже существует: $output"; exit 2; }
 mkdir -p "$output"
 output=$(cd "$output" && pwd)
+# shellcheck source=/dev/null
 source /opt/ros/jazzy/setup.bash
 install_dir=${G5_INSTALL_DIR:-"$root/ros2_ws/install"}
 [[ -f "$install_dir/setup.bash" ]] || { echo 'Сначала make g5-system-build'; exit 1; }
+# shellcheck source=/dev/null
 source "$install_dir/setup.bash"
 package_prefix=$(ros2 pkg prefix capstone_webots_bridge)
 bridge="$package_prefix/lib/capstone_webots_bridge/webots_bridge"
@@ -32,6 +38,8 @@ chmod 700 "$XDG_RUNTIME_DIR"
 port=$((12400 + domain))
 webots_task_pid=
 bridge_task_pid=
+# Invoked by the EXIT trap.
+# shellcheck disable=SC2317
 cleanup() {
   [[ -z "$bridge_task_pid" ]] || kill -- -"$bridge_task_pid" 2>/dev/null || true
   [[ -z "$webots_task_pid" ]] || kill -- -"$webots_task_pid" 2>/dev/null || true

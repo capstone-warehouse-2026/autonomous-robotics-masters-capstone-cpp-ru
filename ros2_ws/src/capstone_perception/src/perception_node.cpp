@@ -49,7 +49,7 @@ PerceptionNode::PerceptionNode(const rclcpp::NodeOptions &options)
   info_subscriber_.subscribe(this, "/sensors/camera_info", sensor_qos);
   synchronizer_ = std::make_shared<message_filters::Synchronizer<SyncPolicy>>(
       SyncPolicy(10), rgb_subscriber_, depth_subscriber_, info_subscriber_);
-  synchronizer_->registerCallback(&PerceptionNode::on_frame, this);
+  synchronizer_->registerCallback(&PerceptionNode::enqueue_frame, this);
 
   grid_publisher_ = create_publisher<nav_msgs::msg::OccupancyGrid>(
       "/perception/obstacles", rclcpp::QoS(1).reliable().durability_volatile());
@@ -57,6 +57,47 @@ PerceptionNode::PerceptionNode(const rclcpp::NodeOptions &options)
   diagnostics_timer_ = create_wall_timer(std::chrono::seconds(1), [this] { publish_diagnostics(); });
 
   RCLCPP_INFO(get_logger(), "perception started: method=%s, grid in %s", method_.c_str(), target_frame_.c_str());
+  worker_ = std::thread(&PerceptionNode::process_frames, this);
+}
+
+PerceptionNode::~PerceptionNode() {
+  {
+    std::lock_guard<std::mutex> lock(pending_mutex_);
+    stopping_ = true;
+    pending_.reset();
+  }
+  pending_cv_.notify_one();
+  worker_.join();
+}
+
+void PerceptionNode::enqueue_frame(const Image::ConstSharedPtr &rgb,
+                                   const Image::ConstSharedPtr &depth,
+                                   const CameraInfo::ConstSharedPtr &info) {
+  {
+    std::lock_guard<std::mutex> lock(pending_mutex_);
+    if (stopping_) return;
+    if (pending_) ++superseded_frames_;
+    pending_ = FrameSet{rgb, depth, info};
+  }
+  pending_cv_.notify_one();
+}
+
+void PerceptionNode::process_frames() {
+  for (;;) {
+    FrameSet frame;
+    {
+      std::unique_lock<std::mutex> lock(pending_mutex_);
+      pending_cv_.wait(lock, [this] { return stopping_ || pending_.has_value(); });
+      if (stopping_) return;
+      frame = std::move(*pending_);
+      pending_.reset();
+    }
+    try {
+      on_frame(frame.rgb, frame.depth, frame.info);
+    } catch (const std::exception &error) {
+      fail(error.what());
+    }
+  }
 }
 
 void PerceptionNode::on_frame(const Image::ConstSharedPtr &rgb, const Image::ConstSharedPtr &depth,
@@ -113,6 +154,7 @@ void PerceptionNode::on_frame(const Image::ConstSharedPtr &rgb, const Image::Con
   const LocalGrid grid = grid_builder_->build(labels, frame, target_from_camera, target_from_base.translation().x(),
                                               target_from_base.translation().y());
   publish_grid(grid, stamp);
+  std::lock_guard<std::mutex> lock(health_mutex_);
   last_frame_stamp_ = stamp;
   ++frames_;
   last_processing_ms_ =
@@ -134,9 +176,13 @@ cv::Mat PerceptionNode::classify(const RgbdFrame &frame) {
     throw std::runtime_error(classifier_->name() + ": " + problem);
   }
   // Learned method failed on this frame: classical fallback, counted and reported (docs/INTERFACES.md).
-  ++fallbacks_;
-  last_error_ = classifier_->name() + ": " + problem;
-  RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "%s; using the classical fallback", last_error_.c_str());
+  const auto reason = classifier_->name() + ": " + problem;
+  {
+    std::lock_guard<std::mutex> lock(health_mutex_);
+    ++fallbacks_;
+    last_error_ = reason;
+  }
+  RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "%s; using the classical fallback", reason.c_str());
   cv::Mat labels = fallback_->classify(frame);
   const std::string fallback_problem = validate_labels(labels, frame);
   if (!fallback_problem.empty()) {
@@ -162,12 +208,16 @@ void PerceptionNode::publish_grid(const LocalGrid &grid, const rclcpp::Time &sta
 
 void PerceptionNode::fail(const std::string &reason) {
   // No grid for this frame: consumers must not drive on a stale map (docs/INTERFACES.md).
-  ++failures_;
-  last_error_ = reason;
+  {
+    std::lock_guard<std::mutex> lock(health_mutex_);
+    ++failures_;
+    last_error_ = reason;
+  }
   RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), 5000, "frame dropped: %s", reason.c_str());
 }
 
 void PerceptionNode::publish_diagnostics() {
+  std::lock_guard<std::mutex> lock(health_mutex_);
   diagnostic_msgs::msg::DiagnosticStatus status;
   status.name = "perception";
   status.hardware_id = "capstone_perception";
@@ -194,6 +244,7 @@ void PerceptionNode::publish_diagnostics() {
                    value("frames", std::to_string(frames_)),
                    value("fallbacks", std::to_string(fallbacks_)),
                    value("dropped_frames", std::to_string(failures_)),
+                   value("superseded_frames", std::to_string(superseded_frames_.load())),
                    value("grid_age_s", last_frame_stamp_ ? std::to_string((now() - *last_frame_stamp_).seconds())
                                                           : "unavailable"),
                    value("processing_ms", std::to_string(last_processing_ms_)),

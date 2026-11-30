@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 
 service="${1:-}"
 shift || true
-if [ "$service" != simulator ] && { [ "$service" != gui ] || [ "$#" -eq 0 ]; }; then
+if [ "$service" != simulator ] && [ "$service" != fleet ] && { [ "$service" != gui ] || [ "$#" -eq 0 ]; }; then
   sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 fi
@@ -50,6 +50,11 @@ interrupted=0
 trap 'interrupted=1' INT
 if [ "$service" = simulator ]; then
   docker compose "${files[@]}" run --rm simulator || status=$?
+elif [ "$service" = fleet ]; then
+  export CAPSTONE_GIT_COMMIT CAPSTONE_GIT_DIRTY
+  CAPSTONE_GIT_COMMIT=$(git rev-parse HEAD)
+  CAPSTONE_GIT_DIRTY=$(git status --porcelain | awk 'END {print (NR > 0)}')
+  docker compose "${files[@]}" run --rm -e CAPSTONE_GIT_COMMIT -e CAPSTONE_GIT_DIRTY fleet "$@" || status=$?
 else
   docker compose "${files[@]}" --profile gui run --rm gui \
     bash -c 'source /etc/capstone_dev.sh && exec "$@"' _ "$@" || status=$?

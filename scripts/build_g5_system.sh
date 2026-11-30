@@ -7,6 +7,7 @@ export WEBOTS_HOME=${WEBOTS_HOME:-"$root/.cache/webots"}
 [[ -f "$WEBOTS_HOME/include/controller/c/webots/robot.h" ]] || {
   echo 'Сначала выполните make g5-system-setup (или задайте WEBOTS_HOME).' >&2; exit 1;
 }
+# shellcheck source=/dev/null
 source /opt/ros/jazzy/setup.bash
 # G4 now includes PPO inference; use the same ONNX Runtime as the Docker build.
 if [[ -z ${onnxruntime_ROOT:-} && -f "$root/.cache/onnxruntime/lib/cmake/onnxruntime/onnxruntimeConfig.cmake" ]]; then

@@ -3,6 +3,8 @@
 import argparse
 import hashlib
 import json
+import os
+import math
 from pathlib import Path
 import subprocess
 import shutil
@@ -154,7 +156,7 @@ class FleetRun(SystemRun):
         if self.args.dashboard:
             sources += [ROOT / 'scripts/fleet_dashboard.py', ROOT / 'scripts/fleet_live_data.py']
             sources += sorted((ROOT / 'web/fleet-dashboard').glob('*'))
-        commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+        commit = os.environ.get('CAPSTONE_GIT_COMMIT') or subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
         versions = {}
         for package in ['nav2_controller', 'nav2_amcl']:
             import xml.etree.ElementTree as tree
@@ -162,14 +164,16 @@ class FleetRun(SystemRun):
             versions[package] = tree.parse(manifest).getroot().findtext('version')
         (self.output / 'provenance.json').write_text(json.dumps({
             'scope': 'multi_robot_Webots_physics_Nav2_CBS_ECBS_dispatch',
-            'code_commit': commit, 'worktree_dirty': bool(subprocess.check_output(
-                ['git', 'status', '--porcelain'], cwd=ROOT, text=True)),
+            'code_commit': commit, 'worktree_dirty': (
+                os.environ['CAPSTONE_GIT_DIRTY'] == '1' if 'CAPSTONE_GIT_DIRTY' in os.environ
+                else bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True))),
             'method': self.args.method, 'weight': self.args.weight, 'world': self.args.world,
             'controller': self.args.controller,
             'dispatcher': self.args.dispatcher,
             'dispatch_model_sha256': hashlib.sha256(self.args.dispatch_model.read_bytes()).hexdigest()
                 if self.args.dispatcher == 'dqn' and self.args.dispatch_model.is_file() else None,
             'interactive': self.args.interactive,
+            'input_timeout': self.args.input_timeout,
             'dds_publication_mode': self.env['RMW_FASTRTPS_PUBLICATION_MODE'],
             'g4_controller': 'pure_pursuit' if self.args.controller == 'g4' else None,
             'ros_domain_id': self.args.domain, 'webots': 'R2025a', 'versions': versions,
@@ -284,6 +288,7 @@ class FleetRun(SystemRun):
             'weight': self.args.weight,
             'dispatcher': self.args.dispatcher, 'dispatch_model': self.args.dispatch_model,
             'interactive': self.args.interactive,
+            'input_timeout': self.args.input_timeout,
         }, essential=False)
         self.wait_until(lambda: coordinator.poll() is not None or
                         (evaluator.poll() is not None and evaluator.returncode != 0),
@@ -327,6 +332,8 @@ def main():
     parser.add_argument('--output', type=Path,
                         default=ROOT / 'results' / time.strftime('fleet-%Y%m%d-%H%M%S'))
     parser.add_argument('--domain', type=int, default=193)
+    parser.add_argument('--input-timeout', type=float, default=10.0,
+                        help='Допустимый возраст одометрии и позы, секунды')
     parser.add_argument('--timeout', type=float, default=None)
     parser.add_argument('--interactive', action='store_true', help='Пустая очередь, заявки из GUI/ROS')
     parser.add_argument('--gui', action='store_true')
@@ -338,6 +345,8 @@ def main():
     parser.add_argument('--dashboard-exit-on-complete', action='store_true',
                         help='Закрыть панель вместе с завершением физического аудита')
     args = parser.parse_args()
+    if not math.isfinite(args.input_timeout) or args.input_timeout <= 0:
+        parser.error("--input-timeout must be finite and positive")
     if args.timeout is None:
         args.timeout = 3600.0 if args.interactive else 480.0
     if not 1 <= args.gui_fps <= 60:

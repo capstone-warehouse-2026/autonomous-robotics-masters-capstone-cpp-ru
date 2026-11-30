@@ -1,4 +1,4 @@
-# Основные команды используют Docker; g5-system-* и fleet-* работают в нативном ROS 2.
+# Основные команды используют Docker; g5-system-* и исходные команды флота работают в нативном ROS 2.
 # `make` without arguments prints the list. PKG=<package> limits build/test to one package.
 
 SHELL := /bin/bash
@@ -278,3 +278,9 @@ g2-classic: ## Запустить классический метод G2
 g2-learned: ## Запустить нейросетевой метод G2
 g2-classic g2-learned: dev-image
 	$(COMPOSE) run --rm dev bash -c '$(DEV_ENV) && exec ros2 launch capstone_perception perception.launch.py method:=$(G2_METHOD) target_frame:=odom'
+
+.PHONY: fleet-demo
+fleet-demo: dirs ## Три TIAGo в Webots: через центр к жёлтым станциям, панель G5
+	@scripts/gui.sh fleet --world warehouse-tiago --method cbs --dispatcher hungarian \
+	  --manifest ros2_ws/src/capstone_fleet_runtime/scenarios/warehouse_yellow.yaml \
+	  --require-conflict --gui --dashboard --dashboard-port 8766 --input-timeout 10 $(FLEET_ARGS)
