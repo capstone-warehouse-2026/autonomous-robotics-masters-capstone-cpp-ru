@@ -22,6 +22,7 @@
 
 /ros2_ws/src/capstone_control/          @capstone-warehouse-2026/g4
 /ros2_ws/src/capstone_safety/           @capstone-warehouse-2026/g4
+/ros2_ws/src/capstone_faults/           @capstone-warehouse-2026/g4
 /projects/04_control.md                 @capstone-warehouse-2026/g4
 
 /ros2_ws/src/capstone_mission/          @capstone-warehouse-2026/g5
