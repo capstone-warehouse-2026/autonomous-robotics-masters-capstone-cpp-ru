@@ -18,7 +18,7 @@ RUN mkdir -p /tmp/manifests \
 FROM common AS dev
 ENV CMAKE_BUILD_PARALLEL_LEVEL=2 MAKEFLAGS="-j2"
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential cmake ccache gdb python3-colcon-common-extensions \
+    build-essential cmake ccache gdb python3-colcon-common-extensions python3-scipy \
     && rm -rf /var/lib/apt/lists/*
 # ONNX Runtime for method B of G2 (CnnClassifier); not packaged in Ubuntu 24.04 and not a rosdep key.
 # The version matches onnxruntime in ml/perception/requirements.txt, which exports and checks the model.
@@ -124,6 +124,9 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm /tmp/requirements.
 # Submission/CI image: the same environment with the workspace built and tested inside.
 FROM dev AS autonomy
 WORKDIR /ws
+# capstone_webots_bridge installs these resources alongside its ROS package.
+COPY simulation/integration /simulation/integration
+COPY simulation/fleet /simulation/fleet
 COPY ros2_ws/src /ws/src
 RUN source /opt/ros/jazzy/setup.bash \
     && colcon build --cmake-args -DCMAKE_BUILD_TYPE=RelWithDebInfo \
@@ -131,3 +134,29 @@ RUN source /opt/ros/jazzy/setup.bash \
     && colcon test --event-handlers console_direct+ \
     && colcon test-result --verbose
 CMD ["bash", "-c", "source /ws/install/setup.bash && exec ros2 run capstone_bringup clock_probe"]
+
+# G5: небольшая offline DQN-среда; исполняемый контур миссии остаётся на C++.
+FROM python:3.12-slim AS train-g5
+RUN apt-get update && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
+COPY ml/mission/requirements.txt /tmp/g5-requirements.txt
+RUN pip install --no-cache-dir -r /tmp/g5-requirements.txt
+WORKDIR /workspace
+
+FROM dev AS fleet
+COPY --from=webots /usr/local/webots /usr/local/webots
+ENV WEBOTS_HOME=/usr/local/webots QT_QPA_PLATFORM=xcb G5_INSTALL_DIR=/opt/fleet/ros2_ws/install
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ros-jazzy-rmw-fastrtps-cpp python3-pil xvfb xauth libgl1-mesa-dri libglu1-mesa libegl1 \
+    libxkbcommon-x11-0 libxcb-cursor0 libxcb-keysyms1 libxcb-image0 libxcb-icccm4 libxcb-randr0 \
+    libxcb-render-util0 libxcb-xinerama0 libxcb-shape0 libxcomposite1 libxtst6 libnss3 libsndio7.0 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /opt/fleet/ros2_ws
+COPY simulation/integration /opt/fleet/simulation/integration
+COPY simulation/fleet /opt/fleet/simulation/fleet
+COPY ros2_ws/src src
+RUN source /opt/ros/jazzy/setup.bash \
+    && colcon build --parallel-workers 2 --packages-up-to capstone_webots_bridge capstone_nav2 \
+      capstone_system_test capstone_benchmark capstone_safety capstone_fleet_runtime \
+      --cmake-args -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+    && test -x install/capstone_webots_bridge/lib/capstone_webots_bridge/webots_bridge

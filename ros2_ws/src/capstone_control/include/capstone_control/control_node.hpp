@@ -24,6 +24,9 @@
 
 namespace capstone_control {
 
+// MPC (classical) and PPO (learned) are the G4 comparison defaults. The CBS fleet
+// explicitly selects classical_controller=pure_pursuit and tighter goal/pursuit
+// tolerances; see docs/adr/0005-g4-fleet-execution.md.
 class ControlNode : public rclcpp::Node {
  public:
   using FollowPath = nav2_msgs::action::FollowPath;

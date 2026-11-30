@@ -1,4 +1,4 @@
-# Everyday commands; everything runs inside Docker, so the host needs only git, make and Docker.
+# Основные команды используют Docker; g5-system-* и исходные команды флота работают в нативном ROS 2.
 # `make` without arguments prints the list. PKG=<package> limits build/test to one package.
 
 SHELL := /bin/bash
@@ -52,6 +52,7 @@ test: build ## Собрать код и запустить тесты
 	$(DEV_RUN) '$(DEV_ENV) && colcon test $(TEST_ARGS) --event-handlers console_direct+ \
 		&& colcon test-result --verbose $(TEST_RESULT_ARGS)'
 	$(if $(PKG),,$(DEV_RUN) 'python3 -m unittest discover -s /workspace/ml/perception')
+	$(if $(PKG),,$(DEV_RUN) 'python3 -m unittest discover -s /workspace/ml/mission')
 
 shell: dev-image ## Открыть терминал в контейнере разработки (ros2, colcon)
 	$(COMPOSE) run --rm dev bash
@@ -173,6 +174,99 @@ g4-model: dirs ## G4: положить выбранную по val полити�
 clean: ## Удалить результаты сборки (ros2_ws/build, install, log)
 	rm -rf ros2_ws/build ros2_ws/install ros2_ws/log
 
+# G5: обучение отдельно от C++ runtime; стенд не требует Webots или G1–G4.
+G5_METHOD ?= classical
+G5_EPISODES ?= 1000
+G5_RESULTS ?= /workspace/results/g5-isolated
+G5_MODELS := /workspace/ros2_ws/src/capstone_mission/models
+G5_TRAIN := $(COMPOSE) --profile train-g5 run --rm train-g5
+.PHONY: g5-ml-test g5-train g5-model g5-demo g5-eval g5-test
+
+g5-ml-test: dirs ## G5: тесты offline среды и маскированного DQN
+	$(COMPOSE) --profile train-g5 build train-g5
+	$(G5_TRAIN) python3 -m unittest discover -s ml/mission -p 'test_*.py'
+
+g5-train: dirs ## G5: обучение DQN и ablation на трёх seed (G5_EPISODES=1000)
+	$(COMPOSE) --profile train-g5 build train-g5
+	$(G5_TRAIN) python3 ml/mission/train.py --episodes $(G5_EPISODES) --out data/g5/training
+	$(G5_TRAIN) python3 ml/mission/train.py --episodes $(G5_EPISODES) --no-congestion --out data/g5/ablation
+
+g5-model: dirs ## G5: экспорт весов, SHA256, сценариев и Python/C++ эталона
+	$(COMPOSE) --profile train-g5 build train-g5
+	$(G5_TRAIN) python3 ml/mission/export.py --training data/g5/training --ablation data/g5/ablation
+
+g5-demo: dev-image ## G5: отладочная ROS-симуляция доставки (G5_METHOD=classical|learned)
+	$(MAKE) build PKG=capstone_debug_navigation
+	$(DEV_RUN) '$(DEV_ENV) && ROS_DOMAIN_ID=75 ros2 launch capstone_debug_navigation demo.launch.py method:=$(G5_METHOD)'
+
+g5-test: ## G5: C++ ядро, ROS actions, benchmark и offline тесты
+	$(MAKE) test PKG=capstone_mission
+	$(MAKE) test PKG=capstone_benchmark
+	$(MAKE) test PKG=capstone_debug_navigation
+	$(MAKE) g5-ml-test
+
+g5-eval: dev-image ## G5: C++ сравнение на 100 test-сценариях, 3 seed и 3 ablations
+	$(MAKE) build PKG=capstone_benchmark
+	$(DEV_RUN) '$(DEV_ENV) && ros2 run capstone_benchmark dispatch_benchmark \
+		--scenarios /workspace/ml/mission/scenarios/test --output $(G5_RESULTS) \
+		--commit "$$(git -C /workspace rev-parse HEAD)" \
+		--model seed0=$(G5_MODELS)/dqn_seed_0.json \
+		--model seed1=$(G5_MODELS)/dqn_seed_1.json \
+		--model seed2=$(G5_MODELS)/dqn_seed_2.json \
+		--ablation ablation0=$(G5_MODELS)/dqn_no_congestion_seed_0.json \
+		--ablation ablation1=$(G5_MODELS)/dqn_no_congestion_seed_1.json \
+		--ablation ablation2=$(G5_MODELS)/dqn_no_congestion_seed_2.json \
+		&& ros2 run capstone_benchmark aggregate_dispatch $(G5_RESULTS)/metrics.csv $(G5_RESULTS)/summary.csv'
+
+G5_SMOKE_OUTPUT ?= /workspace/results/g5-ros-episode
+.PHONY: g5-smoke
+g5-smoke: dev-image ## G5: один ROS-эпизод с reset, остановкой, manifest и C++ метриками
+	$(MAKE) build PKG=capstone_benchmark
+	$(DEV_RUN) '$(DEV_ENV) && ros2 launch capstone_benchmark debug_episode.launch.py \
+		method:=$(G5_METHOD) output:=$(G5_SMOKE_OUTPUT) commit:="$$(git -C /workspace rev-parse HEAD)"'
+
+# Физическая интеграция: нативный ROS 2 Jazzy + Webots, Docker не требуется.
+G5_SYSTEM_ARGS ?=
+.PHONY: g5-system-setup g5-system-build g5-system-test
+g5-system-setup: ## G5 + базовые G3/G4: скачать проверенный Webots и локальный Xvfb
+	@scripts/setup_webots_native.sh
+
+g5-system-build: ## Собрать физический стенд с Nav2 в установленном ROS 2 Jazzy
+	@scripts/build_g5_system.sh
+
+g5-system-test: ## Webots + Nav2 + G5; G5_METHOD=classical|learned, G5_SYSTEM_ARGS='--mode cancel'
+	@scripts/run_g5_system.sh --method $(G5_METHOD) $(G5_SYSTEM_ARGS)
+
+FLEET_METHOD ?= cbs
+FLEET_DISPATCHER ?= hungarian
+FLEET_ARGS ?=
+FLEET_TRAIN_OUTPUT ?= results/fleet-dqn-training-$(shell date +%Y%m%d-%H%M%S)
+.PHONY: fleet-dqn-train
+fleet-dqn-train: ## Обучить 3 seeds DQN флота, локальные веса не входят в Git
+	@OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 /usr/bin/python3 ml/mission/train_fleet.py --episodes 600 --output "$(FLEET_TRAIN_OUTPUT)" --release ros2_ws/src/capstone_fleet_runtime/models
+
+.PHONY: fleet-setup fleet-build fleet-test
+fleet-setup: g5-system-setup ## Скачать Webots для физического испытания нескольких роботов
+
+fleet-build: ## Собрать распределение заявок, CBS/ECBS, G4 и локализацию
+	@scripts/build_g5_system.sh capstone_fleet_runtime
+
+fleet-test: ## Испытать встречные доставки двух роботов; FLEET_METHOD=cbs|ecbs
+	@scripts/run_fleet_system.sh --method $(FLEET_METHOD) --dispatcher $(FLEET_DISPATCHER) $(FLEET_ARGS)
+
+.PHONY: fleet-warehouse
+fleet-warehouse: ## Три TIAGo в общем складе main: Hungarian + CBS/ECBS, проверка конфликтов
+	@scripts/run_fleet_system.sh --world warehouse-tiago --method $(FLEET_METHOD) --dispatcher $(FLEET_DISPATCHER) --manifest ros2_ws/src/capstone_fleet_runtime/scenarios/warehouse_three.yaml --require-conflict $(FLEET_ARGS)
+
+DASHBOARD_RUN ?= results/warehouse-three-cbs-dev2
+DASHBOARD_PORT ?= 8765
+.PHONY: fleet-dashboard fleet-dashboard-live
+fleet-dashboard: ## Локальная панель: воспроизведение физической записи DASHBOARD_RUN
+	@/usr/bin/python3 scripts/fleet_dashboard.py --run "$(DASHBOARD_RUN)" --port $(DASHBOARD_PORT)
+
+fleet-dashboard-live: ## Три TIAGo и панель с текущими координатами на localhost
+	@scripts/run_fleet_system.sh --world warehouse-tiago --method $(FLEET_METHOD) --dispatcher $(FLEET_DISPATCHER) --manifest ros2_ws/src/capstone_fleet_runtime/scenarios/warehouse_three.yaml --interactive --dashboard --dashboard-port $(DASHBOARD_PORT) $(FLEET_ARGS)
+
 .PHONY: g1-localization
 g1-localization: dev-image ## Запустить классическую локализацию G1 с фиксированной картой склада
 	$(COMPOSE) run --rm dev bash -c '$(DEV_ENV) && exec ros2 launch capstone_localization warehouse_localization.launch.py'
@@ -184,3 +278,16 @@ g2-classic: ## Запустить классический метод G2
 g2-learned: ## Запустить нейросетевой метод G2
 g2-classic g2-learned: dev-image
 	$(COMPOSE) run --rm dev bash -c '$(DEV_ENV) && exec ros2 launch capstone_perception perception.launch.py method:=$(G2_METHOD) target_frame:=odom'
+
+FLEET_REGISTRY ?= ghcr.io/capstone-warehouse-2026/autonomous-robotics-masters-capstone-cpp-ru-fleet
+FLEET_DEMO_ARGS = --world warehouse-tiago --method cbs --dispatcher hungarian \
+  --manifest ros2_ws/src/capstone_fleet_runtime/scenarios/warehouse_yellow.yaml \
+  --require-conflict --gui --dashboard --dashboard-port 8766 --input-timeout 10 $(FLEET_ARGS)
+
+.PHONY: fleet-demo fleet-demo-build
+fleet-demo: dirs ## Запустить демонстрацию G5 из готового образа GitHub
+	@CAPSTONE_FLEET_PREBUILT=1 CAPSTONE_FLEET_IMAGE="$(FLEET_REGISTRY):$$(git rev-parse HEAD)" \
+	  scripts/gui.sh fleet $(FLEET_DEMO_ARGS)
+
+fleet-demo-build: dirs ## Собрать образ локально и запустить демонстрацию G5
+	@scripts/gui.sh fleet $(FLEET_DEMO_ARGS)

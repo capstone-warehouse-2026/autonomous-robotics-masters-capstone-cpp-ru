@@ -76,3 +76,38 @@ services:
     # SubprocVecEnv workers exchange observations through shared memory.
     shm_size: 1gb
     init: true
+  train-g5:
+    image: capstone-train-g5:local
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: train-g5
+    profiles: ["train-g5"]
+    environment:
+      HOME: /workspace/.cache/home
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    init: true
+
+  fleet:
+    image: "${CAPSTONE_FLEET_IMAGE:-capstone-fleet:local}"
+    profiles: ["fleet"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: fleet
+    network_mode: host
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      HOME: /workspace/.cache/home
+      RMW_IMPLEMENTATION: rmw_fastrtps_cpp
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    entrypoint: ["/workspace/scripts/run_fleet_system.sh"]
+    shm_size: 2gb
+    init: true

@@ -106,6 +106,7 @@ if(BUILD_TESTING)
   ament_add_gtest(test_follow_path_session
     test/test_follow_path_session.cpp
     test/test_obstacle_grid.cpp
+    test/test_fleet_tracking.cpp
     TIMEOUT 120)
   target_link_libraries(test_follow_path_session
     ${PROJECT_NAME}_follow ${PROJECT_NAME}_mpc)

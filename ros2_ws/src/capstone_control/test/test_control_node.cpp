@@ -207,4 +207,25 @@ TEST_F(ControlNodeActionTest, NewValidGoalCanReplaceAnActiveGoal) {
 }
 
 
+TEST_F(ControlNodeTest, RejectsTrackerStoppingOutsideFleetGoalTolerance) {
+  rclcpp::NodeOptions options;
+  options.parameter_overrides({{"classical_controller", "pure_pursuit"},
+                              {"goal_xy_tolerance", 0.04}});
+  EXPECT_THROW(capstone_control::ControlNode node(options), std::invalid_argument);
+}
+
+TEST_F(ControlNodeTest, AcceptsConsistentTightFleetTolerances) {
+  rclcpp::NodeOptions options;
+  options.parameter_overrides({{"classical_controller", "pure_pursuit"},
+                              {"goal_xy_tolerance", 0.04},
+                              {"pursuit.final_position_tolerance", 0.03}});
+  capstone_control::ControlNode node(options);
+  EXPECT_EQ(node.method(), "classical");
+}
+
+TEST_F(ControlNodeTest, RejectsUnknownClassicalController) {
+  EXPECT_THROW((void)make_node({rclcpp::Parameter("classical_controller", "lqr")}),
+               std::invalid_argument);
+}
+
 }  // namespace

@@ -62,6 +62,12 @@ make shell
 ros2 launch capstone_perception perception.launch.py method:=classical target_frame:=base_link
 ```
 
+RGB, глубина и CameraInfo по-прежнему синхронизируются по точной метке времени.
+Синхронизированный набор передаётся отдельному потоку обработки. Пока он занят,
+хранится только один ожидающий набор: каждый новый полный набор заменяет его.
+В `/diagnostics` счётчик `superseded_frames` показывает такие замены,
+а `dropped_frames` — кадры, отклонённые при обработке.
+
 Проверка: `ros2 topic hz /perception/obstacles`, `ros2 topic echo /diagnostics`, карта — в `make rviz` (дисплей «Obstacles»). Пока метод A — заглушка, с `method:=classical` вся сетка `−1`.
 
 ## Метод B: CNN

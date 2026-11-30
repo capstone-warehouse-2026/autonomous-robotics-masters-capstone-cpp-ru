@@ -1,6 +1,10 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 #include <memory>
 #include <optional>
 #include <string>
@@ -32,6 +36,8 @@ class PerceptionNode : public rclcpp::Node {
  public:
   explicit PerceptionNode(const rclcpp::NodeOptions &options = rclcpp::NodeOptions());
 
+  ~PerceptionNode() override;
+
   const std::string &method() const { return method_; }
 
  private:
@@ -39,6 +45,15 @@ class PerceptionNode : public rclcpp::Node {
   using CameraInfo = sensor_msgs::msg::CameraInfo;
   using SyncPolicy = message_filters::sync_policies::ExactTime<Image, Image, CameraInfo>;
 
+  struct FrameSet {
+    Image::ConstSharedPtr rgb;
+    Image::ConstSharedPtr depth;
+    CameraInfo::ConstSharedPtr info;
+  };
+
+  void enqueue_frame(const Image::ConstSharedPtr &rgb, const Image::ConstSharedPtr &depth,
+                     const CameraInfo::ConstSharedPtr &info);
+  void process_frames();
   void on_frame(const Image::ConstSharedPtr &rgb, const Image::ConstSharedPtr &depth,
                 const CameraInfo::ConstSharedPtr &info);
   cv::Mat classify(const RgbdFrame &frame);
@@ -65,6 +80,15 @@ class PerceptionNode : public rclcpp::Node {
   rclcpp::Publisher<diagnostic_msgs::msg::DiagnosticArray>::SharedPtr diagnostics_publisher_;
   rclcpp::TimerBase::SharedPtr diagnostics_timer_;
 
+  // The subscription callback only updates this one pending slot.
+  std::mutex pending_mutex_;
+  std::condition_variable pending_cv_;
+  std::optional<FrameSet> pending_;
+  bool stopping_ = false;
+  std::atomic<std::size_t> superseded_frames_{0};
+  std::thread worker_;
+
+  std::mutex health_mutex_;
   // Health reported on /diagnostics.
   std::optional<rclcpp::Time> last_frame_stamp_;
   std::size_t frames_ = 0;

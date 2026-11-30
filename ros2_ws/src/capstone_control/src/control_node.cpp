@@ -67,13 +67,50 @@ ControlNode::ControlNode(const rclcpp::NodeOptions &options)
     throw std::invalid_argument("invalid capstone_control parameter");
   }
 
+  const auto classical_controller = declare_parameter<std::string>("classical_controller", "mpc");
+  if (classical_controller != "mpc" && classical_controller != "pure_pursuit") {
+    throw std::invalid_argument("classical_controller must be 'mpc' or 'pure_pursuit'");
+  }
+  // A fleet may require tighter stops than the single-robot contract. Keep the
+  // existing defaults and configure both the tracker and the completion checker.
+  GoalTolerance tolerance;
+  tolerance.xy = declare_parameter<double>("goal_xy_tolerance", tolerance.xy);
+  tolerance.yaw = declare_parameter<double>("goal_yaw_tolerance", tolerance.yaw);
+  PurePursuitParams pursuit;
+  pursuit.final_position_tolerance = declare_parameter<double>(
+      "pursuit.final_position_tolerance", pursuit.final_position_tolerance);
+  pursuit.final_yaw_tolerance = declare_parameter<double>(
+      "pursuit.final_yaw_tolerance", pursuit.final_yaw_tolerance);
+  pursuit.rotate_in_place_angle = declare_parameter<double>(
+      "pursuit.rotate_in_place_angle", pursuit.rotate_in_place_angle);
+  pursuit.lookahead = declare_parameter<double>("pursuit.lookahead", pursuit.lookahead);
+  pursuit.max_speed = declare_parameter<double>("pursuit.max_speed", pursuit.max_speed);
+  for (double value : {tolerance.xy, tolerance.yaw, pursuit.final_position_tolerance,
+                       pursuit.final_yaw_tolerance, pursuit.rotate_in_place_angle,
+                       pursuit.lookahead, pursuit.max_speed}) {
+    if (!std::isfinite(value) || value <= 0.0) {
+      throw std::invalid_argument("goal and pursuit parameters must be finite and positive");
+    }
+  }
+  if (classical_controller == "pure_pursuit" &&
+      (pursuit.final_position_tolerance > tolerance.xy ||
+       pursuit.final_yaw_tolerance > tolerance.yaw)) {
+    throw std::invalid_argument("pursuit must stop inside the goal checker tolerances");
+  }
+
+  goal_checker_ = GoalChecker(tolerance);
+
   if (method_ == "learned") {
     auto policy = std::make_shared<PpoPolicy>(model_path_, onnx_threads_);
     controller_ = std::make_unique<PpoController>(std::move(policy));
   } else {
-    // Method A in the project is MPC. PurePursuitController remains available only as a
-    // separately testable temporary controller and is not selected for the final comparison.
-    controller_ = std::make_unique<MpcController>();
+    // MPC remains method A for the G4 comparison. The CBS fleet explicitly selects
+    // Pure Pursuit to execute short, conflict-checked edges with tight stops.
+    if (classical_controller == "pure_pursuit") {
+      controller_ = std::make_unique<PurePursuitController>(pursuit);
+    } else {
+      controller_ = std::make_unique<MpcController>();
+    }
   }
 
   use_sim_time_ = get_parameter("use_sim_time").as_bool();

@@ -72,7 +72,7 @@ def build_observation(points, remaining, goal_yaw, obstacles, v, w):
     obs_points = np.asarray(points, dtype=np.float64).reshape(PATH_POINTS, 2).ravel() / PATH_SCALE
     obs_remaining = min(remaining, REMAINING_MAX) / REMAINING_MAX
     obs_goal = np.array([math.cos(goal_yaw), math.sin(goal_yaw)], dtype=np.float64)
-    
+
     sectors = np.full(SECTORS, RANGE_MAX, dtype=np.float64)
     if obstacles is not None and len(obstacles) > 0:
         obs_arr = np.asarray(obstacles, dtype=np.float64)
