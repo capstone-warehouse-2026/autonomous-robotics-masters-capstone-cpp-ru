@@ -279,8 +279,15 @@ g2-learned: ## Запустить нейросетевой метод G2
 g2-classic g2-learned: dev-image
 	$(COMPOSE) run --rm dev bash -c '$(DEV_ENV) && exec ros2 launch capstone_perception perception.launch.py method:=$(G2_METHOD) target_frame:=odom'
 
-.PHONY: fleet-demo
-fleet-demo: dirs ## Три TIAGo в Webots: через центр к жёлтым станциям, панель G5
-	@scripts/gui.sh fleet --world warehouse-tiago --method cbs --dispatcher hungarian \
-	  --manifest ros2_ws/src/capstone_fleet_runtime/scenarios/warehouse_yellow.yaml \
-	  --require-conflict --gui --dashboard --dashboard-port 8766 --input-timeout 10 $(FLEET_ARGS)
+FLEET_REGISTRY ?= ghcr.io/capstone-warehouse-2026/autonomous-robotics-masters-capstone-cpp-ru-fleet
+FLEET_DEMO_ARGS = --world warehouse-tiago --method cbs --dispatcher hungarian \
+  --manifest ros2_ws/src/capstone_fleet_runtime/scenarios/warehouse_yellow.yaml \
+  --require-conflict --gui --dashboard --dashboard-port 8766 --input-timeout 10 $(FLEET_ARGS)
+
+.PHONY: fleet-demo fleet-demo-build
+fleet-demo: dirs ## Запустить демонстрацию G5 из готового образа GitHub
+	@CAPSTONE_FLEET_PREBUILT=1 CAPSTONE_FLEET_IMAGE="$(FLEET_REGISTRY):$$(git rev-parse HEAD)" \
+	  scripts/gui.sh fleet $(FLEET_DEMO_ARGS)
+
+fleet-demo-build: dirs ## Собрать образ локально и запустить демонстрацию G5
+	@scripts/gui.sh fleet $(FLEET_DEMO_ARGS)

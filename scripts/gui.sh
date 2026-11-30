@@ -43,7 +43,18 @@ else
   echo "Нет /dev/dri: окно будет рисоваться программно (медленнее)." >&2
 fi
 
-docker compose "${files[@]}" --profile gui build "$service"
+run_options=()
+if [ "$service" = fleet ] && [ "${CAPSTONE_FLEET_PREBUILT:-0}" = 1 ]; then
+  if ! docker image inspect "$CAPSTONE_FLEET_IMAGE" >/dev/null 2>&1; then
+    if ! docker compose "${files[@]}" pull fleet; then
+      echo "Не удалось скачать $CAPSTONE_FLEET_IMAGE. Проверьте публикацию образа и доступ к нему." >&2
+      exit 1
+    fi
+  fi
+  run_options=(--no-build --pull never)
+else
+  docker compose "${files[@]}" --profile gui build "$service"
+fi
 echo ">>> Открываю окно. Закройте его или нажмите Ctrl+C, чтобы остановить."
 status=0
 interrupted=0
@@ -54,7 +65,7 @@ elif [ "$service" = fleet ]; then
   export CAPSTONE_GIT_COMMIT CAPSTONE_GIT_DIRTY
   CAPSTONE_GIT_COMMIT=$(git rev-parse HEAD)
   CAPSTONE_GIT_DIRTY=$(git status --porcelain | awk 'END {print (NR > 0)}')
-  docker compose "${files[@]}" run --rm -e CAPSTONE_GIT_COMMIT -e CAPSTONE_GIT_DIRTY fleet "$@" || status=$?
+  docker compose "${files[@]}" run --rm "${run_options[@]}" -e CAPSTONE_GIT_COMMIT -e CAPSTONE_GIT_DIRTY fleet "$@" || status=$?
 else
   docker compose "${files[@]}" --profile gui run --rm gui \
     bash -c 'source /etc/capstone_dev.sh && exec "$@"' _ "$@" || status=$?

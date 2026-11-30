@@ -94,7 +94,7 @@ services:
     init: true
 
   fleet:
-    image: capstone-fleet:local
+    image: "${CAPSTONE_FLEET_IMAGE:-capstone-fleet:local}"
     profiles: ["fleet"]
     build:
       context: .
