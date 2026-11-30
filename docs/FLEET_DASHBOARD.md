@@ -400,7 +400,7 @@ python3 scripts/verify_fleet_ros_topics.py --run results/имя-прогона -
 
 На окончательной версии прошли **78 Python и 263 C++ теста** (mission, fleet,
 fleet runtime, G4 control, safety и Webots bridge); trained-model parity не
-пропущена. Стенд проверен нативно Jazzy/Ubuntu24.04, **Docker не проверен**.
+пропущена. Этот исторический прогон выполнен в нативном ROS 2 Jazzy на Ubuntu 24.04. Текущая команда запуска в Docker — `make fleet-demo`.
 Браузерные клики/вёрстка не проверены автоматически: проверены HTTP API,
 ROS-передача и реальная физика Webots. Это демонстрации корректности и проверки
 отказов, не полный курсовой A/B; DQN не показала превосходства на offline test.

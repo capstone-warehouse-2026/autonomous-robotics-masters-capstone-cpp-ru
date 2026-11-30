@@ -19,7 +19,7 @@
 |---|---|---|
 | [`rgbd_frame.hpp`](include/capstone_perception/rgbd_frame.hpp) | общий | `RgbdFrame`: `rgb` (`CV_8UC3`, RGB), `depth` (`CV_32FC1`, м, `NaN` — нет измерения), `camera` (fx, fy, cx, cy), `base_from_camera` (поза `camera_optical_frame` в `base_link`), `stamp` |
 | [`pixel_classifier.hpp`](include/capstone_perception/pixel_classifier.hpp) | общий | интерфейс и `validate_labels()` |
-| [`geometric_classifier.*`](src/geometric_classifier.cpp) | **участник 1, метод A** | сейчас заглушка: все пиксели `kUnknown` |
+| [`geometric_classifier.*`](src/geometric_classifier.cpp) | **участник 1, метод A** | оценивает плоскость пола по глубине и выделяет препятствия |
 | [`cnn_classifier.*`](src/cnn_classifier.cpp) | **участник 2, метод B** | CNN в ONNX Runtime: подготовка входа, сеть, классы пикселей; без модели узел переходит на A |
 | [`models/perception_cnn.onnx`](models/perception_cnn.json) | **участник 2, метод B** | обученная модель и её карточка (данные, метрики, SHA256); кладётся `make g2-model` |
 | [`grid_builder.*`](src/grid_builder.cpp) | общий | проекция классов в окно 10 × 10 м по 0.05 м |
@@ -68,7 +68,7 @@ RGB, глубина и CameraInfo по-прежнему синхронизиру
 В `/diagnostics` счётчик `superseded_frames` показывает такие замены,
 а `dropped_frames` — кадры, отклонённые при обработке.
 
-Проверка: `ros2 topic hz /perception/obstacles`, `ros2 topic echo /diagnostics`, карта — в `make rviz` (дисплей «Obstacles»). Пока метод A — заглушка, с `method:=classical` вся сетка `−1`.
+Проверка: `ros2 topic hz /perception/obstacles`, `ros2 topic echo /diagnostics`, карта — в `make rviz` (дисплей «Obstacles»).
 
 ## Метод B: CNN
 
