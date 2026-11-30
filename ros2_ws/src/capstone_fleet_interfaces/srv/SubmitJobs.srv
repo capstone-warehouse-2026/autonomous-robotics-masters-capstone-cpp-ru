@@ -1,0 +1,7 @@
+# Repeating the same accepted request_id and content is idempotent within the session.
+string request_id
+capstone_fleet_interfaces/JobRequest[] jobs
+---
+bool accepted
+string message
+string[] job_ids

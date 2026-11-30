@@ -431,3 +431,46 @@ TEST_F(RobotActionTest, MotionAndZeroWithinOneExecutorBatchResetQuietWindow) {
   EXPECT_TRUE(until([this] { return navigator_->edge_complete(); }));
 }
 }  // namespace
+
+TEST(FleetOnlineQueue, AppendPreservesLoadedJobAndRejectsDuplicatesAtomically) {
+  auto initial = jobs();
+  initial.resize(1);
+  FleetJobQueue queue(initial);
+  queue.release(0);
+  queue.assign("first", "robot_1");
+  queue.mark_picked("first", "robot_1", 1);
+  auto added = initial.front();
+  added.id = "new";
+  added.release_time = 2;
+  queue.append({added});
+  EXPECT_EQ(queue.find("first").state, JobState::Picked);
+  EXPECT_EQ(queue.owner("first"), "robot_1");
+  EXPECT_DOUBLE_EQ(queue.find("first").picked_time, 1);
+  auto another = added;
+  another.id = "another";
+  EXPECT_THROW(queue.append({another, added}), std::invalid_argument);
+  EXPECT_EQ(queue.jobs().size(), 2U);
+  queue.release(2);
+  EXPECT_EQ(queue.available_jobs().size(), 1U);
+}
+
+TEST(FleetOnlineQueue, SharedStationsAreQueuedButOpposingDeliveriesShareABatch) {
+  auto input = jobs();
+  auto opposite = input.front();
+  opposite.id = "opposite";
+  std::swap(opposite.pickup, opposite.dropoff);
+  input.push_back(opposite);
+  FleetJobQueue queue(input);
+  queue.release(0);
+  auto batch = queue.station_batch();
+  ASSERT_EQ(batch.size(), 2U);
+  EXPECT_EQ(batch[0]->id, "first");
+  EXPECT_EQ(batch[1]->id, "opposite");
+  queue.assign("first", "robot_1");
+  queue.mark_picked("first", "robot_1", 1);
+  queue.mark_delivered("first", "robot_1", 2);
+  batch = queue.station_batch();
+  ASSERT_EQ(batch.size(), 2U);
+  EXPECT_EQ(batch[0]->id, "opposite");
+  EXPECT_EQ(batch[1]->id, "second");
+}

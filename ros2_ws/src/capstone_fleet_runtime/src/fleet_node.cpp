@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <iomanip>
 #include <set>
+#include <limits>
 #include <stdexcept>
 #include <yaml-cpp/yaml.h>
 
@@ -48,6 +49,7 @@ FleetNode::FleetNode(const rclcpp::NodeOptions &options) : rclcpp::Node("fleet_c
   plans_ << "plan_id,variant,robot_id,step,x,y\n";
   if (!events_ || !plans_) throw std::runtime_error("cannot create fleet evidence files");
   create_interfaces();
+  save_jobs(jobs_.jobs());
   timer_ = create_wall_timer(std::chrono::milliseconds(20), [this] { on_tick(); });
 }
 
@@ -55,6 +57,7 @@ void FleetNode::read_parameters() {
   manifest_path_ = declare_parameter<std::string>("manifest_path", "");
   output_directory_ = declare_parameter<std::string>("output_directory", "");
   method_ = declare_parameter<std::string>("method", "cbs");
+  interactive_ = declare_parameter<bool>("interactive", false);
   plan_options_.weight = declare_parameter("weight", 1.5);
   plan_options_.clearance = declare_parameter("clearance", 0.85);
   plan_options_.max_time_steps = declare_parameter("max_time_steps", 64);
@@ -78,6 +81,19 @@ void FleetNode::read_parameters() {
 }
 
 void FleetNode::create_interfaces() {
+  jobs_pub_ = create_publisher<capstone_fleet_interfaces::msg::FleetJobs>(
+      "fleet/jobs", rclcpp::QoS(1).reliable().transient_local());
+  submit_service_ = create_service<SubmitJobs>("fleet/submit_jobs",
+      [this](const SubmitJobs::Request::SharedPtr request, SubmitJobs::Response::SharedPtr response) {
+        submit_jobs(*request, *response);
+      });
+  finish_service_ = create_service<std_srvs::srv::Trigger>("fleet/finish",
+      [this](const std_srvs::srv::Trigger::Request::SharedPtr,
+             std_srvs::srv::Trigger::Response::SharedPtr response) {
+        response->success = interactive_ && started_ && !finished_ && state_ != State::Stopping;
+        response->message = response->success ? "intake closed; draining accepted jobs" : "fleet not ready";
+        if (response->success) { intake_closed_ = true; event("intake_closed"); publish_jobs(true); }
+      });
   status_pub_ = create_publisher<diagnostic_msgs::msg::DiagnosticArray>(
       "fleet/status", rclcpp::QoS(1).reliable().transient_local());
   map_sub_ = create_subscription<nav_msgs::msg::OccupancyGrid>(
@@ -174,11 +190,15 @@ void FleetNode::release_jobs() {
 }
 
 void FleetNode::assign_jobs() {
+  // Online batches finish loaded deliveries before taking another batch.
+  if (interactive_ && std::any_of(robots_.begin(), robots_.end(), [](const auto &robot) {
+        return robot.phase != TaskPhase::Idle;
+      })) return;
   std::vector<std::size_t> idle;
   for (std::size_t i = 0; i < robots_.size(); ++i) {
     if (robots_[i].phase == TaskPhase::Idle) idle.push_back(i);
   }
-  const auto candidates = jobs_.available_jobs();
+  const auto candidates = interactive_ ? jobs_.station_batch() : jobs_.available_jobs();
   if (idle.empty() || candidates.empty()) return;
   std::vector<std::vector<int>> costs(idle.size(), std::vector<int>(candidates.size()));
   for (std::size_t i = 0; i < idle.size(); ++i) {
@@ -209,6 +229,7 @@ void FleetNode::assign_jobs() {
 
 void FleetNode::assign_and_plan() {
   if (jobs_.all_terminal()) {
+    if (interactive_ && !intake_closed_) return;
     const bool delivered = std::all_of(jobs_.jobs().begin(), jobs_.jobs().end(), [](const auto &job) {
       return job.state == capstone_mission::JobState::Delivered;
     });
@@ -234,6 +255,41 @@ void FleetNode::start_planning() {
       goal = station_cell(scene_, robot.phase == TaskPhase::ToPickup ? job.pickup : job.dropoff);
     }
     plan_goals_.push_back(goal);
+  }
+  if (interactive_) {
+    // Free robots park off stations; their movement is part of the joint CBS plan.
+    std::set<capstone_fleet::Cell> stations;
+    for (const auto &station : scene_.mission.stations) stations.insert(station_cell(scene_, station.id));
+    const std::vector<capstone_fleet::Cell> station_cells(stations.begin(), stations.end());
+    std::vector<std::vector<int>> station_distances(station_cells.size(),
+                                                   std::vector<int>(station_cells.size()));
+    for (std::size_t a = 0; a < station_cells.size(); ++a)
+      for (std::size_t b = a + 1; b < station_cells.size(); ++b)
+        station_distances[a][b] = capstone_fleet::shortest_distance(grid_, station_cells[a], station_cells[b]);
+    for (std::size_t i = 0; i < robots_.size(); ++i) {
+      if (robots_[i].phase != TaskPhase::Idle || !stations.count(robots_[i].cell)) continue;
+      int best = std::numeric_limits<int>::max();
+      auto parking = robots_[i].cell;
+      for (int y = 0; y < grid_.height; ++y) for (int x = 0; x < grid_.width; ++x) {
+        const capstone_fleet::Cell candidate{x, y};
+        if (!grid_.free(candidate) || stations.count(candidate) ||
+            std::find(plan_goals_.begin(), plan_goals_.end(), candidate) != plan_goals_.end()) continue;
+        const int cost = capstone_fleet::shortest_distance(grid_, robots_[i].cell, candidate);
+        if (cost < 0 || cost >= best) continue;
+        std::vector<int> distances;
+        for (const auto cell : station_cells)
+          distances.push_back(capstone_fleet::shortest_distance(grid_, cell, candidate));
+        bool on_delivery_route = false;
+        for (std::size_t a = 0; a < station_cells.size(); ++a)
+          for (std::size_t b = a + 1; b < station_cells.size(); ++b)
+            on_delivery_route |= distances[a] >= 0 && distances[b] >= 0 &&
+                distances[a] + distances[b] == station_distances[a][b];
+        if (!on_delivery_route) { best = cost; parking = candidate; }
+      }
+      if (best == std::numeric_limits<int>::max()) throw std::runtime_error("no free robot parking cell");
+      plan_goals_[i] = parking;
+      event("parking", "", robots_[i].spec.id);
+    }
   }
   ++plan_id_;
   state_ = State::Planning;
@@ -320,7 +376,10 @@ void FleetNode::start_services() {
     if (!robot.navigation->settled_at(x, y)) throw std::runtime_error("service started before physical stop");
     // После последнего ребра резервируется стоянка на конечной клетке, а не всё ребро.
     robot.navigation->wait_at(x, y);
-    if (robot.phase == TaskPhase::Idle) continue;
+    if (robot.phase == TaskPhase::Idle) {
+      if (interactive_) event("parked", "", robot.spec.id);
+      continue;
+    }
     const auto &job = jobs_.find(robot.job);
     const bool pickup = robot.phase == TaskPhase::ToPickup;
     robot.phase = pickup ? TaskPhase::PickupService : TaskPhase::DropoffService;
@@ -395,11 +454,12 @@ void FleetNode::finish(State terminal, const std::string &reason, bool stopped) 
     if (job.state == capstone_mission::JobState::Delivered) ++delivered;
   }
   output["delivered"] = delivered;
-  output["total_jobs"] = scene_.mission.jobs.size();
+  output["total_jobs"] = jobs_.jobs().size();
   output["plans"] = plan_id_;
   output["assignments"] = assignment_id_;
   write_yaml(std::filesystem::path(output_directory_) / "fleet_episode.yaml", output);
   publish_status();
+  publish_jobs(true);
   exit_code_ = terminal == State::Completed ? 0 : 1;
   finished_ = true;
 }
@@ -418,6 +478,7 @@ std::string FleetNode::status_name() const {
 }
 
 void FleetNode::publish_status() {
+  publish_jobs();
   diagnostic_msgs::msg::DiagnosticArray message;
   message.header.stamp = now();
   diagnostic_msgs::msg::DiagnosticStatus status;
@@ -453,7 +514,8 @@ void FleetNode::save_assignment(const std::vector<std::size_t> &idle,
   YAML::Node output;
   output["assignment_id"] = assignment_id_;
   output["sim_time"] = now().seconds();
-  output["policy"] = "hungarian_all_released_minimum_total_pickup_distance";
+  output["policy"] = interactive_ ? "hungarian_station_capacity_batch" :
+      "hungarian_all_released_minimum_total_pickup_distance";
   for (auto i : idle) output["robot_ids"].push_back(robots_[i].spec.id);
   for (const auto *job : jobs) output["job_ids"].push_back(job->id);
   output["cost_matrix"] = costs;

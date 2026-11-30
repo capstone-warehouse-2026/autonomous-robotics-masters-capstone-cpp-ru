@@ -76,7 +76,7 @@ class FleetRun(SystemRun):
         folders = ['simulation/fleet', 'ros2_ws/src/capstone_fleet',
                    'ros2_ws/src/capstone_fleet_runtime', 'ros2_ws/src/capstone_nav2',
                    'ros2_ws/src/capstone_webots_bridge', 'ros2_ws/src/capstone_safety',
-                   'ros2_ws/src/capstone_control']
+                   'ros2_ws/src/capstone_control', 'ros2_ws/src/capstone_fleet_interfaces']
         sources = [path for folder in folders for path in (ROOT / folder).rglob('*')
                    if path.is_file() and '__pycache__' not in path.parts]
         sources += [Path(__file__).resolve(), ROOT / 'scripts/warehouse_fleet.py',
@@ -98,6 +98,7 @@ class FleetRun(SystemRun):
                 ['git', 'status', '--porcelain'], cwd=ROOT, text=True)),
             'method': self.args.method, 'weight': self.args.weight, 'world': self.args.world,
             'controller': self.args.controller,
+            'interactive': self.args.interactive,
             'g4_controller': 'pure_pursuit' if self.args.controller == 'g4' else None,
             'ros_domain_id': self.args.domain, 'webots': 'R2025a', 'versions': versions,
             'command': sys.argv,
@@ -108,6 +109,10 @@ class FleetRun(SystemRun):
     def run(self):
         scenario_path = self.args.manifest.resolve()
         scenario = yaml.safe_load(scenario_path.read_text())
+        if self.args.interactive:
+            scenario['jobs'] = []
+            scenario['interactive'] = True
+            scenario['horizon'] = self.args.timeout
         robots = scenario['robots']
         wrong_fleet = len(robots) != 2 or {robot['id'] for robot in robots} != {
             'robot_1', 'robot_2'}
@@ -116,7 +121,8 @@ class FleetRun(SystemRun):
                 'Этот физический мир содержит robot_1 и robot_2; нужен их сценарий.')
         stations = {station['id']: station for station in scenario['stations']}
         self.save_provenance()
-        (self.output / 'scenario.yaml').write_text(scenario_path.read_text())
+        scenario_path = self.output / 'scenario.yaml'
+        scenario_path.write_text(yaml.safe_dump(scenario, sort_keys=False))
         world = ROOT / 'simulation/fleet/warehouse.wbt'
         map_path = ROOT / 'simulation/fleet/map.yaml'
         if self.args.world == 'warehouse-tiago':
@@ -188,7 +194,8 @@ class FleetRun(SystemRun):
             '/usr/bin/python3', ROOT / 'scripts/evaluate_fleet.py',
             '--manifest', scenario_path, '--map', map_path,
             '--output', self.output / 'physical', '--runtime-output', self.output / 'runtime',
-            '--timeout', str(self.args.timeout), '--mode', self.args.mode], essential=False)
+            '--timeout', str(self.args.timeout), '--mode', self.args.mode,
+            *(['--interactive'] if self.args.interactive else [])], essential=False)
         self.wait_until(lambda: (self.output / 'physical/ready').exists() or
                         evaluator.poll() is not None, 20, 'приём физических измерений evaluator')
         if evaluator.poll() is not None:
@@ -197,6 +204,7 @@ class FleetRun(SystemRun):
             'use_sim_time': True, 'manifest_path': scenario_path,
             'output_directory': self.output / 'runtime', 'method': self.args.method,
             'weight': self.args.weight,
+            'interactive': self.args.interactive,
         }, essential=False)
         self.wait_until(lambda: coordinator.poll() is not None or
                         (evaluator.poll() is not None and evaluator.returncode != 0),
@@ -236,7 +244,8 @@ def main():
     parser.add_argument('--output', type=Path,
                         default=ROOT / 'results' / time.strftime('fleet-%Y%m%d-%H%M%S'))
     parser.add_argument('--domain', type=int, default=193)
-    parser.add_argument('--timeout', type=float, default=480.0)
+    parser.add_argument('--timeout', type=float, default=None)
+    parser.add_argument('--interactive', action='store_true', help='Пустая очередь, заявки из GUI/ROS')
     parser.add_argument('--gui', action='store_true')
     parser.add_argument('--capture', action='store_true', help='Save actual Webots screenshots')
     parser.add_argument('--require-conflict', action='store_true')
@@ -245,6 +254,8 @@ def main():
     parser.add_argument('--dashboard-exit-on-complete', action='store_true',
                         help='Закрыть панель вместе с завершением физического аудита')
     args = parser.parse_args()
+    if args.timeout is None:
+        args.timeout = 3600.0 if args.interactive else 480.0
     if not 1 <= args.domain <= 220 or args.timeout <= 0 or not 1 <= args.weight <= 5:
         parser.error('domain: 1..220, timeout > 0, weight: 1..5')
     if not 1024 <= args.dashboard_port <= 65535:

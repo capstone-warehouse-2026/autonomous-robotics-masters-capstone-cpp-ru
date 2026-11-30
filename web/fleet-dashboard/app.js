@@ -1,7 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
-const phase = {waiting:'Ожидание',to_pickup:'К месту погрузки',loading:'Погрузка',to_dropoff:'Доставка',unloading:'Разгрузка',delivered:'Доставлено'};
+const phase = {waiting:'Ожидание',parking:'Освобождает станцию',to_pickup:'К месту погрузки',loading:'Погрузка',to_dropoff:'Доставка',unloading:'Разгрузка',delivered:'Доставлено'};
 const status = {waiting:'Ожидание миссии',running:'Миссия выполняется',completed:'Все заявки выполнены',stopping:'Остановка',cancelled:'Отменено',fault:'Миссия остановлена с ошибкой'};
 let info, state, selected = null, elapsed = 0, playing = true, lastTick = performance.now(), revision = 0, view, hovered = null, hoverPosition;
 const svg = $('map'), cards = new Map(), robotNodes = new Map();
@@ -116,7 +116,7 @@ function renderStations() {
 }
 async function get(url) {const response=await fetch(url,{cache:'no-store'});if(!response.ok)throw Error(`HTTP ${response.status}`);return response.json();}
 function showState() {
-  renderCards();draw();
+  renderCards();draw();renderOrders();
   if(hovered && hoverPosition) tooltip(...hoverPosition);
   $('delivered').textContent=`${state.delivered} / ${state.total_jobs}`;
   $('method').textContent=`Hungarian + ${state.method.toUpperCase()}`;
@@ -146,7 +146,7 @@ async function init() {
   $('map-info').textContent=`${info.map.width} × ${info.map.height} ячеек, ${info.map.resolution*100} см/ячейка. Система координат map, метры.`;
   $('map-raster').setAttribute('width',info.map.width);$('map-raster').setAttribute('height',info.map.height);
   $('playback').hidden=info.mode!=='replay';$('live-panel').hidden=info.mode!=='live';$('timeline').max=info.duration;
-  renderStations();fit();
+  renderStations();fit();initOrders();
   for(const id of ['path-mode','show-trails','show-stations'])$(id).addEventListener('change',draw);
   $('station-search').addEventListener('input',renderStations);$('fit').addEventListener('click',fit);
   $('zoom-in').addEventListener('click',()=>zoom(.8));$('zoom-out').addEventListener('click',()=>zoom(1.25));
@@ -162,3 +162,87 @@ async function init() {
   lastTick=performance.now();poll();
 }
 init().catch(error=>{$('error-banner').hidden=false;$('error-banner').textContent=`Не удалось открыть панель: ${error.message}`;});
+
+// Requests are kept intact across uncertain network outcomes; ROS deduplicates
+// them by request_id. No optimistic assignment or delivery is displayed.
+let drafts=[], pendingSubmission=null, submitting=false, finishPending=false;
+const jobNames={unreleased:'В очереди',released:'Ожидает назначения',active:'К месту загрузки',picked:'Доставка',delivered:'Доставлено',failed:'Ошибка'};
+function newJob(pickup,dropoff,due=300){return {id:`job_${crypto.randomUUID().slice(0,8)}`,pickup,dropoff,due_in:due};}
+function renderDrafts(){
+  $('draft-jobs').replaceChildren();
+  for(const [i,job] of drafts.entries()){
+    const row=document.createElement('div');row.className='draft-job';
+    const text=document.createElement('span');text.textContent=`${stationName(job.pickup)} → ${stationName(job.dropoff)} · ${job.due_in} с`;
+    const remove=document.createElement('button');remove.textContent='Убрать';remove.disabled=!!pendingSubmission||submitting;
+    remove.addEventListener('click',()=>{drafts.splice(i,1);renderDrafts();});row.append(text,remove);$('draft-jobs').append(row);
+  }
+  renderOrders();
+}
+function renderOrders(){
+  if(!info?.controls_enabled)return;
+  const ready=!!state?.accepting_jobs;
+  $('intake-status').textContent=ready?'Приём заявок открыт':state?.coordinator_fresh?'Приём заявок закрыт':'Ожидание координатора';
+  $('submit-jobs').disabled=submitting||!drafts.length||(!ready&&!pendingSubmission);
+  $('submit-jobs').textContent=pendingSubmission?'Повторить отправку':`Отправить заявки (${drafts.length})`;
+  $('demo-jobs').disabled=submitting||!!pendingSubmission;
+  $('finish-session').disabled=finishPending||submitting||!!pendingSubmission||!ready;
+  for(const el of $('order-form').elements)el.disabled=submitting||!!pendingSubmission;
+  const rows=state?.job_status||[];
+  const signature=JSON.stringify(rows);
+  if($('job-rows').dataset.content===signature)return;
+  $('job-rows').dataset.content=signature;$('job-rows').replaceChildren();
+  for(const job of rows){
+    const row=document.createElement('tr');row.className=`job-${job.state}`;
+    for(const value of [job.id,`${stationName(job.pickup)} → ${stationName(job.dropoff)}`,job.robot_id||'—',jobNames[job.state]||job.state]){
+      const cell=document.createElement('td');cell.textContent=value;row.append(cell);
+    }
+    $('job-rows').append(row);
+  }
+}
+async function postCommand(path,payload){
+  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Fleet-Token':info.control_token},body:JSON.stringify(payload)});
+  const result=await response.json();
+  return {result,status:response.status};
+}
+function initOrders(){
+  $('order-panel').hidden=!info.controls_enabled;$('jobs-panel').hidden=!info.controls_enabled;
+  if(!info.controls_enabled)return;
+  for(const id of ['pickup','dropoff'])for(const s of info.stations.filter(s=>s.kind==='mission')){
+    const option=document.createElement('option');option.value=s.id;option.textContent=s.name;$(id).append(option);
+  }
+  $('dropoff').selectedIndex=Math.min(1,$('dropoff').options.length-1);
+  $('order-form').addEventListener('submit',e=>{
+    e.preventDefault();if(pendingSubmission||submitting)return;
+    if($('pickup').value===$('dropoff').value){$('order-message').textContent='Выберите разные станции загрузки и доставки.';return;}
+    if(drafts.length>=50){$('order-message').textContent='В одной отправке может быть не более 50 заявок.';return;}
+    drafts.push(newJob($('pickup').value,$('dropoff').value,Number($('due-in').value)));renderDrafts();
+  });
+  $('demo-jobs').addEventListener('click',()=>{
+    if(pendingSubmission)return;
+    const required=['west','east','south','north'];
+    if(!required.every(id=>station(id))){$('order-message').textContent='Пример доступен в общем складе с четырьмя точками демонстрации.';return;}
+    drafts=[newJob('west','east'),newJob('east','west'),newJob('south','north')];renderDrafts();
+    $('order-message').textContent='Три заявки подготовлены. Нажмите «Отправить заявки».';
+  });
+  $('submit-jobs').addEventListener('click',async()=>{
+    if(submitting||!drafts.length)return;
+    pendingSubmission ||= {request_id:crypto.randomUUID(),jobs:structuredClone(drafts)};
+    submitting=true;renderOrders();$('order-message').textContent='Ожидание подтверждения координатора…';
+    try{
+      const {result,status}=await postCommand('/api/jobs',pendingSubmission);
+      if(result.accepted){drafts=[];pendingSubmission=null;renderDrafts();$('order-message').textContent='Заявки приняты. Назначения и выполнение появятся в таблице.';}
+      else{
+        if(status<500)pendingSubmission=null;
+        $('order-message').textContent=`${result.message}${status>=500?' Повторите отправку: дубликаты не создаются.':''}`;
+      }
+    }catch(error){$('order-message').textContent='Связь потеряна. Повторите отправку для проверки приёма; повтор не создаст дубликаты.';}
+    finally{submitting=false;renderDrafts();}
+  });
+  $('finish-session').addEventListener('click',async()=>{
+    finishPending=true;renderOrders();
+    try{const {result}=await postCommand('/api/finish',{});$('order-message').textContent=result.accepted?'Приём закрыт. Роботы завершат принятые заявки, затем остановятся.':result.message;}
+    catch(error){$('order-message').textContent='Не получено подтверждение завершения смены. Повторите команду.';}
+    finally{finishPending=false;renderOrders();}
+  });
+  renderDrafts();
+}

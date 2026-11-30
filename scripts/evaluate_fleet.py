@@ -297,21 +297,31 @@ class FleetEvidence(Node):
             self.finish(False, str(error))
 
     def audit_recorded_execution(self, samples):
+        interactive = getattr(self.args, 'interactive', False)
+        scenario = dict(self.scenario)
+        if interactive:
+            scenario['jobs'] = yaml.safe_load(
+                (self.args.runtime_output / 'accepted_jobs.yaml').read_text())['jobs']
         moved = all(distance >= 1.0 for distance in self.distance.values())
-        if not moved or self.pair_samples < 50:
+        if (not moved and not interactive) or self.pair_samples < 50:
             raise ValueError('insufficient_multi_robot_physical_motion_evidence')
-        reports, paths = audit_plans(self.args.runtime_output, self.robot_ids, self.static_map)
-        if not any(report['initial_conflicts'] > 0 for report in reports):
+        if interactive and not scenario['jobs']:
+            reports, paths = [], {}
+        else:
+            reports, paths = audit_plans(self.args.runtime_output, self.robot_ids, self.static_map)
+        if not interactive and not any(report['initial_conflicts'] > 0 for report in reports):
             raise ValueError('scenario_did_not_exercise_route_conflicts')
         positions, events = audit_jobs(
-            self.args.runtime_output, self.scenario, samples,
+            self.args.runtime_output, scenario, samples,
             self.terminal == 'completed')
-        rounds = audit_rounds(events, paths, samples,
+        rounds = (audit_rounds(events, paths, samples,
                               allow_interrupted=self.terminal == 'cancelled')
+                  if scenario['jobs'] else {'verified_rounds': 0, 'completed_rounds': 0})
         if self.args.mode == 'cancel' and not self.cancel_accepted:
             raise ValueError('cancellation_not_acknowledged')
         return {'plans': reports, 'service_positions': positions, 'execution': rounds,
-                'assignments': audit_assignments(self.args.runtime_output)}
+                'assignments': audit_assignments(self.args.runtime_output) if scenario['jobs'] else [],
+                'interactive': interactive, 'total_jobs': len(scenario['jobs'])}
 
     def finish(self, success, reason, details=None):
         result = {
@@ -346,6 +356,7 @@ def main():
     parser.add_argument('--runtime-output', type=Path, required=True)
     parser.add_argument('--timeout', type=float, default=480)
     parser.add_argument('--mode', choices=['delivery', 'cancel'], default='delivery')
+    parser.add_argument('--interactive', action='store_true')
     args = parser.parse_args()
     rclpy.init(args=[])
     node = FleetEvidence(args)

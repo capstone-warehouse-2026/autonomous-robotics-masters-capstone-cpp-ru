@@ -235,7 +235,7 @@ fleet-dashboard: ## Локальная панель: воспроизведен�
 	@/usr/bin/python3 scripts/fleet_dashboard.py --run "$(DASHBOARD_RUN)" --port $(DASHBOARD_PORT)
 
 fleet-dashboard-live: ## Три TIAGo и панель с текущими координатами на localhost
-	@$(MAKE) fleet-warehouse FLEET_ARGS='--dashboard --dashboard-port $(DASHBOARD_PORT) $(FLEET_ARGS)'
+	@scripts/run_fleet_system.sh --world warehouse-tiago --method $(FLEET_METHOD) --manifest ros2_ws/src/capstone_fleet_runtime/scenarios/warehouse_three.yaml --interactive --dashboard --dashboard-port $(DASHBOARD_PORT) $(FLEET_ARGS)
 
 .PHONY: g1-localization
 g1-localization: dev-image ## Запустить классическую локализацию G1 с фиксированной картой склада

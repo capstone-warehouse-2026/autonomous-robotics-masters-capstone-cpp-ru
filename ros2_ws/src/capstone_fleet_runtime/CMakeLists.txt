@@ -15,10 +15,11 @@ find_package(yaml-cpp REQUIRED)
 find_package(Threads REQUIRED)
 find_package(capstone_fleet REQUIRED)
 find_package(capstone_mission REQUIRED)
-add_library(fleet_runtime_core src/scene.cpp src/robot_navigator.cpp src/fleet_jobs.cpp src/fleet_node.cpp)
+find_package(capstone_fleet_interfaces REQUIRED)
+add_library(fleet_runtime_core src/scene.cpp src/robot_navigator.cpp src/fleet_jobs.cpp src/fleet_node.cpp src/fleet_submissions.cpp)
 target_include_directories(fleet_runtime_core PUBLIC include)
 ament_target_dependencies(fleet_runtime_core rclcpp rclcpp_action nav_msgs nav2_msgs
-  geometry_msgs diagnostic_msgs std_srvs)
+  geometry_msgs diagnostic_msgs std_srvs capstone_fleet_interfaces)
 target_link_libraries(fleet_runtime_core capstone_fleet::capstone_fleet_planning
   capstone_mission::capstone_mission_domain
   yaml-cpp Threads::Threads)

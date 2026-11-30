@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <set>
+#include <tuple>
 
 namespace capstone_fleet_runtime {
 namespace {
@@ -26,6 +28,17 @@ void FleetJobQueue::release(double now) {
   }
 }
 
+void FleetJobQueue::append(const std::vector<capstone_mission::Job> &jobs) {
+  // Validate only the additions: reconstructing JobQueue over existing jobs would
+  // reset their active/delivered states and lose physical ownership.
+  const FleetJobQueue additions(jobs);
+  std::set<std::string> ids;
+  for (const auto &job : jobs_) ids.insert(job.id);
+  for (const auto &job : additions.jobs())
+    require(ids.insert(job.id).second, "duplicate job id: " + job.id);
+  jobs_.insert(jobs_.end(), additions.jobs().begin(), additions.jobs().end());
+}
+
 const capstone_mission::Job &FleetJobQueue::find(const std::string &id) const {
   for (const auto &job : jobs_) if (job.id == id) return job;
   throw std::invalid_argument("unknown job id: " + id);
@@ -44,6 +57,22 @@ std::vector<const capstone_mission::Job *> FleetJobQueue::available_jobs() const
 capstone_mission::Job &FleetJobQueue::mutable_job(const std::string &id) {
   for (auto &job : jobs_) if (job.id == id) return job;
   throw std::invalid_argument("unknown job id: " + id);
+}
+
+std::vector<const capstone_mission::Job *> FleetJobQueue::station_batch() const {
+  auto candidates = available_jobs();
+  std::sort(candidates.begin(), candidates.end(), [](const auto *a, const auto *b) {
+    return std::tie(a->release_time, a->id) < std::tie(b->release_time, b->id);
+  });
+  std::set<std::string> pickups, dropoffs;
+  std::vector<const capstone_mission::Job *> result;
+  for (const auto *job : candidates) {
+    if (pickups.count(job->pickup) || dropoffs.count(job->dropoff)) continue;
+    pickups.insert(job->pickup);
+    dropoffs.insert(job->dropoff);
+    result.push_back(job);
+  }
+  return result;
 }
 
 std::string FleetJobQueue::owner(const std::string &id) const {

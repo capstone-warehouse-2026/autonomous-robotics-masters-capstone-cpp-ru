@@ -57,6 +57,10 @@ def launch_robot(context):
         output='screen', remappings=transforms,
         arguments=['--ros-args', '--log-level', f'{namespace}.amcl:=warn'],
         parameters=[parameters, sim_time, {
+            # At the 0.05 m/s approach speed, a 1 cm update threshold can skip
+            # several scans. Update on every measured motion; retain original
+            # sensor stamps and the fleet's 300 ms freshness watchdog.
+            'update_min_d': 0.0, 'update_min_a': 0.0,
             'initial_pose.x': initial_x, 'initial_pose.y': initial_y,
             'initial_pose.yaw': initial_yaw}])
     planner = Node(
