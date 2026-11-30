@@ -334,10 +334,20 @@ int main(int argc, char **argv) {
     rclcpp::executors::SingleThreadedExecutor executor;
     executor.add_node(bridge);
     while (rclcpp::ok()) {
+      const auto begin = std::chrono::steady_clock::now();
       executor.spin_some();
       bridge->before_step();
+      const auto before_physics = std::chrono::steady_clock::now();
       if (wb_robot_step(bridge->step_ms()) == -1) break;
+      const auto after_physics = std::chrono::steady_clock::now();
       bridge->after_step();
+      const auto end = std::chrono::steady_clock::now();
+      const auto seconds = [](auto duration) { return std::chrono::duration<double>(duration).count(); };
+      if (seconds(end - begin) > 0.1) {
+        RCLCPP_WARN(bridge->get_logger(), "Slow bridge cycle: callbacks=%.3f physics_wait=%.3f publish=%.3f seconds",
+                    seconds(before_physics - begin), seconds(after_physics - before_physics),
+                    seconds(end - after_physics));
+      }
     }
     bridge->stop_motors();
   } catch (const std::exception &error) {

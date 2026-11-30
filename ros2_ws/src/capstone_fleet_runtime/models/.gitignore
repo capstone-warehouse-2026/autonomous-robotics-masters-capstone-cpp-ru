@@ -1,0 +1,2 @@
+# AGENTS.md: model weights are local generated artifacts, not Git content.
+fleet_dqn*.json

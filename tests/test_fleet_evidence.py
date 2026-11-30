@@ -275,6 +275,17 @@ class AssignmentTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.audit()
 
+    def test_dqn_q_values_and_mask_must_explain_recorded_costs(self):
+        self.data.update(policy='dqn', fallback=False, pickup_distance_matrix=[[1, 2], [2, 100]],
+                         q_values=[[0.099, 0.098, 0, 0, 0], [0.098, 0, 0, 0, 0]],
+                         cost_matrix=[[0, 1], [1, 99]], total_cost=2)
+        for pair in self.data['chosen_pairs']:
+            pair['cost'] = 1
+        self.assertEqual(self.audit()[0]['policy'], 'dqn')
+        self.data['pickup_distance_matrix'][0][1] = -1
+        with self.assertRaisesRegex(ValueError, 'Q values/mask'):
+            self.audit()
+
 
 class RoundTests(unittest.TestCase):
     def setUp(self):

@@ -20,6 +20,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--url', default='http://127.0.0.1:8766')
     parser.add_argument('--run', type=Path, required=True)
+    parser.add_argument('--expect-dispatcher', choices=['hungarian', 'dqn'], default='hungarian')
     parser.add_argument('--navigation', action='store_true', help='Check station-only trips and requested robots')
     parser.add_argument('--idle-recovery', action='store_true',
                         help='Pause this run\'s robot_1 AMCL while idle, then observe 65 seconds before navigation')
@@ -28,6 +29,13 @@ def main():
         parser.error('--idle-recovery requires --navigation')
     evidence = []
     token = ''
+
+    def check_dispatch(state):
+        assert state['dispatcher'] == args.expect_dispatcher, state
+        assert state['dispatch_fallbacks'] == 0, state
+        assignments = [yaml.safe_load(p.read_text()) for p in (args.run / 'runtime').glob('assignment_*.yaml')]
+        assert assignments and all(a['policy'] == args.expect_dispatcher and not a['fallback'] for a in assignments)
+        evidence.append({'dispatcher': args.expect_dispatcher, 'assignments_without_fallback': len(assignments)})
 
     def get(path):
         with urlopen(args.url + path, timeout=4) as response:
@@ -114,7 +122,9 @@ def main():
             assert post('/api/jobs', {'request_id': 'automatic_trip', 'jobs': [auto]})['accepted']
             done = wait(lambda s: len(s['job_status']) == 4 and
                         all(j['state'] == 'arrived' for j in s['job_status']), 120)
-            assert done['job_status'][-1]['robot_id'] == 'robot_1'
+            if args.expect_dispatcher == 'hungarian':
+                assert done['job_status'][-1]['robot_id'] == 'robot_1'
+            check_dispatch(done)
             assert post('/api/finish', {})['accepted']
             audit_path = args.run / 'physical/audit.yaml'
             deadline = time.monotonic() + 30
@@ -138,7 +148,7 @@ def main():
         assert post('/api/jobs', batch)['accepted']
         changed = {'request_id': 'first_batch', 'jobs': [job('other', 'west', 'north')]}
         assert not post('/api/jobs', changed, 409)['accepted']
-        moving = wait(lambda s: s['initial_conflicts'] == 4 and s['step'] >= 2)
+        moving = wait(lambda s: (s['initial_conflicts'] or 0) > 0 and s['step'] >= 2)
         assert moving['final_conflicts'] == 0
         assert all(r['pose'] and not r['stale'] for r in moving['robots'])
         assert len({j['robot_id'] for j in moving['job_status']}) == 3
@@ -150,6 +160,7 @@ def main():
                          all(j['state'] == 'delivered' for j in s['job_status']), 600)
         assert delivered['delivered'] == 5 and delivered['accepting_jobs']
         assert delivered['total_jobs'] == 5
+        check_dispatch(delivered)
         time.sleep(2)
         assert get('/api/state')['accepting_jobs']  # Empty queue keeps accepting new work.
         assert post('/api/finish', {})['accepted']
@@ -161,7 +172,7 @@ def main():
         assert audit['success'] and audit['physical_stop_confirmed'], audit
         assert not any(audit['physical_contacts'].values()), audit
         assert audit['total_jobs'] == 5
-        print(f'PASS: HTTP → ROS → Hungarian → {moving["method"].upper()} → G4; 5/5 physical deliveries, no contacts', flush=True)
+        print(f'PASS: HTTP → ROS → {args.expect_dispatcher} → {moving["method"].upper()} → G4; 5/5 physical deliveries, no contacts', flush=True)
     finally:
         (args.run / 'online-api-evidence.json').write_text(json.dumps(evidence, ensure_ascii=False, indent=2))
 

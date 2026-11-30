@@ -57,6 +57,17 @@ void FleetNode::read_parameters() {
   manifest_path_ = declare_parameter<std::string>("manifest_path", "");
   output_directory_ = declare_parameter<std::string>("output_directory", "");
   method_ = declare_parameter<std::string>("method", "cbs");
+  dispatcher_ = declare_parameter<std::string>("dispatcher", "hungarian");
+  model_path_ = declare_parameter<std::string>("dispatch_model", "");
+  if (dispatcher_ != "hungarian" && dispatcher_ != "dqn")
+    throw std::invalid_argument("dispatcher must be hungarian or dqn");
+  if (dispatcher_ == "dqn") {
+    try { dispatch_model_ = std::make_unique<capstone_mission::DqnModel>(model_path_, kFleetFeatures); }
+    catch (const std::exception &error) {
+      model_error_ = error.what();
+      RCLCPP_ERROR(get_logger(), "DQN unavailable, explicit Hungarian fallback: %s", error.what());
+    }
+  }
   interactive_ = declare_parameter<bool>("interactive", false);
   plan_options_.weight = declare_parameter("weight", 1.5);
   plan_options_.clearance = declare_parameter("clearance", 0.85);
@@ -82,6 +93,7 @@ void FleetNode::read_parameters() {
 
 void FleetNode::create_interfaces() {
   const auto retained = rclcpp::QoS(1).reliable().transient_local();
+  assignment_pub_ = create_publisher<capstone_fleet_interfaces::msg::FleetAssignment>("fleet/assignment", retained);
   fleet_state_pub_ = create_publisher<capstone_fleet_interfaces::msg::FleetState>("fleet/state", retained);
   fleet_plan_pub_ = create_publisher<capstone_fleet_interfaces::msg::FleetPlan>("fleet/plan", retained);
   fleet_event_pub_ = create_publisher<capstone_fleet_interfaces::msg::FleetEvent>(
@@ -233,14 +245,15 @@ void FleetNode::release_jobs() {
 
 void FleetNode::assign_jobs() {
   // Online batches finish loaded deliveries before taking another batch.
-  if (interactive_ && std::any_of(robots_.begin(), robots_.end(), [](const auto &robot) {
+  if ((interactive_ || dispatcher_ == "dqn") && std::any_of(robots_.begin(), robots_.end(), [](const auto &robot) {
         return robot.phase != TaskPhase::Idle;
       })) return;
   std::vector<std::size_t> idle;
   for (std::size_t i = 0; i < robots_.size(); ++i) {
     if (robots_[i].phase == TaskPhase::Idle) idle.push_back(i);
   }
-  const auto candidates = interactive_ ? jobs_.station_batch() : jobs_.available_jobs();
+  auto candidates = (interactive_ || dispatcher_ == "dqn") ? jobs_.station_batch() : jobs_.available_jobs();
+  if (dispatcher_ == "dqn" && candidates.size() > 4) candidates.resize(4);
   if (idle.empty() || candidates.empty()) return;
   std::vector<std::vector<int>> costs(idle.size(), std::vector<int>(candidates.size()));
   for (std::size_t i = 0; i < idle.size(); ++i) {
@@ -251,14 +264,29 @@ void FleetNode::assign_jobs() {
       if (!requested.empty() && requested != robots_[idle[i]].spec.id) costs[i][j] = -1;
     }
   }
-  const auto assignment = capstone_fleet::minimum_cost_assignment(costs);
-  save_assignment(idle, candidates, costs, assignment);
+  std::vector<capstone_mission::Observation> observations;
+  std::string error = model_error_;
+  if (dispatcher_ == "dqn") {
+    try {
+      std::vector<int> delivery;
+      std::vector<std::pair<double, double>> positions;
+      for (const auto *job : candidates) delivery.push_back(capstone_fleet::shortest_distance(
+          grid_, station_cell(scene_, job->pickup), station_cell(scene_, job->dropoff)));
+      for (auto i : idle) positions.push_back(grid_.world(robots_[i].cell));
+      observations = fleet_observations(candidates, costs, delivery, positions, elapsed());
+    } catch (const std::exception &exception) { error = exception.what(); }
+  }
+  const auto decision = dispatch_fleet(costs, observations, error.empty() ? dispatch_model_.get() : nullptr,
+                                        dispatcher_ == "dqn", error);
+  const auto &assignment = decision.assignment;
+  if (decision.fallback) { ++dispatch_fallbacks_; event("dispatch_fallback", "", "", decision.reason); }
+  save_assignment(idle, candidates, costs, decision);
   if (assignment.assignments.empty()) throw std::runtime_error("released jobs have no reachable pickup");
   std::set<std::size_t> assigned_robots, assigned_jobs;
   for (const auto &pair : assignment.assignments) {
     if (pair.robot >= idle.size() || pair.job >= candidates.size() ||
         !assigned_robots.insert(pair.robot).second || !assigned_jobs.insert(pair.job).second ||
-        pair.cost < 0 || pair.cost != costs[pair.robot][pair.job]) {
+        costs[pair.robot][pair.job] < 0 || pair.cost != decision.costs[pair.robot][pair.job]) {
       throw std::runtime_error("invalid assignment result");
     }
     auto &robot = robots_[idle[pair.robot]];
@@ -267,7 +295,8 @@ void FleetNode::assign_jobs() {
     robot.job = job.id;
     robot.phase = TaskPhase::ToPickup;
     event("assigned", job.id, robot.spec.id,
-          "assignment=" + std::to_string(assignment_id_) + ";cost=" + std::to_string(pair.cost));
+          "assignment=" + std::to_string(assignment_id_) + ";dispatcher=" +
+          (decision.fallback ? "hungarian_fallback" : dispatcher_) + ";cost=" + std::to_string(pair.cost));
   }
 }
 
@@ -510,6 +539,8 @@ void FleetNode::finish(State terminal, const std::string &reason, bool stopped) 
   output["total_jobs"] = jobs_.jobs().size();
   output["plans"] = plan_id_;
   output["assignments"] = assignment_id_;
+  output["dispatcher"] = dispatcher_;
+  output["dispatch_fallbacks"] = dispatch_fallbacks_;
   write_yaml(std::filesystem::path(output_directory_) / "fleet_episode.yaml", output);
   publish_status();
   publish_jobs(true);
@@ -542,7 +573,8 @@ void FleetNode::publish_status() {
   status.message = status_name();
   status.level = state_ == State::Fault ? status.ERROR : status.OK;
   for (const auto &pair : std::vector<std::pair<std::string, std::string>>{
-      {"method", method_}, {"episode_id", scene_.mission.episode_id},
+      {"method", method_}, {"dispatcher", dispatcher_},
+      {"dispatch_fallbacks", std::to_string(dispatch_fallbacks_)}, {"episode_id", scene_.mission.episode_id},
       {"plan_id", std::to_string(plan_id_)}, {"step", std::to_string(step_)},
       {"reason", terminal_reason_}}) {
     diagnostic_msgs::msg::KeyValue value;
@@ -573,16 +605,23 @@ void FleetNode::event(const std::string &name, const std::string &job,
 void FleetNode::save_assignment(const std::vector<std::size_t> &idle,
                                 const std::vector<const capstone_mission::Job *> &jobs,
                                 const std::vector<std::vector<int>> &costs,
-                                const capstone_fleet::AssignmentResult &assignment) {
+                                const FleetDecision &decision) {
+  const auto &assignment = decision.assignment;
   ++assignment_id_;
   YAML::Node output;
   output["assignment_id"] = assignment_id_;
   output["sim_time"] = now().seconds();
-  output["policy"] = interactive_ ? "hungarian_station_capacity_batch" :
-      "hungarian_all_released_minimum_total_pickup_distance";
+  output["policy"] = decision.fallback ? "hungarian_fallback" : dispatcher_;
+  output["fallback"] = decision.fallback;
+  output["reason"] = decision.reason;
+  output["pickup_distance_matrix"] = costs;
+  for (const auto &x : decision.observations)
+    output["observations"].push_back(std::vector<float>(x.begin(), x.end()));
+  for (const auto &q : decision.q_values)
+    output["q_values"].push_back(std::vector<float>(q.begin(), q.end()));
   for (auto i : idle) output["robot_ids"].push_back(robots_[i].spec.id);
   for (const auto *job : jobs) output["job_ids"].push_back(job->id);
-  output["cost_matrix"] = costs;
+  output["cost_matrix"] = decision.costs;
   output["total_cost"] = assignment.total_cost;
   for (const auto &pair : assignment.assignments) {
     YAML::Node item;
@@ -593,6 +632,19 @@ void FleetNode::save_assignment(const std::vector<std::size_t> &idle,
   }
   write_yaml(std::filesystem::path(output_directory_) /
              ("assignment_" + std::to_string(assignment_id_) + ".yaml"), output);
+  capstone_fleet_interfaces::msg::FleetAssignment message;
+  message.header.stamp = now(); message.header.frame_id = "map";
+  message.assignment_id = assignment_id_;
+  message.dispatcher = dispatcher_; message.fallback = decision.fallback; message.reason = decision.reason;
+  for (auto i : idle) message.robot_ids.push_back(robots_[i].spec.id);
+  for (const auto *job : jobs) message.job_ids.push_back(job->id);
+  for (const auto &row : costs) message.pickup_costs.insert(message.pickup_costs.end(), row.begin(), row.end());
+  for (const auto &row : decision.costs) message.costs.insert(message.costs.end(), row.begin(), row.end());
+  for (const auto &row : decision.observations) message.observations.insert(message.observations.end(), row.begin(), row.end());
+  for (const auto &row : decision.q_values) message.q_values.insert(message.q_values.end(), row.begin(), row.end());
+  message.job_indices.assign(idle.size(), -1);
+  for (const auto &pair : assignment.assignments) message.job_indices[pair.robot] = pair.job;
+  assignment_pub_->publish(message);
 }
 
 void FleetNode::save_plan(const capstone_fleet::PlanResult &result) {

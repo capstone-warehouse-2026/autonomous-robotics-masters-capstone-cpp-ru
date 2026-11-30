@@ -81,6 +81,7 @@ class LiveFleetData:
             self.controls_enabled = message.interactive
             self.state = {'episode_id': message.episode_id, 'status': message.mission_state,
                           'method': message.planner, 'plan_id': message.plan_id,
+                          'dispatcher': message.dispatcher, 'dispatch_fallbacks': message.dispatch_fallbacks,
                           'step': message.step, 'reason': message.reason, 'robots': robots}
             self.state_received = time.monotonic()
 
@@ -167,6 +168,7 @@ class LiveFleetData:
             fresh = current - self.state_received < 1 and current - self.jobs_received < 1
             return {'mode': self.mode, 'sim_time': clock, 'elapsed': clock,
                     'status': state['status'], 'method': state['method'], 'robots': robots,
+                    'dispatcher': state.get('dispatcher', ''), 'dispatch_fallbacks': state.get('dispatch_fallbacks', 0),
                     'delivered': sum(j['state'] in ['delivered', 'arrived'] for j in jobs['jobs']),
                     'total_jobs': len(jobs['jobs']), 'plan_id': state['plan_id'], 'step': state['step'],
                     'job_status': jobs['jobs'], 'accepting_jobs': bool(self.controls_enabled and fresh and

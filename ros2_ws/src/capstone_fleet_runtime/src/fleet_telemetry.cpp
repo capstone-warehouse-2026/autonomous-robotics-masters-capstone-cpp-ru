@@ -13,6 +13,8 @@ void FleetNode::publish_fleet_state(bool force) {
   message.interactive = interactive_;
   message.mission_state = status_name();
   message.planner = method_;
+  message.dispatcher = dispatcher_;
+  message.dispatch_fallbacks = dispatch_fallbacks_;
   message.plan_id = plan_id_;
   message.step = step_;
   message.reason = terminal_reason_;

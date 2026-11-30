@@ -16,11 +16,11 @@ std::vector<float> weights(const YAML::Node &root, const std::string &key, std::
   return values;
 }
 }  // namespace
-DqnModel::DqnModel(const std::string &path) {
+DqnModel::DqnModel(const std::string &path, const std::string &feature_version) {
   const auto root = YAML::LoadFile(path);
   if (root["schema_version"].as<int>() != 1 || root["input_size"].as<int>() != 32 ||
       root["output_size"].as<int>() != 5 ||
-      root["feature_version"].as<std::string>() != "g5-dispatch-v1")
+      root["feature_version"].as<std::string>() != feature_version)
     throw std::invalid_argument("unsupported DQN model schema");
   const int hidden = root["hidden_size"].as<int>();
   if (hidden < 1 || hidden > 4096) throw std::invalid_argument("invalid hidden layer size");

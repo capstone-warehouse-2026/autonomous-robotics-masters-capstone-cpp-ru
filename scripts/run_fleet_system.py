@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import shutil
 import sys
 import time
 
@@ -19,6 +20,52 @@ class FleetRun(SystemRun):
         # Keep synchronous DDS writes out of the Webots step/control loop when
         # a dashboard or ros2 topic observer joins. Respect an explicit override.
         self.env.setdefault('RMW_FASTRTPS_PUBLICATION_MODE', 'ASYNCHRONOUS')
+
+    def capture_failure_processes(self):
+        """Record only this run's process tree before cleanup destroys evidence."""
+        rows = subprocess.check_output(['ps', '-e', '-o', 'pid=,ppid='], text=True).splitlines()
+        tree = [tuple(map(int, row.split())) for row in rows]
+        owned = {p.pid for _, p, _ in self.processes if p.poll() is None}
+        while True:
+            expanded = owned | {pid for pid, parent in tree if parent in owned}
+            if expanded == owned:
+                break
+            owned = expanded
+        if owned:
+            with (self.output / 'failure-processes.txt').open('w') as stream:
+                subprocess.run(['ps', '-L', '-p', ','.join(map(str, sorted(owned))),
+                                '-o', 'pid,tid,stat,pcpu,wchan:32,comm'], stdout=stream, check=False)
+
+    def stop_after_failed_audit(self, coordinator):
+        # Keep physics and feedback alive while G4/coordinator confirm the stop.
+        # Killing the bridge first made every early audit failure an unconfirmed stop.
+        try:
+            self.capture_failure_processes()
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f'Не удалось сохранить снимок процессов: {error}', file=sys.stderr)
+        if coordinator.poll() is None:
+            client = self.start('audit_failure_cancel', ['ros2', 'service', 'call', '/fleet/cancel',
+                                'std_srvs/srv/Trigger', '{}'], essential=False)
+            deadline = time.monotonic() + 8
+            while coordinator.poll() is None and time.monotonic() < deadline:
+                time.sleep(.1)
+            if client.poll() is None:
+                client.terminate()
+
+    def hold_failed_dashboard(self):
+        if not self.args.interactive or not self.args.dashboard or self.args.dashboard_exit_on_complete:
+            return
+        report = self.output / 'runtime/fleet_episode.yaml'
+        if not report.exists() or not yaml.safe_load(report.read_text()).get('physical_stop_confirmed_by_odometry'):
+            return
+        live = {name: process for name, process, _ in self.processes}
+        if any(name not in live or live[name].poll() is not None for name in ('webots', 'dashboard')):
+            return
+        print('Проверка FAILED сохранена. Остановка роботов подтверждена; окно и панель '
+              'оставлены для диагностики. Приём заявок закрыт. Ctrl-C завершает стенд.', flush=True)
+        while live['dashboard'].poll() is None:
+            self.check_stack()
+            time.sleep(.2)
 
     def failure_reason(self):
         reasons = []
@@ -101,6 +148,8 @@ class FleetRun(SystemRun):
         sources += [Path(__file__).resolve(), ROOT / 'scripts/warehouse_fleet.py',
                     ROOT / 'simulation/worlds/warehouse.wbt', ROOT / 'scripts/evaluate_fleet.py',
                     ROOT / 'scripts/fleet_evidence.py', ROOT / 'scripts/run_g5_system.py',
+                    ROOT / 'ros2_ws/src/capstone_mission/src/dispatch.cpp',
+                    ROOT / 'ros2_ws/src/capstone_mission/include/capstone_mission/dispatch.hpp',
                     ROOT / 'scripts/run_fleet_system.sh']
         if self.args.dashboard:
             sources += [ROOT / 'scripts/fleet_dashboard.py', ROOT / 'scripts/fleet_live_data.py']
@@ -117,6 +166,9 @@ class FleetRun(SystemRun):
                 ['git', 'status', '--porcelain'], cwd=ROOT, text=True)),
             'method': self.args.method, 'weight': self.args.weight, 'world': self.args.world,
             'controller': self.args.controller,
+            'dispatcher': self.args.dispatcher,
+            'dispatch_model_sha256': hashlib.sha256(self.args.dispatch_model.read_bytes()).hexdigest()
+                if self.args.dispatcher == 'dqn' and self.args.dispatch_model.is_file() else None,
             'interactive': self.args.interactive,
             'dds_publication_mode': self.env['RMW_FASTRTPS_PUBLICATION_MODE'],
             'g4_controller': 'pure_pursuit' if self.args.controller == 'g4' else None,
@@ -142,6 +194,9 @@ class FleetRun(SystemRun):
             raise RuntimeError(
                 'Этот физический мир содержит robot_1 и robot_2; нужен их сценарий.')
         stations = {station['id']: station for station in scenario['stations']}
+        if self.args.dispatcher == 'dqn' and self.args.dispatch_model.is_file():
+            shutil.copyfile(self.args.dispatch_model, self.output / 'dispatch_model.json')
+            self.args.dispatch_model = self.output / 'dispatch_model.json'
         self.save_provenance()
         scenario_path = self.output / 'scenario.yaml'
         scenario_path.write_text(yaml.safe_dump(scenario, sort_keys=False))
@@ -227,12 +282,14 @@ class FleetRun(SystemRun):
             'use_sim_time': True, 'manifest_path': scenario_path,
             'output_directory': self.output / 'runtime', 'method': self.args.method,
             'weight': self.args.weight,
+            'dispatcher': self.args.dispatcher, 'dispatch_model': self.args.dispatch_model,
             'interactive': self.args.interactive,
         }, essential=False)
         self.wait_until(lambda: coordinator.poll() is not None or
                         (evaluator.poll() is not None and evaluator.returncode != 0),
                         self.args.timeout, 'миссия нескольких роботов')
         if coordinator.poll() is None:
+            self.stop_after_failed_audit(coordinator)
             raise RuntimeError(f'Физический evaluator отверг прогон: {self.failure_reason()}; см. physical/audit.yaml')
         self.wait_until(lambda: evaluator.poll() is not None, 15, 'физическая остановка флота')
         if evaluator.returncode != 0:
@@ -257,6 +314,9 @@ class FleetRun(SystemRun):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--method', choices=['cbs', 'ecbs'], default='cbs')
+    parser.add_argument('--dispatcher', choices=['hungarian', 'dqn'], default='hungarian')
+    parser.add_argument('--dispatch-model', type=Path, default=ROOT /
+                        'ros2_ws/src/capstone_fleet_runtime/models/fleet_dqn.json')
     parser.add_argument('--controller', choices=['g4', 'nav2'], default='g4',
                         help='G4 Pure Pursuit или прежний исполнитель Nav2 RPP')
     parser.add_argument('--weight', type=float, default=1.5)
@@ -270,7 +330,7 @@ def main():
     parser.add_argument('--timeout', type=float, default=None)
     parser.add_argument('--interactive', action='store_true', help='Пустая очередь, заявки из GUI/ROS')
     parser.add_argument('--gui', action='store_true')
-    parser.add_argument('--gui-fps', type=int, default=20, help='GUI render limit (physics/sensor rates unchanged)')
+    parser.add_argument('--gui-fps', type=int, default=10, help='GUI render limit (physics/sensor rates unchanged)')
     parser.add_argument('--capture', action='store_true', help='Save actual Webots screenshots')
     parser.add_argument('--require-conflict', action='store_true')
     parser.add_argument('--dashboard', action='store_true', help='Локальная панель флота')
@@ -292,6 +352,11 @@ def main():
         return 0
     except (RuntimeError, OSError, subprocess.CalledProcessError, KeyboardInterrupt) as error:
         print(f'FAIL: {error}\nРезультаты: {run.output}', file=sys.stderr)
+        if not isinstance(error, KeyboardInterrupt):
+            try:
+                run.hold_failed_dashboard()
+            except (RuntimeError, OSError, KeyboardInterrupt):
+                pass
         return 1
     finally:
         run.close()

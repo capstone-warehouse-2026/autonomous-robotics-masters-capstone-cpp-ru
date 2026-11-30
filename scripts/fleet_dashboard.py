@@ -46,6 +46,8 @@ class ReplayFleetData:
             raise ValueError('file-based dashboard state is replay-only')
         self.run, self.mode = run.resolve(), mode
         self.scenario = yaml.safe_load((run / 'scenario.yaml').read_text())
+        provenance = run / 'provenance.json'
+        self.dispatcher = json.loads(provenance.read_text()).get('dispatcher', 'hungarian') if provenance.exists() else 'hungarian'
         self.robot_ids = [robot['id'] for robot in self.scenario['robots']]
         self.jobs = {job['id']: job for job in self.scenario['jobs']}
         self.controls_enabled = False
@@ -204,6 +206,8 @@ class ReplayFleetData:
             return {'mode': self.mode, 'sim_time': stamp,
                     'elapsed': stamp - self.start,
                     'status': status, 'method': method, 'robots': list(robots.values()),
+                    'dispatcher': self.dispatcher,
+                    'dispatch_fallbacks': sum(e['event'] == 'dispatch_fallback' for e in visible_events),
                     'delivered': len(delivered), 'total_jobs': len(self.jobs),
                     'plan_id': plan_id, 'step': step,
                     'job_status': [], 'accepting_jobs': False, 'coordinator_fresh': False,

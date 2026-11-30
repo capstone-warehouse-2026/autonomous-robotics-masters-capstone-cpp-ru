@@ -119,7 +119,8 @@ function showState() {
   renderCards();draw();renderOrders();
   if(hovered && hoverPosition) tooltip(...hoverPosition);
   $('delivered').textContent=`${state.delivered} / ${state.total_jobs}`;
-  $('method').textContent=`Hungarian + ${state.method.toUpperCase()}`;
+  const dispatcher=state.dispatcher==='dqn'?'DQN + matching':state.dispatcher==='hungarian'?'Hungarian':'Ожидание диспетчера';
+  $('method').textContent=`${dispatcher}${state.method?` + ${state.method.toUpperCase()}`:''}${state.dispatch_fallbacks?` · fallback: ${state.dispatch_fallbacks}`:''}`;
   $('conflicts').textContent=state.initial_conflicts==null?'—':`${state.initial_conflicts} → ${state.final_conflicts ?? '—'}`;
   $('connection').textContent=state.clock_fresh?'Данные получены':'Нет свежих данных симуляции';
   $('connection').style.color=state.clock_fresh?'#547268':'#b14a31';

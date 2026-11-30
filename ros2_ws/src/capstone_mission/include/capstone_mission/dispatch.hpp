@@ -10,7 +10,7 @@ namespace capstone_mission {
 // Формат весов открыт: один ReLU-слой, строки матриц соответствуют выходам.
 class DqnModel {
  public:
-  explicit DqnModel(const std::string &path);
+  explicit DqnModel(const std::string &path, const std::string &feature_version = "g5-dispatch-v1");
   std::array<float, 5> predict(const Observation &observation) const;
  private:
   std::size_t hidden_size_{0};

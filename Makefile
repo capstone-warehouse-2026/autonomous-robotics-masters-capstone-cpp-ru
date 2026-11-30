@@ -214,7 +214,13 @@ g5-system-test: ## Webots + Nav2 + G5; G5_METHOD=classical|learned, G5_SYSTEM_AR
 	@scripts/run_g5_system.sh --method $(G5_METHOD) $(G5_SYSTEM_ARGS)
 
 FLEET_METHOD ?= cbs
+FLEET_DISPATCHER ?= hungarian
 FLEET_ARGS ?=
+FLEET_TRAIN_OUTPUT ?= results/fleet-dqn-training-$(shell date +%Y%m%d-%H%M%S)
+.PHONY: fleet-dqn-train
+fleet-dqn-train: ## Обучить 3 seeds DQN флота, локальные веса не входят в Git
+	@OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 /usr/bin/python3 ml/mission/train_fleet.py --episodes 600 --output "$(FLEET_TRAIN_OUTPUT)" --release ros2_ws/src/capstone_fleet_runtime/models
+
 .PHONY: fleet-setup fleet-build fleet-test
 fleet-setup: g5-system-setup ## Скачать Webots для физического испытания нескольких роботов
 
@@ -222,11 +228,11 @@ fleet-build: ## Собрать распределение заявок, CBS/ECBS
 	@scripts/build_g5_system.sh capstone_fleet_runtime
 
 fleet-test: ## Испытать встречные доставки двух роботов; FLEET_METHOD=cbs|ecbs
-	@scripts/run_fleet_system.sh --method $(FLEET_METHOD) $(FLEET_ARGS)
+	@scripts/run_fleet_system.sh --method $(FLEET_METHOD) --dispatcher $(FLEET_DISPATCHER) $(FLEET_ARGS)
 
 .PHONY: fleet-warehouse
 fleet-warehouse: ## Три TIAGo в общем складе main: Hungarian + CBS/ECBS, проверка конфликтов
-	@scripts/run_fleet_system.sh --world warehouse-tiago --method $(FLEET_METHOD) --manifest ros2_ws/src/capstone_fleet_runtime/scenarios/warehouse_three.yaml --require-conflict $(FLEET_ARGS)
+	@scripts/run_fleet_system.sh --world warehouse-tiago --method $(FLEET_METHOD) --dispatcher $(FLEET_DISPATCHER) --manifest ros2_ws/src/capstone_fleet_runtime/scenarios/warehouse_three.yaml --require-conflict $(FLEET_ARGS)
 
 DASHBOARD_RUN ?= results/warehouse-three-cbs-dev2
 DASHBOARD_PORT ?= 8765
@@ -235,7 +241,7 @@ fleet-dashboard: ## Локальная панель: воспроизведен�
 	@/usr/bin/python3 scripts/fleet_dashboard.py --run "$(DASHBOARD_RUN)" --port $(DASHBOARD_PORT)
 
 fleet-dashboard-live: ## Три TIAGo и панель с текущими координатами на localhost
-	@scripts/run_fleet_system.sh --world warehouse-tiago --method $(FLEET_METHOD) --manifest ros2_ws/src/capstone_fleet_runtime/scenarios/warehouse_three.yaml --interactive --dashboard --dashboard-port $(DASHBOARD_PORT) $(FLEET_ARGS)
+	@scripts/run_fleet_system.sh --world warehouse-tiago --method $(FLEET_METHOD) --dispatcher $(FLEET_DISPATCHER) --manifest ros2_ws/src/capstone_fleet_runtime/scenarios/warehouse_three.yaml --interactive --dashboard --dashboard-port $(DASHBOARD_PORT) $(FLEET_ARGS)
 
 .PHONY: g1-localization
 g1-localization: dev-image ## Запустить классическую локализацию G1 с фиксированной картой склада

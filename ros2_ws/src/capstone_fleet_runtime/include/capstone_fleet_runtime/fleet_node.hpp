@@ -18,6 +18,8 @@
 #include "capstone_fleet_runtime/robot_navigator.hpp"
 #include "capstone_fleet_runtime/scene.hpp"
 #include "capstone_fleet_runtime/fleet_jobs.hpp"
+#include "capstone_fleet_runtime/fleet_dispatch.hpp"
+#include <capstone_fleet_interfaces/msg/fleet_assignment.hpp>
 
 namespace capstone_fleet_runtime {
 
@@ -76,7 +78,7 @@ class FleetNode : public rclcpp::Node {
   void save_assignment(const std::vector<std::size_t> &idle,
                        const std::vector<const capstone_mission::Job *> &jobs,
                        const std::vector<std::vector<int>> &costs,
-                       const capstone_fleet::AssignmentResult &assignment);
+                       const FleetDecision &decision);
   void save_plan(const capstone_fleet::PlanResult &result);
 
   Scene scene_;
@@ -85,6 +87,9 @@ class FleetNode : public rclcpp::Node {
   capstone_fleet::PlanOptions plan_options_;
   std::vector<Robot> robots_;
   std::string manifest_path_, output_directory_, method_, terminal_reason_;
+  std::string dispatcher_, model_path_, model_error_;
+  std::unique_ptr<capstone_mission::DqnModel> dispatch_model_;
+  int dispatch_fallbacks_{0};
   State state_{State::WaitingReady}, requested_terminal_{State::Fault};
   double footprint_radius_{0.4}, startup_timeout_{60}, stop_timeout_{6}, edge_timeout_{30};
   double epoch_{0}, previous_clock_{0};
@@ -113,6 +118,7 @@ class FleetNode : public rclcpp::Node {
   rclcpp::Publisher<capstone_fleet_interfaces::msg::FleetPlan>::SharedPtr fleet_plan_pub_;
   rclcpp::Publisher<capstone_fleet_interfaces::msg::FleetEvent>::SharedPtr fleet_event_pub_;
   rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr fleet_map_pub_;
+  rclcpp::Publisher<capstone_fleet_interfaces::msg::FleetAssignment>::SharedPtr assignment_pub_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 }  // namespace capstone_fleet_runtime

@@ -3,6 +3,8 @@ string episode_id
 bool interactive
 string mission_state
 string planner
+string dispatcher
+uint32 dispatch_fallbacks
 uint64 plan_id
 uint32 step
 string reason

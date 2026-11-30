@@ -345,7 +345,24 @@ def audit_assignments(runtime):
         if len(costs) != len(robots) or any(len(row) != len(jobs) for row in costs):
             raise ValueError('invalid assignment cost matrix dimensions')
         if any(not isinstance(cost, int) for row in costs for cost in row):
-            raise ValueError('assignment costs must be integer grid distances')
+            raise ValueError('assignment costs must be integers')
+        if data.get('policy') == 'dqn':
+            pickup, values = data['pickup_distance_matrix'], data['q_values']
+            if len(pickup) != len(robots) or len(values) != len(robots) or any(
+                    len(row) != len(jobs) for row in pickup) or any(len(row) != 5 for row in values):
+                raise ValueError('invalid DQN evidence dimensions')
+            if data.get('fallback') or any(not math.isfinite(v) for row in values for v in row):
+                raise ValueError('DQN evidence is fallback or nonfinite')
+            values = np.asarray(values, dtype=np.float32).astype(float).tolist()
+            advantages = [values[r][j] - values[r][4] for r in range(len(robots))
+                          for j in range(len(jobs)) if pickup[r][j] >= 0]
+            maximum = max(advantages, default=0)
+            for r in range(len(robots)):
+                for j in range(len(jobs)):
+                    expected = -1 if pickup[r][j] < 0 else math.floor(
+                        (maximum - (values[r][j] - values[r][4])) * 1000 + 0.5)
+                    if costs[r][j] != expected:
+                        raise ValueError('DQN costs do not match Q values/mask')
         chosen = data['chosen_pairs']
         used_robots, used_jobs, total = set(), set(), 0
         for pair in chosen:
@@ -376,7 +393,8 @@ def audit_assignments(runtime):
         best = min((-mask.bit_count(), value) for mask, value in minimum.items())
         if (-len(chosen), total) != best:
             raise ValueError('matching is not maximum-cardinality minimum-cost')
-        reports.append({'file': path.name, 'assigned': len(chosen), 'optimal_cost': total})
+        reports.append({'file': path.name, 'assigned': len(chosen), 'optimal_cost': total,
+                        'policy': data.get('policy', 'hungarian'), 'fallback': data.get('fallback', False)})
     if not reports:
         raise ValueError('missing assignment evidence')
     return reports

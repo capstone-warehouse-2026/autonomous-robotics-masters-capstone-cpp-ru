@@ -72,7 +72,8 @@ Stopping envelope включает измеренную задержку, `v²/(
 | `/fleet/jobs` | `capstone_fleet_interfaces/msg/FleetJobs` | Снимок заявок, владельцев и состояний; reliable, transient-local, depth 1, до 5 Гц |
 | `/fleet/finish` | `std_srvs/srv/Trigger` | Закрыть приём, выполнить принятую очередь и завершить с остановкой |
 | `/fleet/map` | `nav_msgs/msg/OccupancyGrid` | Статическая карта, frame map, reliable/transient-local/depth 1 |
-| `/fleet/state` | `capstone_fleet_interfaces/msg/FleetState` | Фазы/цели роботов, станции и состояние миссии, до 5 Гц, reliable/transient-local/depth 1 |
+| `/fleet/state` | `capstone_fleet_interfaces/msg/FleetState` | Фазы/цели роботов, станции, диспетчер/fallback и состояние миссии, до 5 Гц, reliable/transient-local/depth 1 |
+| `/fleet/assignment` | `capstone_fleet_interfaces/msg/FleetAssignment` | Последнее назначение Hungarian/DQN, маска, стоимости, Q и признаки; reliable/transient-local/depth 1; [ADR 0008](adr/0008-fleet-dqn-assignment.md) |
 | `/fleet/plan` | `capstone_fleet_interfaces/msg/FleetPlan` | Пути до/после CBS/ECBS и конфликты, reliable/transient-local/depth 1 |
 | `/fleet/events` | `capstone_fleet_interfaces/msg/FleetEvent` | События миссии, reliable/transient-local/depth 64 |
 

@@ -3,6 +3,7 @@
 All data here is a tiny synthetic fixture, not evidence of physical navigation.
 """
 import csv
+import json
 import io
 from pathlib import Path
 import sys
@@ -71,6 +72,15 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(data.snapshot(7)['status'], 'completed')
         self.assertIsNone(data.snapshot(7)['robots'][0]['target'])
         self.assertEqual(data.snapshot(1)['robots'][0]['target'], 'west')
+
+    def test_replay_dqn_policy_and_fallback_count_follow_time(self):
+        (self.run / 'provenance.json').write_text(json.dumps({'dispatcher': 'dqn'}))
+        self.events.append([14, 'dispatch_fallback', '', '', 'model unavailable'])
+        self.write_csv('runtime/events.csv', ['sim_time', 'event', 'job_id', 'robot_id', 'detail'], self.events)
+        data = FleetData(self.run, 'replay')
+        self.assertEqual(data.snapshot(2)['dispatcher'], 'dqn')
+        self.assertEqual(data.snapshot(2)['dispatch_fallbacks'], 0)
+        self.assertEqual(data.snapshot(5)['dispatch_fallbacks'], 1)
 
     def test_map_pixels_and_world_origin_preserved(self):
         data = FleetData(self.run, 'replay')

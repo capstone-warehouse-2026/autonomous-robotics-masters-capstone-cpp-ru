@@ -18,7 +18,7 @@ def header():
 
 def state(status='running', plan_id=1):
     return N(header=header(), episode_id='ros_episode', interactive=True, mission_state=status,
-             planner='cbs', plan_id=plan_id, step=2, reason='',
+             planner='cbs', dispatcher='hungarian', dispatch_fallbacks=0, plan_id=plan_id, step=2, reason='',
              robots=[N(robot_id='robot_1', job_id='job', phase='navigating', target_station='east')],
              stations=[N(id='east', display_name='Восточная', kind='mission', x=3., y=1.)])
 
