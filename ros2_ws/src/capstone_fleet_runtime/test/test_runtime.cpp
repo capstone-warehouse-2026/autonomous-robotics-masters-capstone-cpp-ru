@@ -474,3 +474,41 @@ TEST(FleetOnlineQueue, SharedStationsAreQueuedButOpposingDeliveriesShareABatch) 
   EXPECT_EQ(batch[0]->id, "opposite");
   EXPECT_EQ(batch[1]->id, "second");
 }
+
+TEST(FleetOnlineQueue, NavigationRequiresRequestedRobotAndCompletesWithoutCargo) {
+  auto job = jobs().front();
+  job.pickup = job.dropoff;
+  job.pickup_service = job.dropoff_service = 0;
+  FleetJobQueue queue;
+  queue.append({job}, {{job.id, {true, "robot_1"}}});
+  queue.release(0);
+  EXPECT_THROW(queue.assign(job.id, "robot_2"), std::invalid_argument);
+  queue.assign(job.id, "robot_1");
+  EXPECT_THROW(queue.mark_arrived(job.id, "robot_2", 1), std::invalid_argument);
+  EXPECT_THROW(queue.mark_arrived(job.id, "robot_1", -1), std::invalid_argument);
+  queue.mark_arrived(job.id, "robot_1", 1);
+  EXPECT_TRUE(queue.all_terminal());
+  EXPECT_DOUBLE_EQ(queue.find(job.id).delivered_time, 1);
+  EXPECT_THROW(queue.mark_arrived(job.id, "robot_1", 2), std::invalid_argument);
+  FleetJobQueue delivery(jobs());
+  delivery.release(0);
+  delivery.assign("first", "robot_1");
+  EXPECT_THROW(delivery.mark_arrived("first", "robot_1", 1), std::invalid_argument);
+}
+
+TEST(FleetOnlineQueue, SameRequestedRobotTasksAreSerialized) {
+  auto a = jobs().front();
+  a.pickup = a.dropoff;
+  a.pickup_service = a.dropoff_service = 0;
+  auto b = a;
+  b.id = "second";
+  b.pickup = b.dropoff = "another_station";
+  FleetJobQueue queue;
+  queue.append({a, b}, {{a.id, {true, "robot_1"}}, {b.id, {true, "robot_1"}}});
+  queue.release(0);
+  ASSERT_EQ(queue.station_batch().size(), 1U);
+  queue.assign(a.id, "robot_1");
+  queue.mark_arrived(a.id, "robot_1", 1);
+  ASSERT_EQ(queue.station_batch().size(), 1U);
+  EXPECT_EQ(queue.station_batch().front()->id, b.id);
+}

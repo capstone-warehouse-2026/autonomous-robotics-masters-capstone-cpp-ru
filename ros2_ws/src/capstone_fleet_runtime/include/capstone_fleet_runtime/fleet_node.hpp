@@ -63,7 +63,7 @@ class FleetNode : public rclcpp::Node {
   using SubmitJobs = capstone_fleet_interfaces::srv::SubmitJobs;
   void submit_jobs(const SubmitJobs::Request &request, SubmitJobs::Response &response);
   void publish_jobs(bool force = false);
-  void save_jobs(const std::vector<capstone_mission::Job> &jobs);
+  void save_jobs(const FleetJobQueue &queue);
   void event(const std::string &name, const std::string &job = "",
              const std::string &robot = "", const std::string &detail = "");
   void save_assignment(const std::vector<std::size_t> &idle,

@@ -28,7 +28,8 @@ void FleetJobQueue::release(double now) {
   }
 }
 
-void FleetJobQueue::append(const std::vector<capstone_mission::Job> &jobs) {
+void FleetJobQueue::append(const std::vector<capstone_mission::Job> &jobs,
+                           const std::map<std::string, TaskOptions> &options) {
   // Validate only the additions: reconstructing JobQueue over existing jobs would
   // reset their active/delivered states and lose physical ownership.
   const FleetJobQueue additions(jobs);
@@ -36,7 +37,19 @@ void FleetJobQueue::append(const std::vector<capstone_mission::Job> &jobs) {
   for (const auto &job : jobs_) ids.insert(job.id);
   for (const auto &job : additions.jobs())
     require(ids.insert(job.id).second, "duplicate job id: " + job.id);
+  for (const auto &[id, option] : options) {
+    const auto &job = additions.find(id);
+    require(!option.navigate || (job.pickup == job.dropoff && job.pickup_service == 0 &&
+                                 job.dropoff_service == 0), "invalid navigation task");
+  }
   jobs_.insert(jobs_.end(), additions.jobs().begin(), additions.jobs().end());
+  options_.insert(options.begin(), options.end());
+}
+
+TaskOptions FleetJobQueue::options(const std::string &id) const {
+  find(id);
+  const auto it = options_.find(id);
+  return it == options_.end() ? TaskOptions{} : it->second;
 }
 
 const capstone_mission::Job &FleetJobQueue::find(const std::string &id) const {
@@ -65,11 +78,15 @@ std::vector<const capstone_mission::Job *> FleetJobQueue::station_batch() const 
     return std::tie(a->release_time, a->id) < std::tie(b->release_time, b->id);
   });
   std::set<std::string> pickups, dropoffs;
+  std::set<std::string> requested_robots;
   std::vector<const capstone_mission::Job *> result;
   for (const auto *job : candidates) {
+    const auto robot = options(job->id).requested_robot;
+    if (!robot.empty() && requested_robots.count(robot)) continue;
     if (pickups.count(job->pickup) || dropoffs.count(job->dropoff)) continue;
     pickups.insert(job->pickup);
     dropoffs.insert(job->dropoff);
+    if (!robot.empty()) requested_robots.insert(robot);
     result.push_back(job);
   }
   return result;
@@ -89,6 +106,8 @@ void FleetJobQueue::assign(const std::string &id, const std::string &robot) {
   auto &job = mutable_job(id);
   require(!robot.empty(), "empty robot id");
   require(job.state == JobState::Released && owners_.count(id) == 0, "job is not available: " + id);
+  const auto requested = options(id).requested_robot;
+  require(requested.empty() || requested == robot, "task requires another robot");
   for (const auto &other : jobs_) {
     require(!active(other.state) || owner(other.id) != robot, "robot already owns a delivery: " + robot);
   }
@@ -110,6 +129,15 @@ void FleetJobQueue::mark_delivered(const std::string &id, const std::string &rob
   auto &job = mutable_job(id);
   require(job.state == JobState::Picked && std::isfinite(now) && now >= job.picked_time,
           "invalid delivery transition: " + id);
+  job.state = JobState::Delivered;
+  job.delivered_time = now;
+}
+
+void FleetJobQueue::mark_arrived(const std::string &id, const std::string &robot, double now) {
+  require_owner(id, robot);
+  auto &job = mutable_job(id);
+  require(options(id).navigate && job.state == JobState::Active && std::isfinite(now) &&
+          now >= job.release_time, "invalid navigation completion");
   job.state = JobState::Delivered;
   job.delivered_time = now;
 }

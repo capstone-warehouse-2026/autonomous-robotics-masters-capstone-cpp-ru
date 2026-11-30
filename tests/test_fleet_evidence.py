@@ -95,6 +95,25 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(len(checks), 4)
         self.assertTrue(all(check['position_error_m'] < 1e-8 for check in checks))
 
+    def test_navigation_arrival_checks_station_stop_and_requested_robot(self):
+        self.scenario['jobs'] = [{**self.scenario['jobs'][0], 'kind': 'navigate',
+                                  'requested_robot': 'robot_1'}]
+        self.events = [event('fleet_started', 0), event('assigned', 0, 'robot_1', 'a'),
+                       event('arrived', 5, 'robot_1', 'a')]
+        checks, _ = self.audit()
+        self.assertEqual(checks[0]['event'], 'arrived')
+        self.assertGreaterEqual(checks[0]['service_duration_s'], .19)
+        self.scenario['jobs'][0]['requested_robot'] = 'robot_2'
+        with self.assertRaisesRegex(ValueError, 'requested robot'):
+            self.audit()
+        self.scenario['jobs'][0]['requested_robot'] = ''
+        self.samples['robot_1'][-1] = (5, 1, 0, 0, .2, 0)
+        with self.assertRaisesRegex(ValueError, 'moving'):
+            self.audit()
+        self.samples['robot_1'][-1] = (5, 0, 0, 0, 0, 0)
+        with self.assertRaisesRegex(ValueError, 'station tolerance'):
+            self.audit()
+
     def test_duplicate_job_assignment_is_rejected(self):
         self.events.insert(3, event('assigned', 0.0, 'robot_2', 'a'))
         with self.assertRaises(ValueError):

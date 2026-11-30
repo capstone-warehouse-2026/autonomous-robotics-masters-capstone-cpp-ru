@@ -132,7 +132,7 @@ class FleetData:
             self.job_status = {'accepting_jobs': message.accepting_jobs,
                                'mission_state': message.mission_state,
                                'jobs': [{key: getattr(job, key) for key in
-                                         ['id', 'pickup', 'dropoff', 'robot_id', 'state']}
+                                         ['id', 'pickup', 'dropoff', 'robot_id', 'state', 'kind', 'requested_robot']}
                                         for job in message.jobs]}
             self.jobs_received = time.monotonic()
 
@@ -192,7 +192,7 @@ class FleetData:
                     plan_id = event['detail'].split(';')[0].split('=')[-1]
                 if kind == 'round_started':
                     step = int(event['detail'].split('step=')[-1])
-                if kind == 'delivered':
+                if kind in ('delivered', 'arrived'):
                     delivered.add(job)
                 if robot in robots and kind in ('parking', 'parked'):
                     robots[robot]['phase'] = 'parking' if kind == 'parking' else 'waiting'
@@ -207,6 +207,9 @@ class FleetData:
                           'picked': ('to_dropoff', request['dropoff']),
                           'dropoff_service': ('unloading', request['dropoff']),
                           'delivered': ('delivered', None)}
+                if request.get('kind') == 'navigate':
+                    phases.update({'assigned': ('navigating', request['dropoff']),
+                                   'arrived': ('arrived', None)})
                 if kind in phases:
                     entry['phase'], entry['target'] = phases[kind]
             plan = self.plans.get(plan_id, {})
@@ -274,10 +277,14 @@ def start_ros(data, domain):
             request = SubmitJobs.Request(request_id=payload['request_id'])
             for value in payload['jobs']:
                 if not isinstance(value, dict) or any(not isinstance(value.get(k), str)
-                                                     for k in ['id', 'pickup', 'dropoff']):
+                                                     for k in ['id', 'dropoff']):
                     raise ValueError('invalid job')
-                request.jobs.append(JobRequest(id=value['id'], pickup=value['pickup'],
+                if any(not isinstance(value.get(k, ''), str) for k in ['pickup', 'kind', 'requested_robot']):
+                    raise ValueError('invalid task options')
+                request.jobs.append(JobRequest(id=value['id'], pickup=value.get('pickup', ''),
                                                dropoff=value['dropoff'],
+                                               kind=value.get('kind', ''),
+                                               requested_robot=value.get('requested_robot', ''),
                                                due_in=finite(value.get('due_in', 300))))
             client = submit
         elif action == 'finish':

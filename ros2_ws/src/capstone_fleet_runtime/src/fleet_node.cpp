@@ -49,7 +49,7 @@ FleetNode::FleetNode(const rclcpp::NodeOptions &options) : rclcpp::Node("fleet_c
   plans_ << "plan_id,variant,robot_id,step,x,y\n";
   if (!events_ || !plans_) throw std::runtime_error("cannot create fleet evidence files");
   create_interfaces();
-  save_jobs(jobs_.jobs());
+  save_jobs(jobs_);
   timer_ = create_wall_timer(std::chrono::milliseconds(20), [this] { on_tick(); });
 }
 
@@ -205,6 +205,8 @@ void FleetNode::assign_jobs() {
     for (std::size_t j = 0; j < candidates.size(); ++j) {
       costs[i][j] = capstone_fleet::shortest_distance(
           grid_, robots_[idle[i]].cell, station_cell(scene_, candidates[j]->pickup));
+      const auto requested = jobs_.options(candidates[j]->id).requested_robot;
+      if (!requested.empty() && requested != robots_[idle[i]].spec.id) costs[i][j] = -1;
     }
   }
   const auto assignment = capstone_fleet::minimum_cost_assignment(costs);
@@ -381,6 +383,13 @@ void FleetNode::start_services() {
       continue;
     }
     const auto &job = jobs_.find(robot.job);
+    if (jobs_.options(robot.job).navigate) {
+      jobs_.mark_arrived(robot.job, robot.spec.id, elapsed());
+      event("arrived", robot.job, robot.spec.id);
+      robot.job.clear();
+      robot.phase = TaskPhase::Idle;
+      continue;
+    }
     const bool pickup = robot.phase == TaskPhase::ToPickup;
     robot.phase = pickup ? TaskPhase::PickupService : TaskPhase::DropoffService;
     robot.service_until = elapsed() + (pickup ? job.pickup_service : job.dropoff_service);

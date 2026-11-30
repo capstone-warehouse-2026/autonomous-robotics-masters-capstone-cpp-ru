@@ -1,7 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
-const phase = {waiting:'Ожидание',parking:'Освобождает станцию',to_pickup:'К месту погрузки',loading:'Погрузка',to_dropoff:'Доставка',unloading:'Разгрузка',delivered:'Доставлено'};
+const phase = {waiting:'Ожидание',parking:'Освобождает станцию',navigating:'Едет на станцию',arrived:'Прибыл',to_pickup:'К месту погрузки',loading:'Погрузка',to_dropoff:'Доставка',unloading:'Разгрузка',delivered:'Доставлено'};
 const status = {waiting:'Ожидание миссии',running:'Миссия выполняется',completed:'Все заявки выполнены',stopping:'Остановка',cancelled:'Отменено',fault:'Миссия остановлена с ошибкой'};
 let info, state, selected = null, elapsed = 0, playing = true, lastTick = performance.now(), revision = 0, view, hovered = null, hoverPosition;
 const svg = $('map'), cards = new Map(), robotNodes = new Map();
@@ -166,13 +166,14 @@ init().catch(error=>{$('error-banner').hidden=false;$('error-banner').textConten
 // Requests are kept intact across uncertain network outcomes; ROS deduplicates
 // them by request_id. No optimistic assignment or delivery is displayed.
 let drafts=[], pendingSubmission=null, submitting=false, finishPending=false;
-const jobNames={unreleased:'В очереди',released:'Ожидает назначения',active:'К месту загрузки',picked:'Доставка',delivered:'Доставлено',failed:'Ошибка'};
+const jobNames={unreleased:'В очереди',released:'Ожидает назначения',active:'К месту загрузки',picked:'Доставка',delivered:'Доставлено',arrived:'Прибыл',failed:'Ошибка'};
 function newJob(pickup,dropoff,due=300){return {id:`job_${crypto.randomUUID().slice(0,8)}`,pickup,dropoff,due_in:due};}
+function jobRoute(job){return job.kind==='navigate'?`Доехать: ${stationName(job.dropoff)}`:`${stationName(job.pickup)} → ${stationName(job.dropoff)}`;}
 function renderDrafts(){
   $('draft-jobs').replaceChildren();
   for(const [i,job] of drafts.entries()){
     const row=document.createElement('div');row.className='draft-job';
-    const text=document.createElement('span');text.textContent=`${stationName(job.pickup)} → ${stationName(job.dropoff)} · ${job.due_in} с`;
+    const text=document.createElement('span');text.textContent=`${jobRoute(job)} · ${job.requested_robot||'Авто'} · ${job.due_in} с`;
     const remove=document.createElement('button');remove.textContent='Убрать';remove.disabled=!!pendingSubmission||submitting;
     remove.addEventListener('click',()=>{drafts.splice(i,1);renderDrafts();});row.append(text,remove);$('draft-jobs').append(row);
   }
@@ -185,6 +186,7 @@ function renderOrders(){
   $('submit-jobs').disabled=submitting||!drafts.length||(!ready&&!pendingSubmission);
   $('submit-jobs').textContent=pendingSubmission?'Повторить отправку':`Отправить заявки (${drafts.length})`;
   $('demo-jobs').disabled=submitting||!!pendingSubmission;
+  $('demo-navigation').disabled=submitting||!!pendingSubmission;
   $('finish-session').disabled=finishPending||submitting||!!pendingSubmission||!ready;
   for(const el of $('order-form').elements)el.disabled=submitting||!!pendingSubmission;
   const rows=state?.job_status||[];
@@ -193,7 +195,8 @@ function renderOrders(){
   $('job-rows').dataset.content=signature;$('job-rows').replaceChildren();
   for(const job of rows){
     const row=document.createElement('tr');row.className=`job-${job.state}`;
-    for(const value of [job.id,`${stationName(job.pickup)} → ${stationName(job.dropoff)}`,job.robot_id||'—',jobNames[job.state]||job.state]){
+    const label=job.kind==='navigate'&&job.state==='active'?'Едет на станцию':jobNames[job.state]||job.state;
+    for(const value of [job.id,jobRoute(job),job.robot_id||job.requested_robot||'—',label]){
       const cell=document.createElement('td');cell.textContent=value;row.append(cell);
     }
     $('job-rows').append(row);
@@ -211,11 +214,26 @@ function initOrders(){
     const option=document.createElement('option');option.value=s.id;option.textContent=s.name;$(id).append(option);
   }
   $('dropoff').selectedIndex=Math.min(1,$('dropoff').options.length-1);
+  for(const robot of info.robots){
+    const option=document.createElement('option');option.value=robot;option.textContent=robot;$('requested-robot').append(option);
+  }
+  $('task-kind').addEventListener('change',()=>{
+    const navigation=$('task-kind').value==='navigate';
+    $('pickup-field').hidden=navigation;
+    $('destination-label').textContent=navigation?'Доехать до станции':'Доставить на станцию';
+  });
   $('order-form').addEventListener('submit',e=>{
     e.preventDefault();if(pendingSubmission||submitting)return;
-    if($('pickup').value===$('dropoff').value){$('order-message').textContent='Выберите разные станции загрузки и доставки.';return;}
+    const navigation=$('task-kind').value==='navigate';
+    if(!navigation&&$('pickup').value===$('dropoff').value){$('order-message').textContent='Выберите разные станции загрузки и доставки.';return;}
     if(drafts.length>=50){$('order-message').textContent='В одной отправке может быть не более 50 заявок.';return;}
-    drafts.push(newJob($('pickup').value,$('dropoff').value,Number($('due-in').value)));renderDrafts();
+    drafts.push({...newJob(navigation?'':$('pickup').value,$('dropoff').value,Number($('due-in').value)),kind:$('task-kind').value,requested_robot:$('requested-robot').value});renderDrafts();
+  });
+  $('demo-navigation').addEventListener('click',()=>{
+    if(pendingSubmission||submitting)return;
+    if(!['west','east','north'].every(id=>station(id))||!['robot_1','robot_2','robot_3'].every(id=>info.robots.includes(id))){$('order-message').textContent='Пример рассчитан на общий склад с тремя роботами.';return;}
+    drafts=['east','west','north'].map((target,i)=>({...newJob('',target),kind:'navigate',requested_robot:`robot_${i+1}`}));
+    renderDrafts();$('order-message').textContent='Три проезда подготовлены. Нажмите «Отправить заявки». Встречный конфликт демонстрируется из начальных позиций.';
   });
   $('demo-jobs').addEventListener('click',()=>{
     if(pendingSubmission)return;

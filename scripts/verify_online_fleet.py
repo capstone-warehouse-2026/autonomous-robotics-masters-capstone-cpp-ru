@@ -17,6 +17,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--url', default='http://127.0.0.1:8766')
     parser.add_argument('--run', type=Path, required=True)
+    parser.add_argument('--navigation', action='store_true', help='Check station-only trips and requested robots')
     args = parser.parse_args()
     evidence = []
     token = ''
@@ -58,6 +59,40 @@ def main():
         initial = wait(lambda s: s['accepting_jobs'])
         assert initial['total_jobs'] == 0
         token = get('/api/info')['control_token']
+        if args.navigation:
+            trips = [{**job(f'trip_{i+1}', '', target), 'kind': 'navigate',
+                      'requested_robot': f'robot_{i+1}', 'due_in': 300.0}
+                     for i, target in enumerate(['east', 'west', 'north'])]
+            invalid = {'request_id': 'bad_robot', 'jobs': [{**trips[0], 'requested_robot': 'unknown'}]}
+            assert not post('/api/jobs', invalid, 409)['accepted']
+            assert get('/api/state')['total_jobs'] == 0
+            batch = {'request_id': 'trips', 'jobs': trips}
+            assert post('/api/jobs', batch)['accepted']
+            assert post('/api/jobs', batch)['accepted']
+            moving = wait(lambda s: s['initial_conflicts'] == 4 and s['step'] >= 2)
+            assert moving['final_conflicts'] == 0
+            assert {j['id']: j['robot_id'] for j in moving['job_status']} == {
+                j['id']: j['requested_robot'] for j in trips}
+            wait(lambda s: len(s['job_status']) == 3 and
+                 all(j['state'] == 'arrived' for j in s['job_status']), 240)
+            auto = {**job('auto_trip', '', 'east'), 'kind': 'navigate', 'due_in': 300.0}
+            assert post('/api/jobs', {'request_id': 'automatic_trip', 'jobs': [auto]})['accepted']
+            done = wait(lambda s: len(s['job_status']) == 4 and
+                        all(j['state'] == 'arrived' for j in s['job_status']), 120)
+            assert done['job_status'][-1]['robot_id'] == 'robot_1'
+            assert post('/api/finish', {})['accepted']
+            audit_path = args.run / 'physical/audit.yaml'
+            deadline = time.monotonic() + 30
+            while not audit_path.exists() and time.monotonic() < deadline:
+                time.sleep(.2)
+            audit = yaml.safe_load(audit_path.read_text())
+            assert audit['success'] and audit['physical_stop_confirmed'], audit
+            assert audit['total_jobs'] == 4 and not any(audit['physical_contacts'].values())
+            events = (args.run / 'runtime/events.csv').read_text()
+            assert 'pickup_service' not in events and 'dropoff_service' not in events
+            assert len(audit['service_positions']) == 4
+            print('PASS: 3 requested robot trips + automatic arrival, CBS 4→0, no cargo services or contacts', flush=True)
+            return
         invalid = {'request_id': 'invalid_batch', 'jobs': [
             job('not_added', 'west', 'east'), job('invalid', 'unknown_station', 'north')]}
         assert not post('/api/jobs', invalid, 409)['accepted']

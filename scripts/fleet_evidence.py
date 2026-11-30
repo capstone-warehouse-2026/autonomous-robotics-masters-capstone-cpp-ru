@@ -153,12 +153,16 @@ def audit_jobs(runtime, scenario, samples, completed):
             raise ValueError('nonmonotonic physical service measurements')
     for event in events:
         action = event['event']
-        if action not in ['assigned', 'pickup_service', 'dropoff_service', 'picked', 'delivered']:
+        if action not in ['assigned', 'pickup_service', 'dropoff_service', 'picked', 'delivered', 'arrived']:
             continue
         job, robot = event['job_id'], event['robot_id']
         time = float(event['sim_time'])
         if job not in jobs or robot not in samples:
             raise ValueError('unknown job or robot in mission ledger')
+        navigation = jobs[job].get('kind') == 'navigate'
+        requested = jobs[job].get('requested_robot', '')
+        if requested and requested != robot:
+            raise ValueError('task assigned to a different requested robot')
         if action == 'assigned':
             if job in states or robot in owners.values():
                 raise ValueError('duplicate job ownership or overloaded robot')
@@ -166,28 +170,37 @@ def audit_jobs(runtime, scenario, samples, completed):
                 raise ValueError('job assigned before release')
             states[job], owners[job] = 'assigned', robot
             continue
-        pickup = action in ['pickup_service', 'picked']
-        expected = 'assigned' if pickup else 'picked'
-        if states.get(job) != expected or owners.get(job) != robot:
-            raise ValueError('invalid pickup/delivery/ownership sequence')
-        service_name = 'pickup_service' if pickup else 'dropoff_service'
-        if action == service_name:
-            if job in services:
-                raise ValueError('cargo service started twice without completion')
-            services[job] = (service_name, time)
-            continue
-        if job not in services or services[job][0] != service_name:
-            raise ValueError('missing matching cargo service start')
-        service_start = services.pop(job)[1]
-        required = float(jobs[job].get(service_name, 1.0))
-        if not math.isfinite(required) or required < 0:
-            raise ValueError('invalid configured cargo service duration')
-        # События ставятся в разных callbacks; один физический шаг равен 20 мс.
-        if time - service_start + 0.03 < required:
-            raise ValueError('configured cargo service duration was not observed')
-        states[job] = action
-        if action == 'delivered':
+        if navigation:
+            if action != 'arrived' or states.get(job) != 'assigned' or owners.get(job) != robot:
+                raise ValueError('invalid navigation arrival sequence')
+            pickup, service_start = False, time - 0.2
+            states[job] = 'delivered'
             del owners[job]
+        else:
+            if action == 'arrived':
+                raise ValueError('delivery cannot complete as navigation')
+            pickup = action in ['pickup_service', 'picked']
+            expected = 'assigned' if pickup else 'picked'
+            if states.get(job) != expected or owners.get(job) != robot:
+                raise ValueError('invalid pickup/delivery/ownership sequence')
+            service_name = 'pickup_service' if pickup else 'dropoff_service'
+            if action == service_name:
+                if job in services:
+                    raise ValueError('cargo service started twice without completion')
+                services[job] = (service_name, time)
+                continue
+            if job not in services or services[job][0] != service_name:
+                raise ValueError('missing matching cargo service start')
+            service_start = services.pop(job)[1]
+            required = float(jobs[job].get(service_name, 1.0))
+            if not math.isfinite(required) or required < 0:
+                raise ValueError('invalid configured cargo service duration')
+            # События ставятся в разных callbacks; один физический шаг равен 20 мс.
+            if time - service_start + 0.03 < required:
+                raise ValueError('configured cargo service duration was not observed')
+            states[job] = action
+            if action == 'delivered':
+                del owners[job]
         nearest = min(samples[robot], key=lambda sample: abs(sample[0] - time), default=None)
         if nearest is None or abs(nearest[0] - time) > 0.15:
             raise ValueError('no physical position evidence at service time')

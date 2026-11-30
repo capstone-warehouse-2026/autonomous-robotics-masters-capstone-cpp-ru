@@ -81,6 +81,18 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(data.snapshot(-10)['sim_time'], 10)
         self.assertEqual(data.snapshot(100)['sim_time'], 17)
 
+    def test_navigation_goal_and_arrival_are_not_shown_as_cargo_service(self):
+        scenario = yaml.safe_load((self.run / 'scenario.yaml').read_text())
+        scenario['jobs'][0]['kind'] = 'navigate'
+        (self.run / 'scenario.yaml').write_text(yaml.safe_dump(scenario))
+        self.write_csv('runtime/events.csv', ['sim_time', 'event', 'job_id', 'robot_id', 'detail'],
+                       [self.events[0], self.events[1], [16, 'arrived', 'job', 'robot_1', '']])
+        data = FleetData(self.run, 'replay')
+        self.assertEqual(data.snapshot(1)['robots'][0]['target'], 'east')
+        self.assertEqual(data.snapshot(1)['robots'][0]['phase'], 'navigating')
+        self.assertEqual(data.snapshot(6)['robots'][0]['phase'], 'arrived')
+        self.assertEqual(data.snapshot(6)['delivered'], 1)
+
     def test_live_missing_stale_and_reset_do_not_fabricate_motion(self):
         data = FleetData(self.run, 'live')
         self.assertIsNone(data.snapshot()['robots'][0]['pose'])

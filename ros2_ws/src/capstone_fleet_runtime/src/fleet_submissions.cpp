@@ -10,9 +10,9 @@
 
 namespace capstone_fleet_runtime {
 
-void FleetNode::save_jobs(const std::vector<capstone_mission::Job> &jobs) {
+void FleetNode::save_jobs(const FleetJobQueue &queue) {
   YAML::Node root, entries(YAML::NodeType::Sequence);
-  for (const auto &job : jobs) {
+  for (const auto &job : queue.jobs()) {
     YAML::Node item;
     item["id"] = job.id;
     item["pickup"] = job.pickup;
@@ -21,6 +21,9 @@ void FleetNode::save_jobs(const std::vector<capstone_mission::Job> &jobs) {
     item["due_time"] = job.due_time;
     item["pickup_service"] = job.pickup_service;
     item["dropoff_service"] = job.dropoff_service;
+    const auto option = queue.options(job.id);
+    item["kind"] = option.navigate ? "navigate" : "delivery";
+    item["requested_robot"] = option.requested_robot;
     entries.push_back(item);
   }
   root["jobs"] = entries;
@@ -42,7 +45,7 @@ void FleetNode::submit_jobs(const SubmitJobs::Request &request, SubmitJobs::Resp
     signature << std::setprecision(17);
     for (const auto &input : request.jobs) {
       signature << std::quoted(input.id) << std::quoted(input.pickup) << std::quoted(input.dropoff)
-                << input.due_in << ';';
+                << input.due_in << std::quoted(input.kind) << std::quoted(input.requested_robot) << ';';
     }
     const auto previous = submissions_.find(request.request_id);
     if (previous != submissions_.end()) {
@@ -58,33 +61,43 @@ void FleetNode::submit_jobs(const SubmitJobs::Request &request, SubmitJobs::Resp
     if (jobs_.jobs().size() + request.jobs.size() > 200)
       throw std::invalid_argument("session job limit is 200");
     std::vector<capstone_mission::Job> additions;
+    std::map<std::string, TaskOptions> options;
     std::vector<std::string> ids;
     for (const auto &input : request.jobs) {
-      if (!std::regex_match(input.id, id_pattern) || input.pickup == input.dropoff ||
+      const bool navigate = input.kind == "navigate";
+      if ((!navigate && !input.kind.empty() && input.kind != "delivery") ||
+          (navigate && !input.pickup.empty())) throw std::invalid_argument("invalid task kind or navigation pickup");
+      if (!input.requested_robot.empty() && std::none_of(robots_.begin(), robots_.end(),
+          [&](const auto &robot) { return robot.spec.id == input.requested_robot; }))
+        throw std::invalid_argument("unknown requested robot");
+      if (!std::regex_match(input.id, id_pattern) || (!navigate && input.pickup == input.dropoff) ||
           !std::isfinite(input.due_in) || input.due_in <= 0 ||
           input.due_in > scene_.mission.horizon - elapsed())
         throw std::invalid_argument("invalid job id, stations or due_in");
-      const auto pickup = station_cell(scene_, input.pickup);
+      const auto pickup = station_cell(scene_, navigate ? input.dropoff : input.pickup);
       const auto dropoff = station_cell(scene_, input.dropoff);
       if (!grid_.free(pickup) || !grid_.free(dropoff) ||
           capstone_fleet::shortest_distance(grid_, pickup, dropoff) < 0)
         throw std::invalid_argument("unreachable delivery stations");
       bool reachable = false;
       for (const auto &robot : robots_)
-        reachable |= capstone_fleet::shortest_distance(grid_, robot.cell, pickup) >= 0;
+        if (input.requested_robot.empty() || input.requested_robot == robot.spec.id)
+          reachable |= capstone_fleet::shortest_distance(grid_, robot.cell, pickup) >= 0;
       if (!reachable) throw std::invalid_argument("pickup cannot be reached by the fleet");
       capstone_mission::Job job;
       job.id = input.id;
-      job.pickup = input.pickup;
+      job.pickup = navigate ? input.dropoff : input.pickup;
       job.dropoff = input.dropoff;
       job.release_time = elapsed();
       job.due_time = job.release_time + input.due_in;
+      if (navigate) job.pickup_service = job.dropoff_service = 0.0;
+      options.emplace(job.id, TaskOptions{navigate, input.requested_robot});
       additions.push_back(job);
       ids.push_back(job.id);
     }
     auto next = jobs_;
-    next.append(additions);  // Atomic validation; never reset ownership of existing jobs.
-    save_jobs(next.jobs());
+    next.append(additions, options);  // Atomic validation; preserve active ownership.
+    save_jobs(next);
     jobs_ = std::move(next);
     submissions_.emplace(request.request_id, std::make_pair(signature.str(), ids));
     for (const auto &job : additions) event("accepted", job.id, "", "request=" + request.request_id);
@@ -121,6 +134,13 @@ void FleetNode::publish_jobs(bool force) {
     item.dropoff = job.dropoff;
     item.robot_id = jobs_.owner(job.id);
     item.state = capstone_mission::to_string(job.state);
+    const auto option = jobs_.options(job.id);
+    item.kind = option.navigate ? "navigate" : "delivery";
+    item.requested_robot = option.requested_robot;
+    if (option.navigate) {
+      item.pickup.clear();
+      if (job.state == capstone_mission::JobState::Delivered) item.state = "arrived";
+    }
     message.jobs.push_back(item);
   }
   jobs_pub_->publish(message);
