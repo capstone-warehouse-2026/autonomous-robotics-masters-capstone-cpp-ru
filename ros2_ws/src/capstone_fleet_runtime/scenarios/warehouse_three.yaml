@@ -20,6 +20,14 @@ stations:
   - {id: east, display_name: Восточная, x: 3.0, y: 1.0, yaw: 3.141592653589793}
   - {id: south, display_name: Южная, x: -1.0, y: -2.0, yaw: 1.5707963267948966}
   - {id: north, display_name: Северная, x: -1.0, y: 4.0, yaw: -1.5707963267948966}
+  # Docking cells inside the 1.2 x 1.2 m numbered floor markers of main.
+  # CBS uses a 1 m lattice; marker centres at (+/-8.8, +/-7.5) are off-grid.
+  - {id: station_1, display_name: Станция 1, x: -9.0, y: 7.0, yaw: 0.0}
+  - {id: station_2, display_name: Станция 2, x: -9.0, y: -7.0, yaw: 0.0}
+  - {id: station_3, display_name: Станция 3, x: 9.0, y: 7.0, yaw: 3.141592653589793}
+  - {id: station_4, display_name: Станция 4, x: 9.0, y: -7.0, yaw: 3.141592653589793}
+  - {id: station_5, display_name: Станция 5, x: -1.0, y: 9.0, yaw: -1.5707963267948966}
+  - {id: station_6, display_name: Станция 6, x: -1.0, y: -9.0, yaw: 1.5707963267948966}
 jobs:
   - {id: west_to_east, pickup: west, dropoff: east, release_time: 0.0,
      due_time: 300.0, pickup_service: 1.0, dropoff_service: 1.0}

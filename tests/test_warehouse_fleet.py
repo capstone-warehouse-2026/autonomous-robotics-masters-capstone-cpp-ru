@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from warehouse_fleet import prepare_warehouse, ROOT  # noqa: E402
+from warehouse_fleet import prepare_warehouse, warehouse_display_stations, ROOT  # noqa: E402
 import yaml  # noqa: E402
 
 
@@ -30,6 +30,18 @@ class WarehouseFleetTests(unittest.TestCase):
         for index in range(1, 4):
             self.assertIn(f'name "robot_{index}"', text)
         self.assertNotIn('name "tiago_base"', text)
+
+    def test_six_numbered_targets_are_on_lattice_inside_real_floor_markers(self):
+        stations = {s['id']: s for s in self.scenario['stations']}
+        self.assertEqual(len(stations), 10)
+        for marker in warehouse_display_stations():
+            target = stations[marker['id']]
+            for axis in ['x', 'y']:
+                self.assertLessEqual(abs(marker[axis] - target[axis]), .6)
+                self.assertEqual(target[axis], round(target[axis]))
+        self.assertEqual(warehouse_display_stations(self.scenario['stations']), [])
+        # A custom/old manifest without these targets still shows marker labels.
+        self.assertEqual(len(warehouse_display_stations(self.scenario['stations'][:4])), 6)
 
     def test_shifts_map_origin_only_and_keeps_sensor_map_pixels(self):
         source = ROOT / 'ros2_ws/src/capstone_localization/maps/warehouse-map.yaml'

@@ -82,6 +82,19 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(data.snapshot(2)['dispatch_fallbacks'], 0)
         self.assertEqual(data.snapshot(5)['dispatch_fallbacks'], 1)
 
+    def test_replay_does_not_duplicate_numbered_navigation_stations(self):
+        scenario = yaml.safe_load((self.run / 'scenario.yaml').read_text())
+        scenario['stations'].append({'id': 'station_1', 'display_name': 'Станция 1', 'x': -9, 'y': 7})
+        (self.run / 'scenario.yaml').write_text(yaml.safe_dump(scenario))
+        (self.run / 'inputs/world_contract.yaml').write_text('{}')
+        (self.run / 'inputs/warehouse-three-tiago.wbt').write_text(
+            'DEF STATION_1 Solid { translation -8.8 7.5 0.002 }')
+        data = FleetData(self.run, 'replay')
+        targets = [s for s in data.stations if s['id'] == 'station_1']
+        self.assertEqual(len(targets), 1)
+        self.assertEqual(targets[0]['kind'], 'mission')
+        self.assertEqual((targets[0]['x'], targets[0]['y']), (-9, 7))
+
     def test_map_pixels_and_world_origin_preserved(self):
         data = FleetData(self.run, 'replay')
         png = Image.open(io.BytesIO(data.map_png))

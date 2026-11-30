@@ -2,7 +2,10 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <filesystem>
+#include <fstream>
 #include <thread>
+#include <yaml-cpp/yaml.h>
 #include <gtest/gtest.h>
 #include "capstone_fleet_runtime/robot_navigator.hpp"
 #include "capstone_fleet_runtime/scene.hpp"
@@ -232,6 +235,46 @@ TEST(Scene, QueuedScenarioReleasesSecondWaveDuringFirstDeliveries) {
   EXPECT_DOUBLE_EQ(scene.mission.jobs[2].release_time, 5);
   EXPECT_DOUBLE_EQ(scene.mission.jobs[3].release_time, 5);
   EXPECT_DOUBLE_EQ(scene.mission.horizon, 480);
+}
+
+TEST(Scene, AllTenWarehouseTargetsAreReachableWithRealMapAndRobotClearance) {
+  const std::filesystem::path source(FLEET_RUNTIME_SOURCE_DIR);
+  const auto scene = capstone_fleet_runtime::load_scene((source / "scenarios/warehouse_three.yaml").string());
+  ASSERT_EQ(scene.mission.stations.size(), 10U);
+  const auto folder = source.parent_path() / "capstone_localization/maps";
+  const auto metadata = YAML::LoadFile((folder / "warehouse-map.yaml").string());
+  std::ifstream image(folder / metadata["image"].as<std::string>(), std::ios::binary);
+  ASSERT_TRUE(image.good());
+  std::string magic;
+  unsigned width, height, maximum;
+  image >> magic >> width >> height >> maximum;
+  ASSERT_EQ(magic, "P5"); ASSERT_EQ(maximum, 255U);
+  image.get();
+  std::vector<unsigned char> pixels(width * height);
+  image.read(reinterpret_cast<char *>(pixels.data()), pixels.size());
+  ASSERT_EQ(static_cast<std::size_t>(image.gcount()), pixels.size());
+  nav_msgs::msg::OccupancyGrid occupancy;
+  occupancy.header.frame_id = "map";
+  occupancy.info.width = width; occupancy.info.height = height;
+  occupancy.info.resolution = metadata["resolution"].as<float>();
+  occupancy.info.origin.position.x = metadata["origin"][0].as<double>() - 8.0;
+  occupancy.info.origin.position.y = metadata["origin"][1].as<double>();
+  occupancy.info.origin.orientation.w = 1;
+  occupancy.data.resize(pixels.size());
+  for (unsigned y = 0; y < height; ++y) for (unsigned x = 0; x < width; ++x)
+    // Conservative independent check: even unknown grey pixels remain blocked.
+    occupancy.data[y * width + x] = pixels[(height - y - 1) * width + x] >= 250 ? 0 : -1;
+  const auto grid = capstone_fleet_runtime::grid_from_map(scene.grid, occupancy, .4);
+  for (const auto &from : scene.mission.stations) {
+    const auto start = capstone_fleet_runtime::station_cell(scene, from.id);
+    EXPECT_TRUE(grid.free(start)) << from.id;
+    for (const auto &to : scene.mission.stations) {
+      const auto goal = capstone_fleet_runtime::station_cell(scene, to.id);
+      const auto distance = capstone_fleet::shortest_distance(grid, start, goal);
+      EXPECT_GE(distance, 0) << from.id << " -> " << to.id;
+      EXPECT_LT(distance, 64) << from.id << " -> " << to.id;
+    }
+  }
 }
 
 class RobotActionTest : public ::testing::Test {

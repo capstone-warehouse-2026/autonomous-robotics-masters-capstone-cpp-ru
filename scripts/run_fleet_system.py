@@ -182,7 +182,7 @@ class FleetRun(SystemRun):
         scenario_path = self.args.manifest.resolve()
         scenario = yaml.safe_load(scenario_path.read_text())
         if self.args.world == 'warehouse-tiago':
-            scenario['display_stations'] = warehouse_display_stations()
+            scenario['display_stations'] = warehouse_display_stations(scenario['stations'])
         if self.args.interactive:
             scenario['jobs'] = []
             scenario['interactive'] = True

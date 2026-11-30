@@ -10,11 +10,13 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def warehouse_display_stations():
+def warehouse_display_stations(navigation_stations=()):
     text = (ROOT / 'simulation/worlds/warehouse.wbt').read_text()
     pattern = r'DEF STATION_(\d+) Solid\s*\{\s*translation\s+([-\d.]+)\s+([-\d.]+)'
+    navigable = {station['id'] for station in navigation_stations}
     return [{'id': f'station_{number}', 'display_name': f'Станция {number}',
-             'x': float(x), 'y': float(y)} for number, x, y in re.findall(pattern, text)]
+             'x': float(x), 'y': float(y)} for number, x, y in re.findall(pattern, text)
+            if f'station_{number}' not in navigable]
 
 
 def prepare_warehouse(output, scenario, controller='nav2', display_fps=None):

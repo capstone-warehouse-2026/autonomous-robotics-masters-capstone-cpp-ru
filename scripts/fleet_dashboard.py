@@ -95,6 +95,8 @@ class ReplayFleetData:
             world = (self.run / 'inputs/warehouse-three-tiago.wbt').read_text()
             pattern = r'DEF STATION_(\d+) Solid\s*\{\s*translation\s+([-\d.]+)\s+([-\d.]+)'
             for number, x, y in re.findall(pattern, world):
+                if any(s['id'] == f'station_{number}' for s in self.scenario['stations']):
+                    continue
                 result.append({'id': f'station_{number}', 'name': f'Станция {number}',
                                'x': float(x), 'y': float(y), 'kind': 'warehouse'})
         for station in self.scenario['stations']:

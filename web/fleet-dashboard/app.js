@@ -107,7 +107,7 @@ function renderCards() {
 }
 function renderStations() {
   $('stations').replaceChildren();const query=$('station-search').value.toLowerCase();
-  for(const [kind,title] of [['warehouse','Станции склада'],['mission','Точки демонстрации']]) {
+  for(const [kind,title] of [['warehouse','Метки склада'],['mission','Доступные цели']]) {
     const items=info.stations.filter(s=>s.kind===kind && `${s.name} ${s.id}`.toLowerCase().includes(query));
     if(!items.length) continue;
     const heading=document.createElement('p');heading.className='station-group';heading.textContent=title;$('stations').append(heading);
