@@ -8,10 +8,6 @@
 
 namespace capstone_control {
 
-// TODO(G4): the whole file is a template. Each function lists what it must do; the formulation is in
-// mpc_controller.hpp and the expected behaviour in test/test_mpc_controller.cpp. Reuse geometry.hpp:
-// normalize_angle(), to_robot_frame(), Pose2D (yaw), Point2D, Command.
-
 std::string to_string(MpcStatus s) {
   switch (s) {
     case MpcStatus::OK: return "OK";
@@ -92,7 +88,7 @@ LocalProblem MpcController::make_problem(const ControlInput &input, const MpcPar
 
 
 std::vector<Pose2D> MpcController::rollout(const std::vector<MpcControl> &u, const MpcParams &p) {
-  // TODO: start at (0, 0, 0); for every control return the pose AFTER applying it for dt (u.size() poses).
+  // start at (0, 0, 0); for every control return the pose AFTER applying it for dt (u.size() poses).
   std::vector<Pose2D> poses;
   poses.reserve(u.size());
   Pose2D pose;
@@ -206,7 +202,7 @@ double MpcController::cost(const std::vector<MpcControl> &u, const LocalProblem 
 }
 
 void MpcController::project(std::vector<MpcControl> &u, const Command &measured, const MpcParams &p) {
-  // TODO: make u feasible in place, step by step, with (v_prev, w_prev) = measured for k = 0:
+  // make u feasible in place, step by step, with (v_prev, w_prev) = measured for k = 0:
   if (u.empty()) return;
   const std::size_t n = u.size();
   const double lo0 = std::max(p.v_min, measured.v - p.decel_max * p.dt);
@@ -233,7 +229,7 @@ void MpcController::project(std::vector<MpcControl> &u, const Command &measured,
 }
 
 std::optional<Command> MpcController::compute(const ControlInput &input) {
-  // TODO: no path (input.path null or empty) -> clear last_ and return std::nullopt;
+  // no path (input.path null or empty) -> clear last_ and return std::nullopt;
   if (input.path == nullptr || input.path->empty()) {
     last_ = MpcResult{};
     return std::nullopt;

@@ -51,7 +51,7 @@ if [ "$service" = fleet ] && [ "${CAPSTONE_FLEET_PREBUILT:-0}" = 1 ]; then
       exit 1
     fi
   fi
-  run_options=(--no-build --pull never)
+  run_options=(--pull never)
 else
   docker compose "${files[@]}" --profile gui build "$service"
 fi

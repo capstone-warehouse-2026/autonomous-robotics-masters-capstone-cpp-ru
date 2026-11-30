@@ -36,7 +36,7 @@
       "options": [
         {"method": "classical", "label": "MPC FollowPath", "available": true},
         {"method": "learned", "label": "PPO FollowPath", "available": false,
-         "note": "ждём PPO-контроллер (ветка g4/ppo)"}
+         "note": "Профиль PPO запускается отдельно от этого меню"}
       ]
     },
     {
@@ -45,9 +45,9 @@
       "argument": "g5_method",
       "options": [
         {"method": "classical", "label": "EDD + Behavior Tree", "available": false,
-         "note": "ждём ветку G5 в main"},
+         "note": "Графическая демонстрация флота: make fleet-demo"},
         {"method": "learned", "label": "DQN + Behavior Tree", "available": false,
-         "note": "ждём ветку G5 в main"}
+         "note": "Графическая демонстрация флота: make fleet-demo"}
       ]
     }
   ]

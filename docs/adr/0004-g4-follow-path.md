@@ -63,4 +63,4 @@ Pure pursuit — временный классический контролле�
 ## Открытые вопросы
 
 - `/state/odom` и TF `map → odom → base_link` публикует G1; пока их нет, проверка в симуляторе невозможна. Драйвер `capstone_sim` одометрию не публикует.
-- `/sensors/scan` (LiDAR (Light Detection and Ranging — лазерный дальномер)) в мире пока нет; он нужен safety monitor и MPC.
+- `/sensors/scan` (LiDAR (Light Detection and Ranging — лазерный дальномер)) поступает из Webots и используется safety monitor.
