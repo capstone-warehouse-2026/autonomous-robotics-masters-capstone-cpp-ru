@@ -224,6 +224,11 @@ flowchart LR
 конфликты встречного и поперечного движения.
 [Сценарий и независимая физическая проверка](docs/G5_WAREHOUSE_THREE.md).
 
+**Панель склада в браузере:** `make fleet-dashboard-live` запускает три TIAGo
+и интерфейс на `http://127.0.0.1:8765`: SLAM-карта, станции, цели и пути роботов.
+`make fleet-dashboard DASHBOARD_RUN=results/папка-прогона` открывает запись.
+[Управление панелью и источники данных](docs/FLEET_DASHBOARD.md).
+
 **Два робота, распределение заявок и CBS/ECBS:** `make fleet-setup`, `make fleet-build`,
 `make fleet-test FLEET_METHOD=cbs` или `FLEET_METHOD=ecbs`.
 [Физический сценарий, алгоритмы и проверка результата](docs/FLEET_CBS_ECBS.md).

@@ -24,6 +24,9 @@ class FleetRun(SystemRun):
                     ROOT / 'simulation/worlds/warehouse.wbt', ROOT / 'scripts/evaluate_fleet.py',
                     ROOT / 'scripts/fleet_evidence.py', ROOT / 'scripts/run_g5_system.py',
                     ROOT / 'scripts/run_fleet_system.sh']
+        if self.args.dashboard:
+            sources += [ROOT / 'scripts/fleet_dashboard.py']
+            sources += sorted((ROOT / 'web/fleet-dashboard').glob('*'))
         commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
         versions = {}
         for package in ['nav2_controller', 'nav2_amcl']:
@@ -57,6 +60,12 @@ class FleetRun(SystemRun):
         map_path = ROOT / 'simulation/fleet/map.yaml'
         if self.args.world == 'warehouse-tiago':
             world, map_path = prepare_warehouse(self.output, scenario)
+        if self.args.dashboard:
+            dashboard = self.start('dashboard', [
+                '/usr/bin/python3', ROOT / 'scripts/fleet_dashboard.py',
+                '--run', self.output, '--mode', 'live',
+                '--port', self.args.dashboard_port, '--domain', self.args.domain])
+            print(f'Панель флота: http://127.0.0.1:{self.args.dashboard_port}', flush=True)
         port = str(12400 + self.args.domain)
         webots_env = self.env.copy()
         webots_env['WEBOTS_ORIGINAL_LD_LIBRARY_PATH'] = webots_env.get('LD_LIBRARY_PATH', '')
@@ -140,6 +149,14 @@ class FleetRun(SystemRun):
             if not any(plan['initial_conflicts'] > 0 for plan in audit['plans']):
                 raise RuntimeError('Прогон не продемонстрировал конфликт независимых маршрутов')
         print(f'PASS {self.args.method.upper()}: {self.output}', flush=True)
+        if self.args.dashboard and not self.args.dashboard_exit_on_complete:
+            print('Миссия завершена. Панель открыта; Ctrl-C завершает стенд.', flush=True)
+            try:
+                while dashboard.poll() is None:
+                    self.check_stack()
+                    time.sleep(0.2)
+            except KeyboardInterrupt:
+                pass
 
 
 def main():
@@ -157,9 +174,15 @@ def main():
     parser.add_argument('--gui', action='store_true')
     parser.add_argument('--capture', action='store_true', help='Save actual Webots screenshots')
     parser.add_argument('--require-conflict', action='store_true')
+    parser.add_argument('--dashboard', action='store_true', help='Локальная панель флота')
+    parser.add_argument('--dashboard-port', type=int, default=8765)
+    parser.add_argument('--dashboard-exit-on-complete', action='store_true',
+                        help='Закрыть панель вместе с завершением физического аудита')
     args = parser.parse_args()
     if not 1 <= args.domain <= 220 or args.timeout <= 0 or not 1 <= args.weight <= 5:
         parser.error('domain: 1..220, timeout > 0, weight: 1..5')
+    if not 1024 <= args.dashboard_port <= 65535:
+        parser.error('dashboard-port: 1024..65535')
     run = FleetRun(args)
     try:
         run.run()

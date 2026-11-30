@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Склад · Панель флота</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="header"><div class="brand"><span class="brand-icon" aria-hidden="true">▦</span><div><strong>Склад</strong><span>Панель флота</span></div></div><div class="header-right"><span id="mode" class="badge">Подключение</span><span id="source">Webots · TIAGo</span></div></header>
+  <main>
+    <aside class="sidebar">
+      <div class="section-heading"><h1>Роботы</h1><span id="robot-count" class="counter">—</span></div>
+      <p class="muted intro">Выберите робота или наведите на него на карте.</p>
+      <div id="robots" class="robot-list"></div>
+      <section class="station-section"><div class="section-heading"><h2>Станции</h2><span id="station-count" class="counter">—</span></div><label class="search"><span aria-hidden="true">⌕</span><input id="station-search" type="search" placeholder="Найти станцию" aria-label="Найти станцию"></label><div id="stations"></div></section>
+      <details class="map-info"><summary>О карте склада</summary><p id="map-info"></p><p>Это сохранённая карта SLAM Toolbox. Во время демонстрации роботы локализуются по ней; карта не перестраивается.</p></details>
+    </aside>
+    <section class="workspace">
+      <div class="overview"><div><span class="eyebrow">ОБЩИЙ СКЛАД · 3 TIAGO</span><h2>Карта и движение</h2></div><div class="metrics"><div><small>Доставлено</small><strong id="delivered">0 / 3</strong></div><div><small>Планировщик</small><strong id="method">CBS</strong></div><div><small>Конфликты</small><strong id="conflicts">—</strong></div></div></div>
+      <div class="map-panel">
+        <div class="map-toolbar"><label class="select-label">Маршруты <select id="path-mode"><option value="resolved">Согласованные</option><option value="independent">Исходные</option><option value="both">Оба варианта</option><option value="none">Скрыть</option></select></label><label class="toggle"><input id="show-trails" type="checkbox" checked> След движения</label><label class="toggle"><input id="show-stations" type="checkbox" checked> Станции</label><button id="fit" class="quiet">Весь склад</button></div>
+        <div class="map-stage" id="stage">
+          <svg id="map" role="img" aria-label="Карта склада с роботами, станциями и маршрутами"><defs><filter id="label-shadow"><feFlood flood-color="white" flood-opacity="0.94"/><feComposite in="SourceGraphic" operator="over"/></filter></defs><image id="map-raster" href="/api/map.png"/><g id="trails-layer"></g><g id="paths-layer"></g><g id="stations-layer"></g><g id="goals-layer"></g><g id="robots-layer"></g></svg>
+          <div class="map-controls"><button id="zoom-in" aria-label="Увеличить карту">+</button><button id="zoom-out" aria-label="Уменьшить карту">−</button></div>
+          <div id="tooltip" role="status" hidden></div>
+          <div class="map-caption"><span id="map-caption">SLAM-карта</span><span>Колесо — масштаб · перетаскивание — обзор</span></div>
+        </div>
+        <div class="legend"><span><i class="line solid"></i>Согласованный путь</span><span><i class="line dashed"></i>Исходный путь</span><span><i class="line trail"></i>Пройденный путь</span><span><i class="goal-dot"></i>Текущая цель</span><span id="selection">Все роботы</span></div>
+      </div>
+      <section class="playback" id="playback"><div class="playback-top"><div><span class="eyebrow">ЗАПИСЬ СИМУЛЯЦИИ</span><h3>Воспроизведение</h3></div><span id="time-readout">00:00 / 00:00</span></div><div class="playback-controls"><button id="play" class="primary">Пауза</button><input id="timeline" type="range" min="0" max="1" value="0" step="0.1" aria-label="Время воспроизведения"><label class="speed-label">Скорость <select id="speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label></div><p class="muted" id="replay-note">Положения из сохранённых измерений физики Webots. Перемотка не управляет роботами.</p></section>
+      <section class="live-panel" id="live-panel" hidden><strong id="live-status">Ожидание симуляции</strong><span id="live-time"></span><p class="muted">Положения из локализации ROS. При потере данных робот отмечается как устаревший.</p></section>
+      <div class="footer"><span id="episode"></span><span id="connection" role="status">Подключение к локальному серверу…</span></div>
+    </section>
+  </main>
+  <div id="error-banner" role="alert" hidden></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

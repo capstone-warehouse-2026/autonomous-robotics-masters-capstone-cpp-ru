@@ -227,6 +227,16 @@ fleet-test: ## Испытать встречные доставки двух р�
 .PHONY: fleet-warehouse
 fleet-warehouse: ## Три TIAGo в общем складе main: Hungarian + CBS/ECBS, проверка конфликтов
 	@scripts/run_fleet_system.sh --world warehouse-tiago --method $(FLEET_METHOD) --manifest ros2_ws/src/capstone_fleet_runtime/scenarios/warehouse_three.yaml --require-conflict $(FLEET_ARGS)
+
+DASHBOARD_RUN ?= results/warehouse-three-cbs-dev2
+DASHBOARD_PORT ?= 8765
+.PHONY: fleet-dashboard fleet-dashboard-live
+fleet-dashboard: ## Локальная панель: воспроизведение физической записи DASHBOARD_RUN
+	@/usr/bin/python3 scripts/fleet_dashboard.py --run "$(DASHBOARD_RUN)" --port $(DASHBOARD_PORT)
+
+fleet-dashboard-live: ## Три TIAGo и панель с текущими координатами на localhost
+	@$(MAKE) fleet-warehouse FLEET_ARGS='--dashboard --dashboard-port $(DASHBOARD_PORT) $(FLEET_ARGS)'
+
 .PHONY: g1-localization
 g1-localization: dev-image ## Запустить классическую локализацию G1 с фиксированной картой склада
 	$(COMPOSE) run --rm dev bash -c '$(DEV_ENV) && exec ros2 launch capstone_localization warehouse_localization.launch.py'
