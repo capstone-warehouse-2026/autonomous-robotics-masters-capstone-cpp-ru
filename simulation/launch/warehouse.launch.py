@@ -14,6 +14,21 @@ import sys
 import launch
 from ament_index_python.packages import get_package_share_directory
 from launch.substitutions import EnvironmentVariable
+
+# Docker Desktop shares the host's WSL kernel, but this image runs Linux Webots
+# and its controllers together. Upstream detects only the kernel and otherwise
+# selects Windows paths (wslpath/webots.exe) and remote TCP controllers. Override
+# that detection only inside a container, before the launchers bind the helper.
+import webots_ros2_driver.utils as webots_utils
+
+
+def _configure_container_platform(utils):
+    if os.path.isfile('/.dockerenv') or os.path.isfile('/run/.containerenv'):
+        utils.is_wsl = lambda: False
+
+
+_configure_container_platform(webots_utils)
+
 from webots_ros2_driver.webots_controller import WebotsController
 from webots_ros2_driver.webots_launcher import WebotsLauncher
 

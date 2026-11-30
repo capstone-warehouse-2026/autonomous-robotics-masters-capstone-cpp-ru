@@ -81,7 +81,7 @@ def launch_robot(context):
             namespace=namespace, output='screen', remappings=transforms + [
                 (name, f'/{namespace}{name}') for name in (
                     '/state/odom', '/perception/obstacles',
-                    '/control/follow_path', '/control/cmd_vel_raw')],
+                    '/control/follow_path', '/control/cmd_vel_raw', '/diagnostics')],
             parameters=[sim_time, {
                 'method': 'classical', 'classical_controller': 'pure_pursuit',
                 'goal_xy_tolerance': 0.04, 'goal_yaw_tolerance': 0.10,

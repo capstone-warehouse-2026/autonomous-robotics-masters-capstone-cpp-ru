@@ -42,6 +42,11 @@ Jazzy**: ROS в `/opt/ros/jazzy`, `colcon`, Nav2, зависимости workspa
 Python 3 с NumPy, PyYAML и Pillow, Xvfb/xauth; для GUI — доступный X11-дисплей.
 `fleet-setup` подготавливает Webots и при необходимости локальный Xvfb, но не
 устанавливает ROS/Nav2. Сборка проверяет необходимые Nav2-пакеты.
+После интеграции PPO из G4 для сборки также нужен ONNX Runtime 1.31.0
+(в Docker он уже установлен). Для нативной сборки задайте
+`onnxruntime_ROOT=/путь/к/onnxruntime`; существующая установка в
+`.cache/onnxruntime` подхватывается автоматически. `fleet-setup` ONNX Runtime
+не устанавливает.
 Подготовка общей среды описана в [DEVELOPMENT.md](../../../docs/DEVELOPMENT.md).
 Целевая среда курса — Docker/Jazzy; описанные физические демонстрации проверены
 нативно и не заменяют проверку курса в Docker.

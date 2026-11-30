@@ -1,9 +1,10 @@
-# Три TIAGo в общем складе: Hungarian и CBS/ECBS
+# Три TIAGo в общем складе: Hungarian/DQN и CBS/ECBS
 
 Этот профиль использует геометрию `simulation/worlds/warehouse.wbt` из main,
 три экземпляра настоящего `TiagoBase` и карту склада G1. Отдельный упрощённый
 мир `simulation/fleet/warehouse.wbt` в этом профиле не используется.
-После интеграции main `45b1fc6` исполнитель по умолчанию — G4 Pure Pursuit.
+После интеграции main `5b27337` исполнитель по умолчанию — G4 Pure Pursuit
+на новом ROS-узле G4, поддерживающем также MPC/PPO.
 
 ## Воспроизведение
 
@@ -214,3 +215,49 @@ make fleet-dashboard DASHBOARD_RUN=results/warehouse-g4-cbs-20261130-dev2
 
 Сборка и физические прогоны выполнены нативно на Ubuntu 24.04 / ROS 2 Jazzy.
 Docker в этой среде отсутствует, контейнерный прогон не заявляется.
+
+## Повторная интеграция main 5b27337 (2026-11-30)
+
+Объединены G1 из PR #30 и PPO G4 из PR #29. Настройки точной остановки флота
+перенесены в новый `ControlNode`; MPC/PPO из main сохранены. Оба Compose-сервиса
+обучения (`train-control`, `train-g5`) доступны. Карта использует обновлённый
+`free_thresh=0.196` из main. См. [решение по G4](adr/0005-g4-fleet-execution.md).
+
+Проверки на Ubuntu 24.04 / Jazzy:
+
+- `make fleet-build`: 11 пакетов успешно собраны с ONNX Runtime 1.31.0.
+- `colcon test --packages-select capstone_control capstone_safety capstone_mission
+  capstone_fleet capstone_fleet_runtime capstone_nav2 capstone_webots_bridge
+  --return-code-on-test-failure`: 299 C++ test cases, без падений/пропусков.
+  Команда выполнялась в `ros2_ws` после подключения ROS и `install/setup.bash`.
+- Отдельные сборка и `colcon test --packages-select capstone_localization
+  --return-code-on-test-failure` прошли; `colcon test-result` сообщает 24 проверки
+  (включая CTest-обёртки), без ошибок/пропусков.
+- `python3 -m unittest discover -s tests`: 63 теста; аналогичная команда
+  с `-s ml/mission -p 'test_*.py'`: ещё 17 тестов, все прошли.
+- `results/warehouse-main-5b27337-dqn-cbs-20261130/`: через HTTP-панель поданы
+  три встречные доставки и ещё две во время движения. DQN без fallback,
+  CBS устранил 4 исходных конфликта; 5/5 доставок, 33 завершённых раунда,
+  ноль физических контактов. Минимальное расстояние между роботами — 0,975803 м,
+  максимальный разрыв между контактными измерениями — 0,160923 с.
+  `physical/audit.yaml`: `success: true`, остановка всех роботов подтверждена.
+  Проверял `scripts/verify_online_fleet.py --expect-dispatcher dqn`.
+- `results/warehouse-main-5b27337-hungarian-ecbs-20261130/`: Hungarian + ECBS,
+  три поездки с явно выбранными роботами и четвёртая с автоматическим назначением.
+  4/4 прибытия, 16 завершённых раундов, ECBS устранил 4 исходных конфликта,
+  ноль контактов, минимальное расстояние 0,974780 м. Максимальный разрыв
+  контактных измерений — 0,106736 с, остановка всех роботов подтверждена,
+  `physical/audit.yaml`: `success: true`. Проверял тот же скрипт с
+  `--expect-dispatcher hungarian --navigation`.
+
+Прогоны запускались с `--gui --dashboard-port 8766 --dashboard-exit-on-complete`,
+последовательно; прежний стенд завершён до новой проверки. Это физическая
+демонстрация интеграции, не зачётный A/B. Тесты PPO проверяют загрузку модели
+и golden outputs; PPO не управлял роботами этой fleet-демонстрации.
+
+Локальные логи проверки: `results/g5-main-sync-20261130/`; новые логи и физические
+траектории не добавлены в Git. `bash integration/g1_v1/course_smoke.sh mock`
+не смог запуститься без Docker Compose. Полный Docker CI и cross-group review
+G4/G5/infra остаются обязательными перед слиянием PR. Ветка уже содержит старые
+экспериментальные записи и логи: их состав нужно отдельно проверить при ревью
+общего PR; успешная интеграция не означает одобрение публикации этих артефактов.
