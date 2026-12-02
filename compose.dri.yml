@@ -12,3 +12,8 @@ services:
       - /dev/dri:/dev/dri
     group_add:
       - "${DRI_GID:-44}"
+  fleet:
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${DRI_GID:-44}"

@@ -147,7 +147,7 @@ FROM dev AS fleet
 COPY --from=webots /usr/local/webots /usr/local/webots
 ENV WEBOTS_HOME=/usr/local/webots QT_QPA_PLATFORM=xcb G5_INSTALL_DIR=/opt/fleet/ros2_ws/install
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ros-jazzy-rmw-fastrtps-cpp python3-pil xvfb xauth libgl1-mesa-dri libglu1-mesa libegl1 \
+    ros-jazzy-rmw-fastrtps-cpp ros-jazzy-rviz2 ros-jazzy-tf2-geometry-msgs python3-pil xvfb xauth libgl1-mesa-dri libglu1-mesa libegl1 \
     libxkbcommon-x11-0 libxcb-cursor0 libxcb-keysyms1 libxcb-image0 libxcb-icccm4 libxcb-randr0 \
     libxcb-render-util0 libxcb-xinerama0 libxcb-shape0 libxcomposite1 libxtst6 libnss3 libsndio7.0 \
     && rm -rf /var/lib/apt/lists/*
