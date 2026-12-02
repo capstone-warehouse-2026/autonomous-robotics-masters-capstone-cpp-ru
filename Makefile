@@ -286,7 +286,7 @@ g2-classic g2-learned: dev-image
 FLEET_REGISTRY ?= ghcr.io/capstone-warehouse-2026/autonomous-robotics-masters-capstone-cpp-ru-fleet
 FLEET_DEMO_ARGS = --world warehouse-tiago --method cbs --dispatcher hungarian \
   --manifest ros2_ws/src/capstone_fleet_runtime/scenarios/warehouse_yellow.yaml \
-  --require-conflict --gui --dashboard --dashboard-port 8766 --input-timeout 10 $(FLEET_ARGS)
+  --interactive --gui --rviz --dashboard --dashboard-port 8766 --input-timeout 10 $(FLEET_ARGS)
 
 .PHONY: fleet-demo fleet-demo-build
 fleet-demo: dirs ## Запустить демонстрацию G5 из готового образа GitHub

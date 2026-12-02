@@ -156,6 +156,8 @@ class FleetRun(SystemRun):
         if self.args.dashboard:
             sources += [ROOT / 'scripts/fleet_dashboard.py', ROOT / 'scripts/fleet_live_data.py']
             sources += sorted((ROOT / 'web/fleet-dashboard').glob('*'))
+        if self.args.rviz:
+            sources += [ROOT / 'rviz/fleet.rviz', ROOT / 'scripts/fleet_rviz_relay.py']
         commit = os.environ.get('CAPSTONE_GIT_COMMIT') or subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
         versions = {}
         for package in ['nav2_controller', 'nav2_amcl']:
@@ -290,6 +292,15 @@ class FleetRun(SystemRun):
             'interactive': self.args.interactive,
             'input_timeout': self.args.input_timeout,
         }, essential=False)
+        if self.args.rviz:
+            self.start('rviz_relay', [
+                '/usr/bin/python3', ROOT / 'scripts/fleet_rviz_relay.py',
+                *(robot['id'] for robot in robots), '--ros-args', '-p', 'use_sim_time:=true',
+            ])
+            self.start('rviz', [
+                'rviz2', '-d', ROOT / 'rviz/fleet.rviz', '--ros-args',
+                '-p', 'use_sim_time:=true',
+            ], essential=False)
         self.wait_until(lambda: coordinator.poll() is not None or
                         (evaluator.poll() is not None and evaluator.returncode != 0),
                         self.args.timeout, 'миссия нескольких роботов')
@@ -337,6 +348,7 @@ def main():
     parser.add_argument('--timeout', type=float, default=None)
     parser.add_argument('--interactive', action='store_true', help='Пустая очередь, заявки из GUI/ROS')
     parser.add_argument('--gui', action='store_true')
+    parser.add_argument('--rviz', action='store_true', help='Открыть карту и положения роботов в RViz')
     parser.add_argument('--gui-fps', type=int, default=10, help='GUI render limit (physics/sensor rates unchanged)')
     parser.add_argument('--capture', action='store_true', help='Save actual Webots screenshots')
     parser.add_argument('--require-conflict', action='store_true')
@@ -345,6 +357,8 @@ def main():
     parser.add_argument('--dashboard-exit-on-complete', action='store_true',
                         help='Закрыть панель вместе с завершением физического аудита')
     args = parser.parse_args()
+    if args.rviz and not args.gui:
+        parser.error('--rviz requires --gui')
     if not math.isfinite(args.input_timeout) or args.input_timeout <= 0:
         parser.error("--input-timeout must be finite and positive")
     if args.timeout is None:
