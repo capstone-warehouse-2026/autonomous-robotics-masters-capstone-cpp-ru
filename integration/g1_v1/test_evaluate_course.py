@@ -16,7 +16,9 @@ import unittest
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-OUTPUT = ROOT / '.cache/g1-prerelease-20261204/isolation-tests'
+# Tests must also run against a read-only source export. Persist optional
+# Docker evidence only when explicitly requested; fixtures default to tmp.
+OUTPUT = Path(os.environ['G1_TEST_EVIDENCE_DIR']) if os.environ.get('G1_TEST_EVIDENCE_DIR') else None
 
 DOCKER_DOUBLE = r'''import json, os, pathlib, re, sys
 def host_path(value):
@@ -100,7 +102,8 @@ def bash_executable():
 
 class EvaluationBoundaryTests(unittest.TestCase):
     def setUp(self):
-        OUTPUT.mkdir(parents=True, exist_ok=True)
+        if OUTPUT is not None:
+            OUTPUT.mkdir(parents=True, exist_ok=True)
         self.temp = tempfile.TemporaryDirectory(prefix='wrapper-', dir=OUTPUT)
         self.addCleanup(self.temp.cleanup)
         self.home = Path(self.temp.name)
@@ -293,7 +296,7 @@ install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/tool"
                                  str(self.fixture.dataset), str(self.fixture.work)],
                                 cwd=self.fixture.repo, env=env, text=True,
                                 capture_output=True, timeout=150)
-        evidence = OUTPUT / (self.fixture.home.name + '-docker.log')
+        evidence = (OUTPUT or self.fixture.home) / (self.fixture.home.name + '-docker.log')
         evidence.write_text(result.stdout + result.stderr, encoding='utf-8')
         return result, evidence
 
@@ -304,7 +307,7 @@ install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/tool"
         score = json.loads((self.fixture.work / 'results/filesystem-probe.json').read_text())
         self.assertEqual(inference['gt_accessible'], [])
         self.assertTrue(score['truth_score_only'])
-        (OUTPUT / (self.fixture.home.name + '-probe.json')).write_text(
+        ((OUTPUT or self.fixture.home) / (self.fixture.home.name + '-probe.json')).write_text(
             json.dumps({'inference': inference, 'score': score}, indent=2) + '\n', encoding='utf-8')
 
     def test_real_build_rejects_a_missing_replay_binary(self):
