@@ -187,6 +187,10 @@ struct LocalizationNode::Impl {
         s.hardware_id = "simulation";
         s.level = ok ? 0 : 1;
         s.message = reason;
+        diagnostic_msgs::msg::KeyValue method;
+        method.key = "method";
+        method.value = node.method();
+        s.values.push_back(method);
         a.status.push_back(s);
         diagnostics->publish(a);
     }

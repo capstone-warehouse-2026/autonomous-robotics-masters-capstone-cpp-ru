@@ -21,7 +21,9 @@
 // x_k, psi_k is the error to the goal yaw and its weight is w_goal_heading (the final turn on the spot that
 // the FollowPath success condition needs, 0.2 rad). vref_k = min(v_ref, sqrt(2 * decel_max * remaining_k))
 // if the path ends at the goal (the robot stops there), otherwise v_ref; remaining_k is the path length from
-// the nearest point of the pose before u_k to the end.
+// the nearest point of the pose before u_k to the end. If the projected path is nearly exhausted
+// but the robot is still outside the goal tolerance, track a segment to the goal position first.
+// The same obstacle costs and collision checks apply to this segment.
 //
 // Hard constraints, kept by project(): v_min <= v_k <= v_max, |w_k| <= w_max,
 // -decel_max dt <= v_k - v_{k-1} <= accel_max dt, |w_k - w_{k-1}| <= yaw_accel_max dt, u_{-1} = measured.
@@ -64,6 +66,7 @@ struct MpcParams {
   double d_safe = 0.45;        // m, obstacle penalty starts here (> safety monitor clearance 0.35)
   double lookahead = 3.0;      // m of path passed to the solver (>= v_max * horizon * dt)
   double path_step = 0.1;      // m between the sampled path points
+  double goal_position_tolerance = 0.25;  // m, shared with FollowPath completion
   double goal_zone = 0.5;      // m of remaining path where the goal yaw replaces the path tangent
 
   // Cost weights.
@@ -92,6 +95,7 @@ struct MpcControl {
 struct LocalProblem {
   std::vector<Point2D> path;     // >= 2 points from the projection forwards, ordered towards the goal
   bool path_ends_at_goal = true;  // the last point is the goal (false: cut at the lookahead)
+  bool approach_goal_position = false;  // recover a lateral offset before aligning final yaw
   double goal_yaw = 0.0;         // goal heading relative to the robot, rad; used if path_ends_at_goal
   std::vector<Point2D> obstacles;
   Command velocity;              // measured

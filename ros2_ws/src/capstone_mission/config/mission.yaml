@@ -7,6 +7,7 @@ mission:
     planning_timeout: 0.2
     navigation_timeout: 120.0
     stop_timeout: 2.0
-    input_timeout: 0.3
-    clock_timeout: 2.0
-    readiness_timeout: 15.0
+    input_timeout: 10.0
+    safety_heartbeat_timeout: 10.0
+    clock_timeout: 10.0
+    readiness_timeout: 10.0

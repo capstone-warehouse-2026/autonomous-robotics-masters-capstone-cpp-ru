@@ -109,7 +109,9 @@ ControlNode::ControlNode(const rclcpp::NodeOptions &options)
     if (classical_controller == "pure_pursuit") {
       controller_ = std::make_unique<PurePursuitController>(pursuit);
     } else {
-      controller_ = std::make_unique<MpcController>();
+      MpcParams mpc;
+      mpc.goal_position_tolerance = tolerance.xy;
+      controller_ = std::make_unique<MpcController>(mpc);
     }
   }
 
@@ -524,6 +526,10 @@ void ControlNode::control_tick() {
     progress_initialized_ = true;
   }
   if (!progress_checker_.check(robot_pose, ros_now)) {
+    RCLCPP_WARN(get_logger(),
+                "FollowPath stalled: pose=(%.3f, %.3f, %.3f), goal=(%.3f, %.3f, %.3f), speed=%.3f",
+                robot_pose.x, robot_pose.y, robot_pose.yaw, goal_pose_.x, goal_pose_.y,
+                goal_pose_.yaw, measured.v);
     finish_goal(FollowPath::Result::FAILED_TO_MAKE_PROGRESS, "FAILED_TO_MAKE_PROGRESS");
     return;
   }

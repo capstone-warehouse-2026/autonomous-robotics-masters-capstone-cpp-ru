@@ -479,6 +479,19 @@ TEST(MpcClosedLoop, StraightPath) {
   EXPECT_LT(r.max_cross_track, 0.02);
 }
 
+TEST(MpcClosedLoop, RecoversLateralOffsetAtPathEndpoint) {
+  const auto r = run(straight_map(0.0, 2.0), {1.931, 0.289, -0.009}, 15.0);
+  EXPECT_TRUE(r.reached);
+  EXPECT_FALSE(r.stuck);
+}
+
+TEST(MpcClosedLoop, ReachesPositionBeforeTurningToOppositeGoalYaw) {
+  const Path path({{2.0, 0.0, 0.0}, {0.0, 0.0, 0.0}});
+  const auto r = run(path, {0.421, -0.159, -2.794}, 15.0);
+  EXPECT_TRUE(r.reached);
+  EXPECT_FALSE(r.stuck);
+}
+
 TEST(MpcClosedLoop, StraightPathWithInitialOffset) {
   const auto r = run(straight_map(0.0, 4.0), {0.0, -0.3, 0.2}, 40.0);
   EXPECT_TRUE(r.reached);

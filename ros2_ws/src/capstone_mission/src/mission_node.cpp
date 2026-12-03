@@ -73,6 +73,7 @@ void MissionNode::read_parameters() {
   autostart_ = declare_parameter<bool>("autostart", true);
   require_safety_ = declare_parameter<bool>("require_safety", true);
   congestion_feature_ = declare_parameter<bool>("congestion_feature", true);
+  safety_heartbeat_timeout_ = declare_parameter<double>("safety_heartbeat_timeout", 1.5);
   clock_timeout_ = declare_parameter<double>("clock_timeout", 2.0);
   readiness_timeout_ = declare_parameter<double>("readiness_timeout", 15.0);
   navigation_limits_.planning_timeout = declare_parameter<double>("planning_timeout", 0.2);
@@ -80,9 +81,10 @@ void MissionNode::read_parameters() {
   navigation_limits_.stop_timeout = declare_parameter<double>("stop_timeout", 2.0);
   navigation_limits_.stop_confirmation_time = declare_parameter<double>("stop_confirmation_time", 0.2);
   navigation_limits_.input_timeout = declare_parameter<double>("input_timeout", 0.3);
-  if (!std::isfinite(clock_timeout_) || clock_timeout_ <= 0.0 ||
+  if (!std::isfinite(safety_heartbeat_timeout_) || safety_heartbeat_timeout_ <= 0.0 ||
+      !std::isfinite(clock_timeout_) || clock_timeout_ <= 0.0 ||
       !std::isfinite(readiness_timeout_) || readiness_timeout_ <= 0.0) {
-    throw std::invalid_argument("clock/readiness timeouts must be finite and positive");
+    throw std::invalid_argument("heartbeat/clock/readiness timeouts must be finite and positive");
   }
 }
 
@@ -335,7 +337,7 @@ bool MissionNode::safety_inputs_fresh() const {
          elapsed(grid_received_) <= navigation_limits_.input_timeout &&
          scan_age >= -0.01 && scan_age <= navigation_limits_.input_timeout &&
          grid_age >= -0.01 && grid_age <= navigation_limits_.input_timeout &&
-         elapsed(safety_received_) <= 1.5;
+         elapsed(safety_received_) <= safety_heartbeat_timeout_;
 }
 
 bool MissionNode::inputs_ready() const {

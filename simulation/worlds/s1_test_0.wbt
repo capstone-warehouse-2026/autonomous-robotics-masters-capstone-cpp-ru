@@ -1,0 +1,484 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackground.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/RectangleArena.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/RoughConcrete.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/Roughcast.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/factory/containers/protos/CardboardBox.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/factory/containers/protos/WoodenBox.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/factory/containers/protos/PlasticCrate.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/pal_robotics/tiago_base/protos/TiagoBase.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/devices/orbbec/protos/Astra.proto"
+EXTERNPROTO "../protos/WarehouseRack.proto"
+
+WorldInfo {
+  info [
+    "Capstone warehouse with the TIAGo Base differential-drive robot."
+  ]
+  title "Capstone warehouse"
+  basicTimeStep 4
+}
+Viewpoint {
+  orientation -0.41233494592456205 0.749965234112299 0.5172349949416348 1.6318295533402063
+  position -8.50556086388112 -14.000608331726585 65.43136269545568
+}
+TexturedBackground {
+  texture "factory"
+}
+TexturedBackgroundLight {
+  texture "factory"
+}
+RectangleArena {
+  name "warehouse"
+  floorSize 20 20
+  floorTileSize 2 2
+  floorAppearance RoughConcrete {
+    colorOverride 0.763 0.763 0.763
+  }
+  wallThickness 0.2
+  wallHeight 2.5
+  wallAppearance Roughcast {
+    colorOverride 0.7474 0.9175 0.9308
+  }
+}
+WoodenBox {
+  translation 9.48 -6.025 0.3238
+  name "wooden 4(1)"
+  size 0.6476 0.6476 0.6476
+}
+WoodenBox {
+  translation 9.48 -5.375 0.3238
+  name "wooden 4(2)"
+  size 0.6476 0.6476 0.6476
+}
+WoodenBox {
+  translation -3.64 9.585 0.3238
+  name "wooden 4(3)"
+  size 0.6476 0.6476 0.6476
+}
+TiagoBase {
+  translation -7.3 1.2 0.095
+  name "tiago_base"
+  controller "<extern>"
+  supervisor TRUE
+  bodySlot [
+    Pose {
+      translation 0.1 0 0.47
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0.2 0.2 0.2
+            roughness 0.5
+            metalness 0.5
+          }
+          geometry Cylinder {
+            height 0.64
+            radius 0.02
+          }
+        }
+      ]
+    }
+    Astra {
+      translation 0.1 0 0.805
+      rotation 0 1 0 0.4
+    }
+  ]
+  lidarSlot [
+    Lidar {
+      translation 0.198 0 0.059
+      name "capstone lidar"
+      horizontalResolution 721
+      fieldOfView 4.71238898
+      verticalFieldOfView 0.00654
+      numberOfLayers 1
+      minRange 0.12
+      maxRange 10
+      noise 0.0005
+    }
+  ]
+}
+WarehouseRack {
+  translation -6.032 -7.248 0
+  name "rack 1"
+  size 3.274 0.9789 1.98
+}
+WoodenBox {
+  translation -5.636 -7.248 0.3976
+  name "shelf box 1"
+  size 0.4553 0.4553 0.4553
+}
+CardboardBox {
+  translation -5.132 -7.248 1.225
+  name "shelf box 2"
+  size 0.3807 0.3807 0.3807
+}
+CardboardBox {
+  translation -4.955 -7.248 0.3865
+  name "shelf box 3"
+  size 0.433 0.433 0.433
+}
+WarehouseRack {
+  translation -0.6981 -7.248 0
+  name "rack 2"
+  size 3.187 0.9789 1.98
+}
+CardboardBox {
+  translation -0.1879 -7.248 0.4147
+  name "shelf box 4"
+  size 0.4894 0.4894 0.4894
+}
+CardboardBox {
+  translation 0.4979 -7.248 2.142
+  name "shelf box 5"
+  size 0.4853 0.4853 0.4853
+}
+CardboardBox {
+  translation -0.1069 -7.248 2.141
+  name "shelf box 6"
+  size 0.4819 0.4819 0.4819
+}
+WarehouseRack {
+  translation 4.096 -7.248 0
+  name "rack 3"
+  size 2.837 0.9789 1.98
+}
+CardboardBox {
+  translation 3.846 -7.248 2.047
+  name "shelf box 7"
+  size 0.2947 0.2947 0.2947
+}
+WoodenBox {
+  translation 4.427 -7.248 0.3304
+  name "shelf box 8"
+  size 0.3208 0.3208 0.3208
+}
+WarehouseRack {
+  translation -5.818 -3.624 0
+  name "rack 4"
+  size 2.08 0.9789 1.98
+}
+WarehouseRack {
+  translation -1.541 -3.624 0
+  name "rack 5"
+  size 2.443 0.9789 1.98
+}
+CardboardBox {
+  translation -0.6831 -3.624 2.026
+  name "shelf box 9"
+  size 0.253 0.253 0.253
+}
+WarehouseRack {
+  translation 3.824 -3.624 0
+  name "rack 6"
+  size 3.29 0.9789 1.98
+}
+CardboardBox {
+  translation 4.146 -3.624 0.364
+  name "shelf box 10"
+  size 0.388 0.388 0.388
+}
+CardboardBox {
+  translation 3.667 -3.624 0.3705
+  name "shelf box 11"
+  size 0.4011 0.4011 0.4011
+}
+WarehouseRack {
+  translation -6.412 0 0
+  name "rack 7"
+  size 2.572 0.9789 1.98
+}
+WoodenBox {
+  translation -5.83 0 1.271
+  name "shelf box 12"
+  size 0.472 0.472 0.472
+}
+CardboardBox {
+  translation -7.319 0 0.374
+  name "shelf box 13"
+  size 0.4081 0.4081 0.4081
+}
+WoodenBox {
+  translation -6.325 0 2.086
+  name "shelf box 14"
+  size 0.3719 0.3719 0.3719
+}
+WoodenBox {
+  translation -5.99 0 1.185
+  name "shelf box 15"
+  size 0.3006 0.3006 0.3006
+}
+WarehouseRack {
+  translation -1.712 0 0
+  name "rack 8"
+  size 3.541 0.9789 1.98
+}
+WoodenBox {
+  translation -0.3508 0 0.3703
+  name "shelf box 16"
+  size 0.4005 0.4005 0.4005
+}
+WarehouseRack {
+  translation 3.6 0 0
+  name "rack 9"
+  size 2.79 0.9789 1.98
+}
+CardboardBox {
+  translation 3.763 0 1.198
+  name "shelf box 17"
+  size 0.3265 0.3265 0.3265
+}
+WoodenBox {
+  translation 2.638 0 0.3991
+  name "shelf box 18"
+  size 0.4583 0.4583 0.4583
+}
+CardboardBox {
+  translation 3.165 0 2.099
+  name "shelf box 19"
+  size 0.3985 0.3985 0.3985
+}
+WarehouseRack {
+  translation -5.856 3.624 0
+  name "rack 10"
+  size 2.399 0.9789 1.98
+}
+WoodenBox {
+  translation -6.213 3.624 2.072
+  name "shelf box 20"
+  size 0.3448 0.3448 0.3448
+}
+WoodenBox {
+  translation -6.567 3.624 1.164
+  name "shelf box 21"
+  size 0.2593 0.2593 0.2593
+}
+WarehouseRack {
+  translation -1.437 3.624 0
+  name "rack 11"
+  size 3.03 0.9789 1.98
+}
+CardboardBox {
+  translation -0.2366 3.624 0.3437
+  name "shelf box 22"
+  size 0.3473 0.3473 0.3473
+}
+WoodenBox {
+  translation -2.262 3.624 2.118
+  name "shelf box 23"
+  size 0.4359 0.4359 0.4359
+}
+CardboardBox {
+  translation -1.875 3.624 0.3055
+  name "shelf box 24"
+  size 0.2711 0.2711 0.2711
+}
+WarehouseRack {
+  translation 3.25 3.624 0
+  name "rack 12"
+  size 3.118 0.9789 1.98
+}
+WarehouseRack {
+  translation -5.885 7.248 0
+  name "rack 13"
+  size 2.144 0.9789 1.98
+}
+WoodenBox {
+  translation -5.935 7.248 2.106
+  name "shelf box 25"
+  size 0.4131 0.4131 0.4131
+}
+WarehouseRack {
+  translation -1.264 7.248 0
+  name "rack 14"
+  size 2.225 0.9789 1.98
+}
+WoodenBox {
+  translation -0.908 7.248 0.3632
+  name "shelf box 26"
+  size 0.3863 0.3863 0.3863
+}
+WarehouseRack {
+  translation 3.438 7.248 0
+  name "rack 15"
+  size 3.32 0.9789 1.98
+}
+CardboardBox {
+  translation 2.401 7.248 2.142
+  name "shelf box 27"
+  size 0.485 0.485 0.485
+}
+WoodenBox {
+  translation 3.279 7.248 0.3013
+  name "shelf box 28"
+  size 0.2627 0.2627 0.2627
+}
+WoodenBox {
+  translation 3.757 7.248 1.284
+  name "shelf box 29"
+  size 0.4983 0.4983 0.4983
+}
+CardboardBox {
+  translation -8.234 1.839 0.3127
+  rotation 0 0 1 1.5708
+  name "cardboard 1"
+  size 0.4496 0.7802 0.6253
+}
+PlasticCrate {
+  translation -8.48 9.326 0
+  rotation 0 0 1 1.5708
+  name "crates 1 0"
+  size 0.6 0.4 0.3
+  color 0.6424 0.3959 0.2986
+}
+PlasticCrate {
+  translation 6.56 8.404 0
+  name "crates 2 0"
+  size 0.6 0.4 0.3
+  color 0.7594 0.5403 0.8626
+}
+PlasticCrate {
+  translation 6.56 8.404 0.3
+  name "crates 2 1"
+  size 0.6 0.4 0.3
+  color 0.759 0.4643 0.1696
+}
+PlasticCrate {
+  translation 6.56 8.404 0.6
+  name "crates 2 2"
+  size 0.6 0.4 0.3
+  color 0.2356 0.2003 0.2441
+}
+WoodenBox {
+  translation -9.137 -2.412 0.2896
+  rotation 0 0 1 1.5708
+  name "wooden 2"
+  size 0.5793 0.5793 0.5793
+}
+WoodenBox {
+  translation 9.223 3.026 0.3524
+  rotation 0 0 1 1.5708
+  name "wooden 3"
+  size 0.7047 0.7047 0.7047
+}
+PlasticCrate {
+  translation 8.318 -2.625 0
+  rotation 0 0 1 1.5708
+  name "crates 3 0"
+  size 0.6 0.4 0.3
+  color 0.8308 0.3648 0.1022
+}
+PlasticCrate {
+  translation 8.318 -2.625 0.3
+  rotation 0 0 1 1.5708
+  name "crates 3 1"
+  size 0.6 0.4 0.3
+  color 0.6097 0.377 0.8675
+}
+WoodenBox {
+  translation 7.58 6.105 0.3238
+  name "wooden 4"
+  size 0.6476 0.6476 0.6476
+}
+CardboardBox {
+  translation 6.689 -5.484 0.2282
+  rotation 0 0 1 1.5708
+  name "cardboard 2"
+  size 0.3861 0.3806 0.4565
+}
+Solid {
+  translation -8.563 -0.1357 0.002
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 1 0.8 0
+        roughness 1
+        metalness 0
+      }
+      geometry Box {
+        size 1.2 1.2 0.004
+      }
+    }
+  ]
+  name "station 1"
+}
+Solid {
+  translation 7.434 1.215 0.002
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 1 0.8 0
+        roughness 1
+        metalness 0
+      }
+      geometry Box {
+        size 1.2 1.2 0.004
+      }
+    }
+  ]
+  name "station 2"
+}
+Solid {
+  translation -8.751 3.093 0.002
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 1 0.8 0
+        roughness 1
+        metalness 0
+      }
+      geometry Box {
+        size 1.2 1.2 0.004
+      }
+    }
+  ]
+  name "station 3"
+}
+Solid {
+  translation -7.266 -5.35 0.002
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 1 0.8 0
+        roughness 1
+        metalness 0
+      }
+      geometry Box {
+        size 1.2 1.2 0.004
+      }
+    }
+  ]
+  name "station 4"
+}
+Solid {
+  translation -1.617 -1.665 0.002
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 1 0.8 0
+        roughness 1
+        metalness 0
+      }
+      geometry Box {
+        size 1.2 1.2 0.004
+      }
+    }
+  ]
+  name "station 5"
+}
+Solid {
+  translation 7.221 -1.554 0.002
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 1 0.8 0
+        roughness 1
+        metalness 0
+      }
+      geometry Box {
+        size 1.2 1.2 0.004
+      }
+    }
+  ]
+  name "station 6"
+}
