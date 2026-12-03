@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <chrono>
 #include <fstream>
 #include <stdexcept>
 
@@ -159,12 +160,16 @@ ScanUpdate Localization::scan(double stamp, const Points &points) {
                     float(innovation.head<2>().norm()),
                     float(std::abs(innovation.z())),
                     float(history_.norm())};
-    if (model_)
+    if (model_) {
+        const auto start = std::chrono::steady_clock::now();
         try {
             out.measurement_variance = model_->variance(out.features);
         } catch (const std::exception &) {
             out.fallback = true;
         }
+        out.inference_us = std::chrono::duration<double, std::micro>(
+            std::chrono::steady_clock::now() - start).count();
+    }
     const Covariance r = out.measurement_variance.asDiagonal();
     out.nis = estimate_->global.nis(m.pose, r);
     if (!std::isfinite(out.nis) || out.nis > config_.nis_limit) {

@@ -32,13 +32,19 @@ if [[ ! -r "$setup" ]]; then
   echo "$setup not found. For course Jazzy use bash integration/g1_v1/course_smoke.sh mock." >&2
   exit 2
 fi
+# This path is selected from the requested ROS distro at runtime.
+# shellcheck disable=SC1090
 source "$setup"
 pids=()
+source "$here/stop_children.sh"
+# Invoked by the EXIT trap installed below.
+# shellcheck disable=SC2329
 cleanup() {
-  if (( ${#pids[@]} )); then
-    kill "${pids[@]}" 2>/dev/null || true
-    wait "${pids[@]}" 2>/dev/null || true
-  fi
+  local status=$?
+  trap - EXIT
+  g1_stop_children "${pids[@]}" || { if ((status == 0)); then status=1; fi; }
+  echo "G1 smoke: cleanup exit=$status"
+  exit "$status"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -54,4 +60,7 @@ if [[ "$mode" == real ]]; then
 fi
 python3 "$here/fixture.py" "$mode" &
 pids+=("$!")
-python3 "$here/fixture.py" check
+check_status=0
+timeout --signal=TERM --kill-after=3s 20s python3 "$here/fixture.py" check || check_status=$?
+echo "G1 smoke: checker exit=$check_status"
+exit "$check_status"

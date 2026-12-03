@@ -1,6 +1,7 @@
 // Replays exported sensor-only events. Ground truth is deliberately not an input.
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -29,6 +30,12 @@ int main(int argc, char **argv) {
         Localization filter(config, method == "learned", argv[5]);
         std::ifstream map(argv[1]), events(argv[2]);
         std::ofstream out(argv[3]);
+        std::ofstream inference_timing;
+        if (const char *path = std::getenv("G1_INFERENCE_TIMING_OUTPUT")) {
+            inference_timing.open(path);
+            if (!inference_timing) throw std::runtime_error("cannot open inference timing output");
+            inference_timing << std::setprecision(17) << "stamp,duration_us,accepted,fallback\n";
+        }
         unsigned w, h;
         double resolution;
         Pose origin;
@@ -83,6 +90,9 @@ int main(int argc, char **argv) {
             const double us =
                 std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start)
                     .count();
+            if (update.inference_us && inference_timing.is_open())
+                inference_timing << stamp << ',' << *update.inference_us << ','
+                                 << update.accepted << ',' << update.fallback << '\n';
             if (!filter.estimate())
                 continue;
             const auto &f = filter.estimate()->global;

@@ -39,6 +39,7 @@ int main(int n,char** v) {
     write_batch(es,rows,aggr,paired,seed);
     manifest<<"{\"schema\":\"g1_offline_batch_v1\",\"analysis_seed\":"<<seed<<",\"bootstrap_resamples\":10000,"
             <<"\"episode_count\":"<<es.size()<<",\"input_hashes\":\"declared in matrix; batch launcher must verify file SHA256\","
+             <<"\"output_support\":\"truth span after start_ns; boundaries within 100 ms; interior gaps <=200 ms; identical matched A/B timestamps\","
             <<"\"evidence_scope\":\"saved outputs; no estimator execution, scene or formal acceptance\"}\n";
     rows.flush();aggr.flush();paired.flush();manifest.flush();
     if(!rows||!aggr||!paired||!manifest)throw std::runtime_error("failed writing results");

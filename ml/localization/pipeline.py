@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """Offline G1 training/evaluation. GT is only read here, never by C++ localization."""
 import argparse
+import contextlib
+import csv
 import hashlib
+import io
 import json
+import os
+import platform
 import subprocess
+import time
 from pathlib import Path
 import numpy as np
 from export_bag import has_sealed_pilot_storage
@@ -108,6 +114,7 @@ def fit(x, y, vx, vy, epochs=500, seed=7, no_history=False):
     first = [np.zeros_like(p) for p in params]
     second = [np.zeros_like(p) for p in params]
     best, best_loss, best_epoch = None, float('inf'), 0
+    history = []
     for epoch in range(1, epochs+1):
         variance, h, z, raw = forward(x, params)
         dz = .5*(1/variance-y/variance**2)/(len(x)*3)
@@ -122,6 +129,10 @@ def fit(x, y, vx, vy, epochs=500, seed=7, no_history=False):
             first[i] = .9*first[i]+.1*g; second[i] = .999*second[i]+.001*g*g
             params[i] -= .01*(first[i]/(1-.9**epoch))/(np.sqrt(second[i]/(1-.999**epoch))+1e-8)
         current = loss(vx, vy, params)
+        train_nll = loss(x, y, params)
+        history.append(dict(epoch=epoch,
+                            train_nll=train_nll if np.isfinite(train_nll) else None,
+                            validation_nll=current if np.isfinite(current) else None))
         if np.isfinite(current) and current < best_loss:
             best_loss, best_epoch = current, epoch
             best = [p.copy() for p in params]
@@ -131,7 +142,8 @@ def fit(x, y, vx, vy, epochs=500, seed=7, no_history=False):
     best[0] /= scale[:, None]
     best[1] -= mean@best[0]
     return best, dict(validation_nll=best_loss, selected_epoch=best_epoch, seed=seed,
-                      train_matches=len(x), validation_matches=len(vx), no_history=no_history)
+                      train_matches=len(x), validation_matches=len(vx), no_history=no_history,
+                      epochs_budget=epochs, epochs_completed=len(history), learning_history=history)
 
 
 def export_model(path, params):
@@ -144,6 +156,7 @@ def export_model(path, params):
 
 
 def train(args):
+    started = time.perf_counter()
     items = [load_dataset(p) for p in args.datasets]
     validate_splits(items)
     if any(m['split'] == 'test' for _, m in items):
@@ -158,12 +171,44 @@ def train(args):
     x, y = [np.concatenate([r[k] for r in groups['train']]) for k in (0, 1)]
     vx, vy = [np.concatenate([r[k] for r in groups['validation']]) for k in (0, 1)]
     scale = float(np.clip(np.mean(vy/BASE), .01, 400))
+    prepared = time.perf_counter()
     params, info = fit(x, y, vx, vy, args.epochs, args.seed, args.no_history)
+    fitted = time.perf_counter()
     export_model(args.output/'model.txt', params)
+    with (args.output/'learning_curves.csv').open('w', newline='') as stream:
+        writer = csv.DictWriter(stream, fieldnames=['epoch', 'train_nll', 'validation_nll'])
+        writer.writeheader()
+        writer.writerows(info['learning_history'])
+    configuration = io.StringIO()
+    with contextlib.redirect_stdout(configuration):
+        np.show_config()
+    peak_rss = None
+    try:
+        import resource
+        peak_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        if platform.system() != 'Darwin':
+            peak_rss *= 1024
+    except ImportError:
+        pass
     info.update(classical_scale=scale, datasets=[m for _, m in items],
-                model_sha256=hashlib.sha256((args.output/'model.txt').read_bytes()).hexdigest())
-    (args.output/'training.json').write_text(json.dumps(info, indent=2)+'\n')
-    print(json.dumps({k: v for k, v in info.items() if k != 'datasets'}, indent=2))
+                model_sha256=hashlib.sha256((args.output/'model.txt').read_bytes()).hexdigest(),
+                parameter_count=sum(parameter.size for parameter in params),
+                parameter_storage_float64_bytes=sum(parameter.nbytes for parameter in params),
+                training_environment=dict(python=platform.python_version(), numpy=np.__version__,
+                                          platform=platform.platform(), machine=platform.machine(),
+                                          processor=platform.processor(), logical_cpu_count=os.cpu_count(),
+                                          numpy_build_config=configuration.getvalue()),
+                training_cost=dict(data_preparation_wall_seconds=prepared-started,
+                                   fit_wall_seconds=fitted-prepared,
+                                   total_wall_seconds=time.perf_counter()-started,
+                                   peak_process_rss_bytes=peak_rss,
+                                   peak_memory_scope='Python training process lifetime high-water RSS; '
+                                                     'excludes C++ replay children and inference memory',
+                                   timing_scope='Dataset verification, C++ calibration replay, label '
+                                                'preparation, fit and artifact preparation; '
+                                                'excludes original recording/export and final JSON write'))
+    (args.output/'training.json').write_text(json.dumps(info, indent=2, allow_nan=False)+'\n')
+    print(json.dumps({k: v for k, v in info.items() if k not in ('datasets', 'learning_history')}, indent=2))
 
 
 def relative(a, b):

@@ -42,13 +42,18 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   find_package(ament_cmake_ros REQUIRED)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  find_package(rosgraph_msgs REQUIRED)
   add_test(NAME localization_metrics_cli
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/check_metrics.py
     $<TARGET_FILE:localization_metrics>)
   add_test(NAME localization_runtime_metrics_cli
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/check_runtime_metrics.py
     $<TARGET_FILE:localization_runtime_metrics>)
+  add_test(NAME localization_inference_timing_cli
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/check_inference_timing.py
+    $<TARGET_FILE:localization_replay>)
   ament_add_ros_isolated_gtest(test_localization_node test/test_localization_node.cpp)
+  ament_target_dependencies(test_localization_node rosgraph_msgs)
   # An inherited Docker domain would disable the runner's automatic isolation.
   set_tests_properties(test_localization_node PROPERTIES
     ENVIRONMENT_MODIFICATION "ROS_DOMAIN_ID=unset:")

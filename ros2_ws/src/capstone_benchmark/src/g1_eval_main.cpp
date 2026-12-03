@@ -53,7 +53,8 @@ int main(int argc, char** argv) {
     csv<<"stream,sim_stamp_ns,gt_x_m,gt_y_m,gt_yaw_rad,estimate_x_m,estimate_y_m,estimate_yaw_rad\n";
     json<<"{\n\"protocol\":\"g1_course_offline_v1\",\"start_ns\":"<<start
         <<",\"legacy_smoke_allowed\":"<<(argc==6?"true":"false")
-        <<",\"max_bracket_ms\":"<<kGap/1e6<<",\n\"streams\":{";
+        <<",\"max_bracket_ms\":"<<kGap/1e6
+        <<",\"max_output_gap_ms\":"<<kOutputGap/1e6<<",\n\"streams\":{";
     bool first=true;
     std::size_t map_n=0;
     for(const auto* key:{"map","wheel","fused"}) {

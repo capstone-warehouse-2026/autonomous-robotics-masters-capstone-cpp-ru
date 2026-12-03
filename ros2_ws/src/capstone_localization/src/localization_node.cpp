@@ -5,6 +5,8 @@
 #include <tf2_ros/transform_listener.h>
 
 #include <cmath>
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <diagnostic_msgs/msg/diagnostic_array.hpp>
 #include <geometry_msgs/msg/pose_with_covariance_stamped.hpp>
@@ -51,6 +53,11 @@ struct LocalizationNode::Impl {
     bool publish_map_tf;
     RuntimeTelemetry telemetry;
     std::optional<std::int64_t> last_pose_stamp;
+    std::optional<double> last_wheel_stamp, last_scan_stamp;
+    std::string last_update = "startup";
+    bool last_update_ok = false;
+    std::uint64_t clock_resets = 0, accepted_scans = 0, fallback_scans = 0;
+    std::atomic<bool> clock_reset_pending{false};
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr wheel;
     rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr map;
     rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr imu;
@@ -58,6 +65,8 @@ struct LocalizationNode::Impl {
     rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odom;
     rclcpp::Publisher<geometry_msgs::msg::PoseWithCovarianceStamped>::SharedPtr pose;
     rclcpp::Publisher<diagnostic_msgs::msg::DiagnosticArray>::SharedPtr diagnostics;
+    rclcpp::TimerBase::SharedPtr diagnostic_timer;
+    rclcpp::JumpHandler::SharedPtr clock_jump;
     static LocalizationConfig config(LocalizationNode &n) {
         LocalizationConfig c;
         c.initial =
@@ -86,9 +95,26 @@ struct LocalizationNode::Impl {
         pose = n.create_publisher<geometry_msgs::msg::PoseWithCovarianceStamped>(
             "/localization/pose", rclcpp::QoS(5).reliable());
         diagnostics = n.create_publisher<diagnostic_msgs::msg::DiagnosticArray>("/diagnostics", 10);
+        rcl_jump_threshold_t threshold{};
+        threshold.on_clock_change = true;
+        threshold.min_backward.nanoseconds = -1;
+        // Clock updates can arrive on the TimeSource thread. Reset mutable filter
+        // state on the node executor, outside the clock's locked jump callback.
+        clock_jump = n.get_clock()->create_jump_callback(nullptr,
+            [this](const rcl_time_jump_t &) { clock_reset_pending.store(true); }, threshold);
+        diagnostic_timer = n.create_wall_timer(std::chrono::seconds(1), [this]() {
+            apply_clock_reset();
+            report(last_update, last_update_ok);
+        });
+        // On reset we drain the RMW input queues. Keep sensor subscriptions out
+        // of the separate intra-process ring buffer even when a composed node
+        // enables intra-process communication for its output topics.
+        rclcpp::SubscriptionOptions sensor_options;
+        sensor_options.use_intra_process_comm = rclcpp::IntraProcessSetting::Disable;
         imu = n.create_subscription<sensor_msgs::msg::Imu>(
             "/sensors/imu", rclcpp::SensorDataQoS(),
             [this](sensor_msgs::msg::Imu::ConstSharedPtr m) {
+                if (apply_clock_reset()) return;
                 if (m->header.frame_id != "imu_link" && m->header.frame_id != "base_link") {
                     imu_valid = false;
                     return;
@@ -96,12 +122,16 @@ struct LocalizationNode::Impl {
                 imu_stamp = rclcpp::Time(m->header.stamp).seconds();
                 imu_rate = m->angular_velocity.z;
                 imu_valid = std::isfinite(imu_rate) && m->angular_velocity_covariance[0] >= 0;
-            });
+            }, sensor_options);
         wheel = n.create_subscription<nav_msgs::msg::Odometry>(
             "/sensors/wheel_odom", rclcpp::SensorDataQoS(),
             [this](nav_msgs::msg::Odometry::ConstSharedPtr m) {
                 RuntimeTelemetry::Callback timing(telemetry, "wheel_callback",
                     rclcpp::Time(m->header.stamp).nanoseconds(), node.now().nanoseconds(), 20000.);
+                if (apply_clock_reset()) {
+                    timing.result("clock_reset_discarded_input");
+                    return;
+                }
                 if (m->child_frame_id != "base_link") {
                     timing.result("invalid_child_frame");
                     return;
@@ -115,15 +145,17 @@ struct LocalizationNode::Impl {
                 if (imu_valid && t >= imu_stamp && t - imu_stamp <= imu_timeout)
                     rate = imu_rate;
                 if (filter.wheel(t, m->twist.twist.linear.x, m->twist.twist.angular.z, rate)) {
+                    last_wheel_stamp = t;
                     publish(m->header.stamp);
                     timing.result("published", true);
                 } else {
                     timing.result("invalid_or_duplicate_wheel");
                 }
-            });
+            }, sensor_options);
         map = n.create_subscription<nav_msgs::msg::OccupancyGrid>(
             "/map", rclcpp::QoS(1).transient_local().reliable(),
             [this](nav_msgs::msg::OccupancyGrid::ConstSharedPtr m) {
+                apply_clock_reset();
                 if (m->header.frame_id != "map") {
                     report("map_frame_must_be_map", false);
                     return;
@@ -142,6 +174,11 @@ struct LocalizationNode::Impl {
             [this](sensor_msgs::msg::LaserScan::ConstSharedPtr m) {
                 RuntimeTelemetry::Callback timing(telemetry, "scan_callback",
                     rclcpp::Time(m->header.stamp).nanoseconds(), node.now().nanoseconds(), 100000.);
+                if (apply_clock_reset()) {
+                    timing.result("clock_reset_discarded_input");
+                    return;
+                }
+                last_scan_stamp = rclcpp::Time(m->header.stamp).seconds();
                 if (!std::isfinite(m->angle_increment) || !std::isfinite(m->angle_min) ||
                     m->angle_increment == 0) {
                     timing.result("invalid_scan");
@@ -170,16 +207,52 @@ struct LocalizationNode::Impl {
                                 .head<2>());
                 }
                 auto update = filter.scan(rclcpp::Time(m->header.stamp).seconds(), points);
+                if (update.inference_us)
+                    telemetry.record("model_inference", rclcpp::Time(m->header.stamp).nanoseconds(),
+                        node.now().nanoseconds(), RuntimeTelemetry::steady_ns(), *update.inference_us,
+                        // Inference shares the scan callback's 100 ms budget;
+                        // this is not an additional allowance for the MLP.
+                        100000., update.reason, update.accepted, update.fallback);
+                accepted_scans += update.accepted;
+                fallback_scans += update.fallback;
                 timing.result(update.reason, update.accepted, update.fallback);
                 report(update.reason, update.accepted && !update.fallback);
                 // TF is emitted only at wheel timestamps; the next wheel tick publishes
                 // corrections.
-            });
+            }, sensor_options);
         if (!filter.model_error().empty())
             RCLCPP_WARN(n.get_logger(), "Learned model unavailable: %s; fixed covariance fallback",
                         filter.model_error().c_str());
     }
+    bool apply_clock_reset() {
+        if (!clock_reset_pending.exchange(false)) return false;
+        // Discard queued samples from the previous episode. The callback that
+        // noticed the jump is discarded too; subsequent fresh input initializes
+        // the filter. Frozen map state remains valid across episode resets.
+        auto drain = [](const auto &subscription, auto message) {
+            if (!subscription) return;
+            rclcpp::MessageInfo information;
+            while (subscription->take(message, information)) {}
+        };
+        drain(wheel, nav_msgs::msg::Odometry{});
+        drain(imu, sensor_msgs::msg::Imu{});
+        drain(scan, sensor_msgs::msg::LaserScan{});
+        filter.reset();
+        imu_valid = false;
+        imu_stamp = -1;
+        imu_rate = 0;
+        last_pose_stamp.reset();
+        last_wheel_stamp.reset();
+        last_scan_stamp.reset();
+        last_update = "clock_reset";
+        last_update_ok = false;
+        accepted_scans = fallback_scans = 0;
+        ++clock_resets;
+        return true;
+    }
     void report(const std::string &reason, bool ok) {
+        last_update = reason;
+        last_update_ok = ok;
         diagnostic_msgs::msg::DiagnosticArray a;
         a.header.stamp = node.now();
         diagnostic_msgs::msg::DiagnosticStatus s;
@@ -187,6 +260,30 @@ struct LocalizationNode::Impl {
         s.hardware_id = "simulation";
         s.level = ok ? 0 : 1;
         s.message = reason;
+        const double now = rclcpp::Time(a.header.stamp).seconds();
+        const double wheel_age = last_wheel_stamp ? now - *last_wheel_stamp : -1;
+        const double scan_age = last_scan_stamp ? now - *last_scan_stamp : -1;
+        if (!filter.estimate()) s.message = "waiting_for_wheel";
+        else if (wheel_age > node.get_parameter("wheel_timeout").as_double())
+            s.message = "stale_wheel";
+        else if (!filter.has_map()) s.message = "waiting_for_map";
+        else if (!last_scan_stamp || scan_age > 0.3) s.message = "stale_scan";
+        else if (!filter.model_error().empty()) s.message = "fixed_model_fallback";
+        if (s.message != reason) s.level = diagnostic_msgs::msg::DiagnosticStatus::WARN;
+        auto value = [&](const std::string &key, const std::string &v) {
+            diagnostic_msgs::msg::KeyValue entry;
+            entry.key = key;
+            entry.value = v;
+            s.values.push_back(entry);
+        };
+        value("initialized", filter.estimate() ? "true" : "false");
+        value("map_received", filter.has_map() ? "true" : "false");
+        value("last_update", last_update);
+        value("wheel_age_s", std::to_string(wheel_age));
+        value("scan_age_s", std::to_string(scan_age));
+        value("clock_resets", std::to_string(clock_resets));
+        value("accepted_scans", std::to_string(accepted_scans));
+        value("fallback_scans", std::to_string(fallback_scans));
         a.status.push_back(s);
         diagnostics->publish(a);
     }

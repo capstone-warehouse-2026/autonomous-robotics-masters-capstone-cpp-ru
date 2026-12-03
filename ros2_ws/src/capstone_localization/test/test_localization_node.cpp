@@ -3,9 +3,11 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <diagnostic_msgs/msg/diagnostic_array.hpp>
 #include <geometry_msgs/msg/pose_with_covariance_stamped.hpp>
 #include <nav_msgs/msg/odometry.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include <rosgraph_msgs/msg/clock.hpp>
 #include <sensor_msgs/msg/imu.hpp>
 #include <stdexcept>
 #include <thread>
@@ -209,5 +211,135 @@ TEST_F(LocalizationNodeTest, PublishesAndRejectsStaleImuThenResetsClock) {
     wheels->publish(w);
     spin();
     EXPECT_NEAR(result.pose.pose.orientation.z, 0, 1e-12);
+}
+
+TEST_F(LocalizationNodeTest, DiagnosticsContinueWhenAllSensorsAreMissing) {
+    auto node = std::make_shared<capstone_localization::LocalizationNode>();
+    auto io = std::make_shared<rclcpp::Node>("g1_missing_sensors_test_io");
+    std::vector<diagnostic_msgs::msg::DiagnosticStatus> statuses;
+    auto sub = io->create_subscription<diagnostic_msgs::msg::DiagnosticArray>(
+        "/diagnostics", 10, [&](diagnostic_msgs::msg::DiagnosticArray::ConstSharedPtr m) {
+            for (const auto &s : m->status)
+                if (s.name == "g1_localization") statuses.push_back(s);
+        });
+    rclcpp::executors::SingleThreadedExecutor executor;
+    executor.add_node(node);
+    executor.add_node(io);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(2700);
+    while (statuses.size() < 2 && std::chrono::steady_clock::now() < deadline) {
+        executor.spin_some();
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    ASSERT_GE(statuses.size(), 2u) << "A missing scan must not silence diagnostics";
+    EXPECT_EQ(statuses.back().level, diagnostic_msgs::msg::DiagnosticStatus::WARN);
+    EXPECT_EQ(statuses.back().message, "waiting_for_wheel");
+    bool initialized = true;
+    for (const auto &v : statuses.back().values)
+        if (v.key == "initialized") initialized = v.value == "true";
+    EXPECT_FALSE(initialized);
+}
+
+TEST_F(LocalizationNodeTest, SmallClockRewindResetsBeforeAnotherWheelMessage) {
+    for (const bool intra_process : {false, true}) {
+    for (const auto &method : {"classical", "learned"}) {
+        SCOPED_TRACE(method);
+        SCOPED_TRACE(intra_process);
+        rclcpp::NodeOptions options;
+        options.use_intra_process_comms(intra_process);
+        options.parameter_overrides({{"use_sim_time", true}, {"method", method}});
+        auto node = std::make_shared<capstone_localization::LocalizationNode>(options);
+        auto io = std::make_shared<rclcpp::Node>("g1_small_clock_reset_test_io",
+            rclcpp::NodeOptions().use_intra_process_comms(intra_process));
+        auto clocks = io->create_publisher<rosgraph_msgs::msg::Clock>("/clock", rclcpp::ClockQoS());
+        auto wheels = io->create_publisher<nav_msgs::msg::Odometry>(
+            "/sensors/wheel_odom", rclcpp::SensorDataQoS());
+        auto imus = io->create_publisher<sensor_msgs::msg::Imu>(
+            "/sensors/imu", rclcpp::SensorDataQoS());
+        std::vector<nav_msgs::msg::Odometry> odometry;
+        std::vector<std::int64_t> poses;
+        bool reset_without_wheel = false;
+        auto odom = io->create_subscription<nav_msgs::msg::Odometry>(
+            "/state/odom", 10, [&](nav_msgs::msg::Odometry::ConstSharedPtr m) {
+                odometry.push_back(*m);
+            });
+        auto pose = io->create_subscription<geometry_msgs::msg::PoseWithCovarianceStamped>(
+            "/localization/pose", 10,
+            [&](geometry_msgs::msg::PoseWithCovarianceStamped::ConstSharedPtr m) {
+                poses.push_back(rclcpp::Time(m->header.stamp).nanoseconds());
+            });
+        auto diagnostics = io->create_subscription<diagnostic_msgs::msg::DiagnosticArray>(
+            "/diagnostics", 10, [&](diagnostic_msgs::msg::DiagnosticArray::ConstSharedPtr m) {
+                if (rclcpp::Time(m->header.stamp).nanoseconds() != 9900000000LL) return;
+                for (const auto &s : m->status) {
+                    bool empty = false, reset = false;
+                    for (const auto &v : s.values) {
+                        if (v.key == "initialized") empty = v.value == "false";
+                        if (v.key == "last_update") reset = v.value == "clock_reset";
+                    }
+                    reset_without_wheel = reset_without_wheel || (empty && reset);
+                }
+            });
+        rclcpp::executors::SingleThreadedExecutor executor;
+        executor.add_node(node);
+        executor.add_node(io);
+        auto wait_for = [&](const auto &ready) {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+            while (!ready() && std::chrono::steady_clock::now() < deadline) {
+                executor.spin_some();
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+            return ready();
+        };
+        ASSERT_TRUE(wait_for([&]() {
+            return clocks->get_subscription_count() > 0 && wheels->get_subscription_count() > 0 &&
+                   imus->get_subscription_count() > 0 && odom->get_publisher_count() > 0 &&
+                   pose->get_publisher_count() > 0;
+        }));
+        auto set_clock = [&](std::int64_t time) {
+            rosgraph_msgs::msg::Clock clock;
+            clock.clock = rclcpp::Time(time);
+            clocks->publish(clock);
+            return wait_for([&]() { return node->now().nanoseconds() == time; });
+        };
+        ASSERT_TRUE(set_clock(10000000000LL));
+        nav_msgs::msg::Odometry wheel;
+        wheel.child_frame_id = "base_link";
+        wheel.twist.twist.linear.x = 1;
+        wheel.twist.twist.angular.z = 1;
+        wheel.header.stamp = rclcpp::Time(10000000000LL);
+        wheels->publish(wheel);
+        ASSERT_TRUE(wait_for([&]() { return odometry.size() == 1; }));
+        ASSERT_TRUE(set_clock(10100000000LL));
+        wheel.header.stamp = rclcpp::Time(10100000000LL);
+        wheels->publish(wheel);
+        ASSERT_TRUE(wait_for([&]() { return odometry.size() == 2 && poses.size() == 2; }));
+        EXPECT_GT(odometry.back().pose.pose.position.x, 0.09);
+
+        // This 200 ms rewind is smaller than the historical wheel-only 500 ms heuristic.
+        // A previous-episode wheel sample can already be in the DDS queue when
+        // the TimeSource thread observes the rewind. It must not initialize the
+        // new filter. Wait for ROS time here without spinning the sensor executor.
+        wheel.header.stamp = rclcpp::Time(10120000000LL);
+        wheels->publish(wheel);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        rosgraph_msgs::msg::Clock rewind;
+        rewind.clock = rclcpp::Time(9900000000LL);
+        clocks->publish(rewind);
+        const auto clock_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (node->now().nanoseconds() != 9900000000LL &&
+               std::chrono::steady_clock::now() < clock_deadline)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ASSERT_EQ(node->now().nanoseconds(), 9900000000LL);
+        ASSERT_TRUE(wait_for([&]() { return reset_without_wheel; }));
+        EXPECT_EQ(odometry.size(), 2u) << "Clock reset must not invent an odometry sample";
+        wheel.header.stamp = rclcpp::Time(9900000000LL);
+        wheel.twist.twist.linear.x = wheel.twist.twist.angular.z = 0;
+        wheels->publish(wheel);
+        ASSERT_TRUE(wait_for([&]() { return odometry.size() == 3 && poses.size() == 3; }));
+        EXPECT_EQ(poses.back(), 9900000000LL);
+        EXPECT_NEAR(odometry.back().pose.pose.position.x, 0, 1e-12);
+        EXPECT_NEAR(odometry.back().pose.pose.orientation.z, 0, 1e-12);
+    }
+    }
 }
 }  // namespace

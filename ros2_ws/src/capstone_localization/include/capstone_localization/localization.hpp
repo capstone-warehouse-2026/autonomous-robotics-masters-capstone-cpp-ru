@@ -38,6 +38,9 @@ struct ScanUpdate {
   double nis = 0.0;
   bool accepted = false;
   bool fallback = false;
+  // Present only when the MLP was called, including a failed inference.
+  // steady_clock microseconds; excludes scan matching and file/ROS I/O.
+  std::optional<double> inference_us;
   std::string reason;
 };
 
