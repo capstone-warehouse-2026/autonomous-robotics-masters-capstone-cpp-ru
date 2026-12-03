@@ -311,3 +311,15 @@ sim-edit: ## Открыть исходный мир Webots для редакти
 .PHONY: s1-slam-manual
 s1-slam-manual: ## Графическое построение карты S1 с ручным управлением TIAGo
 	MAPPING_CONTROL=manual bash scripts/gui.sh mapping-s1
+
+.PHONY: scenario-s1-series-gui
+scenario-s1-series-gui: ## Последовательно запустить 20 эпизодов S1 в C0–C6 с Webots и RViz
+	python3 scripts/run_s1_series.py --out results/s1-series
+
+.PHONY: scenario-s2-gui
+scenario-s2-gui: ## Графический разработческий S2 на второй сцене
+	SCENARIO=S2 bash scripts/gui.sh scenario-s1
+
+.PHONY: scenario-s1-s2-series-gui
+scenario-s1-s2-series-gui: ## Запустить полный графический набор S1/S2 в C0–C6 и обновлять отчёт
+	python3 scripts/run_s1_series.py --families S1 S2 --out results/s1-s2-series

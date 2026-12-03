@@ -112,5 +112,60 @@
         "sha256": "32749d0a5d26752ea19e76b0dab599cc037e6bd3867a85a147dbe9c1869bd73a"
       }
     ]
+  },
+  "original": {
+    "spawn_world_xy_yaw": [
+      -8.0,
+      0.0,
+      0.0
+    ],
+    "map_source": "slam_toolbox",
+    "world": "simulation/worlds/warehouse.wbt",
+    "world_sha256": "0e7fb770f6b6eb9618945e3673aab363dd0750f436a8a7c75766b6080128ef0d",
+    "map": "ros2_ws/src/capstone_localization/maps/warehouse-map.yaml",
+    "map_sha256": "a61e1423e0e0a014cfb6fdf9c78762d8f2123eb0f9796c7069ab8d8342bb40d8",
+    "occupancy_sha256": "e88f7845c679e14eced64ce2ce3622f47f66e3655c0abd3d486c4da17a60b3ef",
+    "episodes": [
+      {
+        "path": "ros2_ws/src/capstone_bringup/scenarios/s1/s1-original-01.json",
+        "sha256": "d46aa7832551022542da901ea091d39bf54c8d9c0f8e13278d9b07d3535d60af"
+      },
+      {
+        "path": "ros2_ws/src/capstone_bringup/scenarios/s1/s1-original-02.json",
+        "sha256": "ec763653873c7aab20c67c24c0e4ac07774185beb3750a6aa762f8eeeaae6365"
+      },
+      {
+        "path": "ros2_ws/src/capstone_bringup/scenarios/s1/s1-original-03.json",
+        "sha256": "54bbb3c8f8eea0998e9d5356852230160fb0b963914aee15520cf4eab3d123be"
+      },
+      {
+        "path": "ros2_ws/src/capstone_bringup/scenarios/s1/s1-original-04.json",
+        "sha256": "c0738fd57b01b5c39b9e2e597621a9068a1f9a7b797833196d283088c5ea8f91"
+      },
+      {
+        "path": "ros2_ws/src/capstone_bringup/scenarios/s1/s1-original-05.json",
+        "sha256": "1c12cc482b96c313601b047572c007f6c765db0fe39e6f0883c91f6e70f869b1"
+      },
+      {
+        "path": "ros2_ws/src/capstone_bringup/scenarios/s1/s1-original-06.json",
+        "sha256": "9df51fbc8797a7440f3b7d8d45f5c5d4993795fffdb811f2dcb7761b15e68088"
+      },
+      {
+        "path": "ros2_ws/src/capstone_bringup/scenarios/s1/s1-original-07.json",
+        "sha256": "408e30269723813491d828b64c5052520f26a6604547fb5652f6d46fd5c37938"
+      },
+      {
+        "path": "ros2_ws/src/capstone_bringup/scenarios/s1/s1-original-08.json",
+        "sha256": "eb134895e11952bae3e04f2a3fdacd1cb5dedaba1ecd2ca5595f3b3733dbf8f6"
+      },
+      {
+        "path": "ros2_ws/src/capstone_bringup/scenarios/s1/s1-original-09.json",
+        "sha256": "d1998c13abfda6ff3bd0970fd1cec54775b5a699f540eac34e3628f2577ec3c2"
+      },
+      {
+        "path": "ros2_ws/src/capstone_bringup/scenarios/s1/s1-original-10.json",
+        "sha256": "1e341d781536695a9e4e8f6a72bb7364c2b590f6663ee2529cb9a9c2e9cdcbb4"
+      }
+    ]
   }
 }

@@ -1,0 +1,188 @@
+"""Run the S1/S2 mission matrix serially with Webots and RViz visible."""
+import argparse
+import csv
+import hashlib
+import itertools
+import json
+import os
+from pathlib import Path
+import random
+import signal
+import subprocess
+import sys
+import time
+
+from s1_s2_report import render
+
+ROOT = Path(__file__).resolve().parents[1]
+SCENES = {"original": "1", "test_0": "2"}
+PROFILES = [f"C{i}" for i in range(7)]
+TERMINAL = {"episode_completed", "episode_failed", "episode_fault", "episode_cancelled"}
+CATALOG = ROOT / "ros2_ws/src/capstone_bringup/scenarios/s1/catalog.json"
+
+
+def mission_result(directory):
+    events = directory / "events.csv"
+    if not events.is_file():
+        return None
+    with events.open(newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    terminal = next((row for row in reversed(rows) if row["event"] in TERMINAL), None)
+    if terminal is None:
+        return None
+    deadlines = {job["id"]: job["due_time"]
+                 for job in json.loads((directory / "manifest.json").read_text())["jobs"]}
+    delivered = {row["job_id"]: float(row["sim_time"]) for row in rows if row["event"] == "delivered"}
+    result = {
+        "terminal": terminal["event"],
+        "reason": terminal["reason"],
+        "elapsed_sim_s": float(terminal["sim_time"]),
+        "released": len({row["job_id"] for row in rows if row["event"] == "released"}),
+        "delivered": len(delivered),
+        "on_time": sum(stamp <= deadlines[job_id] for job_id, stamp in delivered.items()),
+    }
+    physical = directory / "physical.csv"
+    if physical.is_file():
+        with physical.open(newline="") as stream:
+            samples = list(csv.DictReader(stream))
+        if samples:
+            result["collision_count"] = int(samples[-1]["collision_count"])
+            result["distance_m"] = float(samples[-1]["distance_m"])
+    return result
+
+
+def stop(process):
+    if process.poll() is None:
+        os.killpg(process.pid, signal.SIGINT)
+        try:
+            process.wait(timeout=35)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGTERM)
+            process.wait(timeout=20)
+
+
+def run_episode(scene, episode, profile, directory):
+    scenario = episode.split("-", 1)[0]
+    env = dict(os.environ, SCENE=scene, EPISODE=episode, CONFIG=profile, S1_RUN_DIR=str(directory), S1_PHYSICAL_EVIDENCE="1")
+    process = subprocess.Popen(
+        ["make", f"scenario-{scenario}-gui"], cwd=ROOT, env=env, start_new_session=True,
+    )
+    deadline = time.monotonic() + 600
+    try:
+        while process.poll() is None and time.monotonic() < deadline:
+            result = mission_result(directory)
+            if result is not None:
+                return result
+            time.sleep(1)
+        result = mission_result(directory)
+        if result is not None:
+            return result
+        if process.poll() is None:
+            return {"terminal": "wall_timeout", "reason": "mission ledger has no terminal event"}
+        return {"terminal": "launch_failed", "reason": f"command exit status {process.returncode}"}
+    finally:
+        stop(process)
+
+
+def write_json(path, value):
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(path)
+
+
+def source_hash():
+    digest = hashlib.sha256()
+    names = subprocess.check_output(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT,
+    )
+    for name in sorted(set(names.split(b"\0")) - {b""}):
+        path = ROOT / os.fsdecode(name)
+        if path.is_file():
+            digest.update(name + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, required=True, help="result directory for this series")
+    parser.add_argument("--families", nargs="+", choices=("S1", "S2"), default=("S1",))
+    parser.add_argument("--profiles", nargs="+", choices=PROFILES, default=PROFILES)
+    parser.add_argument("--episodes", nargs="+", help="limit to selected episode IDs for a rehearsal")
+    args = parser.parse_args()
+    if len(set(args.profiles)) != len(args.profiles):
+        parser.error("duplicate profiles")
+    model_hash = None
+    if set(args.profiles) & {"C1", "C6"}:
+        model = Path(os.environ.get("G1_MODEL", ""))
+        if not model.is_file():
+            parser.error("C1/C6 require G1_MODEL")
+        model_hash = hashlib.sha256(model.read_bytes()).hexdigest()
+        os.environ["G1_MODEL"] = str(model.resolve())
+
+    catalog = json.loads(CATALOG.read_text())
+    episodes = {Path(entry["path"]).stem: scene
+                for layout, scene in SCENES.items() for entry in catalog[layout]["episodes"]}
+    s2_catalog = CATALOG.parent.parent / "s2/catalog.json"
+    if "S1" not in args.families:
+        episodes = {}
+    if "S2" in args.families:
+        crossings = json.loads(s2_catalog.read_text())
+        episodes.update({Path(entry["path"]).stem: scene
+                         for layout, scene in SCENES.items() for entry in crossings[layout]})
+    selected = args.episodes or list(episodes)
+    if len(set(selected)) != len(selected) or any(episode not in episodes for episode in selected):
+        parser.error("unknown or repeated episode ID")
+
+    output = args.out.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    pairs = list(itertools.product(selected, args.profiles))
+    random.Random(1701).shuffle(pairs)
+    spec = {
+        "revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+        "source_tree_sha256": source_hash(),
+        "dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)),
+        "catalog_sha256": hashlib.sha256(CATALOG.read_bytes()).hexdigest(),
+        "s2_catalog_sha256": hashlib.sha256(s2_catalog.read_bytes()).hexdigest() if "S2" in args.families else None,
+        "g1_model_sha256": model_hash,
+        "runs": pairs,
+    }
+    manifest = output / "series.json"
+    if manifest.exists() and json.loads(manifest.read_text()) != json.loads(json.dumps(spec)):
+        parser.error("series manifest differs; use a new output directory")
+    if not manifest.exists():
+        write_json(manifest, spec)
+
+    report = output / "report.md"
+    render(output, report)
+    failures = 0
+    for index, (episode, profile) in enumerate(pairs, 1):
+        label = f"{episode}-{profile}"
+        run = output / label
+        outcome = output / f"{label}.json"
+        if outcome.exists():
+            result = json.loads(outcome.read_text())
+        elif run.exists():
+            parser.error(f"incomplete prior launch at {run}; preserve it and use a new output directory")
+        else:
+            print(f"[{index}/{len(pairs)}] {label}", flush=True)
+            result = run_episode(episodes[episode], episode, profile, run)
+            crossing = run / "crossing.csv"
+            if crossing.is_file():
+                with crossing.open(newline="") as stream:
+                    samples = list(csv.DictReader(stream))
+                result["obstacle_contact_samples"] = sum(
+                    int(row["obstacle_contact"]) for row in samples
+                )
+            write_json(outcome, result)
+            render(output, report)
+        print(f"{label}: {result['terminal']} ({result.get('delivered', '—')}/6)", flush=True)
+        failures += result["terminal"] != "episode_completed"
+    print(f"Completed missions: {len(pairs) - failures}/{len(pairs)}", flush=True)
+    return int(bool(failures))
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)

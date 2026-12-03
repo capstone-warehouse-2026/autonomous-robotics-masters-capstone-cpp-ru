@@ -2,20 +2,41 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+scenario=${SCENARIO:-S1}
 scene=${SCENE:-}
 episode=${EPISODE:-}
-if [[ -z "$scene" ]]; then
-  scene=1
-  if [[ "$episode" == s1-test_0-* ]]; then scene=2; fi
-fi
-case "$scene" in
-  1) episode=${episode:-s1-dev} ;;
-  2) episode=${episode:-s1-test_0-01} ;;
-  *) echo "SCENE должен быть 1 (исходный склад) или 2 (отредактированный склад)." >&2; exit 2 ;;
-esac
-if [[ "$scene" == 1 && "$episode" != s1-dev ||
-      "$scene" == 2 && ! "$episode" =~ ^s1-test_0-(0[1-9]|10)$ ]]; then
-  echo "Эпизод $episode не относится к сцене $scene." >&2
+if [[ "$scenario" == S2 ]]; then
+  if [[ -z "$scene" ]]; then
+    scene=2
+    if [[ "$episode" == s2-original-* ]]; then scene=1; fi
+  fi
+  case "$scene" in
+    1) episode=${episode:-s2-original-01} ;;
+    2) episode=${episode:-s2-test_0-dev} ;;
+    *) echo "SCENE должен быть 1 или 2." >&2; exit 2 ;;
+  esac
+  if [[ "$scene" == 1 && ! "$episode" =~ ^s2-original-(0[1-9]|10)$ ||
+        "$scene" == 2 && "$episode" != s2-test_0-dev && ! "$episode" =~ ^s2-test_0-(0[1-9]|10)$ ]]; then
+    echo "Эпизод $episode не относится к сцене $scene." >&2
+    exit 2
+  fi
+elif [[ "$scenario" == S1 ]]; then
+  if [[ -z "$scene" ]]; then
+    scene=1
+    if [[ "$episode" == s1-test_0-* ]]; then scene=2; fi
+  fi
+  case "$scene" in
+    1) episode=${episode:-s1-original-01} ;;
+    2) episode=${episode:-s1-test_0-01} ;;
+    *) echo "SCENE должен быть 1 (исходный склад) или 2 (отредактированный склад)." >&2; exit 2 ;;
+  esac
+  if [[ "$scene" == 1 && "$episode" != s1-dev && ! "$episode" =~ ^s1-original-(0[1-9]|10)$ ||
+        "$scene" == 2 && ! "$episode" =~ ^s1-test_0-(0[1-9]|10)$ ]]; then
+    echo "Эпизод $episode не относится к сцене $scene." >&2
+    exit 2
+  fi
+else
+  echo "Неизвестный сценарий: $scenario" >&2
   exit 2
 fi
 
@@ -28,6 +49,18 @@ if [[ "$profile" == C1 || "$profile" == C6 ]]; then
     exit 2
   fi
   model=$(realpath -- "$G1_MODEL")
+  python3 - "$model" <<'PYTHON'
+import math
+import sys
+from pathlib import Path
+
+try:
+    tag, *weights = Path(sys.argv[1]).read_text(encoding="utf-8").split()
+    if tag != "G1_MLP_V1" or len(weights) != 91 or not all(map(math.isfinite, map(float, weights))):
+        raise ValueError
+except (OSError, ValueError):
+    raise SystemExit("G1_MODEL: ожидается распакованный model.txt формата G1_MLP_V1.")
+PYTHON
 fi
 if [[ ! -f ros2_ws/install/setup.bash ||
       ! -x ros2_ws/build/capstone_mission/mission_node ]]; then
@@ -42,7 +75,12 @@ mkdir -p results
 HOST_UID=$(id -u)
 HOST_GID=$(id -g)
 export HOST_UID HOST_GID
-out=$(mktemp -d "$PWD/results/${episode}.XXXXXX")
+if [[ -n "${S1_RUN_DIR:-}" ]]; then
+  out=$(realpath -m -- "$S1_RUN_DIR")
+  mkdir -- "$out"
+else
+  out=$(mktemp -d "$PWD/results/${episode}.XXXXXX")
+fi
 compose=(docker compose -p "$project")
 gui=false
 if [[ ${1:-} == --gui ]]; then
@@ -59,11 +97,17 @@ if [[ -n "$model" ]]; then
   model_args=(-v "$model:/episode-g1-model:ro" -e S1_MODEL=/episode-g1-model)
 fi
 if [[ "$episode" != s1-dev ]]; then
-  layout="${episode#s1-}"
-  layout="${layout%-*}"
-  manifest="/workspace/ros2_ws/src/capstone_bringup/scenarios/s1/$episode.json"
-  map="/workspace/ros2_ws/src/capstone_localization/maps/s1/$layout.yaml"
-  python3 - "$manifest" "$layout" "$out" <<'PYTHON'
+  if [[ "$scenario" == S2 ]]; then
+    layout="${episode#s2-}"
+    layout="${layout%-*}"
+    manifest="/workspace/ros2_ws/src/capstone_bringup/scenarios/s2/$episode.json"
+  else
+    layout="${episode#s1-}"
+    layout="${layout%-*}"
+    manifest="/workspace/ros2_ws/src/capstone_bringup/scenarios/s1/$episode.json"
+  fi
+
+  selection=$(python3 - "$manifest" "$layout" "$out" <<'PYTHON'
 import hashlib
 import json
 import re
@@ -73,20 +117,24 @@ from pathlib import Path
 manifest, layout, output = sys.argv[1:]
 source = Path(manifest.removeprefix("/workspace/"))
 output = Path(output)
-catalog = json.loads((source.parent / "catalog.json").read_text(encoding="utf-8"))
+catalog = json.loads((source.parent.parent / "s1/catalog.json").read_text(encoding="utf-8"))
 entry = catalog[layout]
 episode = json.loads(source.read_text(encoding="utf-8"))
 world = Path(entry["world"])
 map_yaml = Path(entry["map"])
 map_data = map_yaml.with_suffix(".pgm")
 expected = {
-    source: next(row["sha256"] for row in entry["episodes"] if row["path"] == str(source)),
     world: entry["world_sha256"], map_yaml: entry["map_sha256"],
     map_data: entry["occupancy_sha256"],
 }
+if "crossing" not in episode:
+    expected[source] = next(row["sha256"] for row in entry["episodes"] if row["path"] == str(source))
+elif episode["split"] == "test":
+    crossings = json.loads((source.parent / "catalog.json").read_text(encoding="utf-8"))
+    expected[source] = next(row["sha256"] for row in crossings[layout] if row["path"] == str(source))
 for path, digest in expected.items():
     if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
-        raise SystemExit(f"S1 artifact SHA-256 mismatch: {path}")
+        raise SystemExit(f"Scenario artifact SHA-256 mismatch: {path}")
 text, replacements = re.subn(r"(?m)^(  randomSeed )[+-]?\d+\s*$",
                              lambda match: f"{match[1]}{episode['seed']}",
                              world.read_text(encoding="utf-8"))
@@ -98,10 +146,18 @@ if replacements == 0:
     )
 if replacements != 1:
     raise SystemExit("Expected exactly one Webots randomSeed or WorldInfo")
+if "crossing" in episode:
+    sys.path.insert(0, "scripts")
+    from s2_world import add_crossing
+
+    text = add_crossing(text, episode, entry["spawn_world_xy_yaw"])
 (output / "world.wbt").write_text(text, encoding="utf-8")
 (output / "manifest.json").write_bytes(source.read_bytes())
+print(world.name, f"/workspace/{map_yaml}")
 PYTHON
-  export S1_WORLD_FILE="$out/world.wbt" S1_WORLD_NAME="s1_$layout.wbt"
+)
+  read -r world_name map <<< "$selection"
+  export S1_WORLD_FILE="$out/world.wbt" S1_WORLD_NAME="$world_name"
   cat > "$out/world.compose.yml" <<'YAML'
 services:
   simulator:
@@ -110,10 +166,39 @@ services:
     volumes:
       - "${S1_WORLD_FILE:?}:/opt/capstone/simulation/worlds/${S1_WORLD_NAME:?}:ro"
 YAML
+  if [[ "$scenario" == S2 ]]; then
+    export S2_EVIDENCE_DIR="$out"
+    cat > "$out/s2.compose.yml" <<'YAML'
+services:
+  simulator:
+    environment:
+      S2_CROSSING: "1"
+    volumes:
+      - "./simulation/controllers/s2_crossing:/opt/capstone/simulation/controllers/s2_crossing:ro"
+      - "${S2_EVIDENCE_DIR:?}:/s2-evidence"
+YAML
+  fi
+  if [[ "${S1_PHYSICAL_EVIDENCE:-0}" == 1 ]]; then
+    export SCENARIO_EVIDENCE_DIR="$out"
+    cat > "$out/evidence.compose.yml" <<'YAML'
+services:
+  simulator:
+    environment:
+      CAPSTONE_PHYSICAL_CSV: /physical/physical.csv
+    volumes:
+      - "${SCENARIO_EVIDENCE_DIR:?}:/physical"
+YAML
+  fi
   if ! "$gui"; then
     compose+=(-f compose.yml)
   fi
   compose+=(-f "$out/world.compose.yml")
+  if [[ "${S1_PHYSICAL_EVIDENCE:-0}" == 1 ]]; then
+    compose+=(-f "$out/evidence.compose.yml")
+  fi
+  if [[ "$scenario" == S2 ]]; then
+    compose+=(-f "$out/s2.compose.yml")
+  fi
 fi
 cleanup() {
   docker stop -t 8 "$autonomy" >/dev/null 2>&1 || true
@@ -136,12 +221,13 @@ echo "Журналы: $out (сцена $scene, $episode, $profile)"
 "${compose[@]}" up -d --no-build simulator
 if "$gui"; then
   "${compose[@]}" run --no-deps -d --name "$viewer" gui \
-    bash /workspace/scripts/rviz_s1.sh
+    bash /workspace/scripts/rviz_s1.sh "${scenario,,}"
 fi
 # Expand ROS launch variables inside the dev container.
 # shellcheck disable=SC2016
 "${compose[@]}" run --rm --no-deps --name "$autonomy" -v "$out:/episode" "${model_args[@]}" \
-  -e "S1_PROFILE=$profile" -e "S1_MANIFEST=$manifest" -e "S1_MAP=$map" dev bash -c '
+  -e "S1_PROFILE=$profile" -e "S1_MANIFEST=$manifest" -e "S1_MAP=$map" \
+  -e "S1_PHYSICAL_EVIDENCE=${S1_PHYSICAL_EVIDENCE:-0}" dev bash -c '
   set -e
   source /workspace/ros2_ws/install/setup.bash
   timeout 90s ros2 topic echo --once /clock rosgraph_msgs/msg/Clock \
@@ -149,6 +235,9 @@ fi
     echo "Webots не начал публиковать /clock." >&2
     exit 1
   }
+  if [[ "$S1_PHYSICAL_EVIDENCE" == 1 ]]; then
+    PYTHONUNBUFFERED=1 ros2 topic echo /diagnostics diagnostic_msgs/msg/DiagnosticArray       > /episode/diagnostics.yaml 2>/episode/diagnostics.stderr &
+  fi
   model_arg=()
   if [[ -n ${S1_MODEL:-} ]]; then
     model_arg=("localization_model:=$S1_MODEL")
