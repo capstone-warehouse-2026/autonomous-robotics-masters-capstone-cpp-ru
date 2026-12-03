@@ -17,17 +17,24 @@ def launch_components(context):
     with open(os.path.join(bringup, 'config', 'profiles.yaml'), encoding='utf-8') as stream:
         profiles = yaml.safe_load(stream)
     methods = profiles[LaunchConfiguration('profile').perform(context)]
+    planning = get_package_share_directory('capstone_planning')
     perception = get_package_share_directory('capstone_perception')
     safety = get_package_share_directory('capstone_safety')
     mission = get_package_share_directory('capstone_mission')
     return [
-        Node(package='capstone_localization', executable='localization_node',
-             parameters=[{'use_sim_time': True, 'method': methods[0]}], output='screen'),
+        IncludeLaunchDescription(PythonLaunchDescriptionSource(os.path.join(
+            bringup, 'launch', 'warehouse_g1.launch.py')),
+            launch_arguments={
+                'method': methods[0],
+                'model_path': LaunchConfiguration('localization_model'),
+                'map_yaml': LaunchConfiguration('map_yaml'),
+            }.items()),
         IncludeLaunchDescription(PythonLaunchDescriptionSource(os.path.join(
             perception, 'launch', 'perception.launch.py')),
             launch_arguments={'method': methods[1], 'target_frame': 'odom'}.items()),
-        Node(package='capstone_planning', executable='planning_node',
-             parameters=[{'use_sim_time': True, 'method': methods[2]}], output='screen'),
+        IncludeLaunchDescription(PythonLaunchDescriptionSource(os.path.join(
+            planning, 'launch', 'planning.launch.py')),
+            launch_arguments={'method': methods[2]}.items()),
         Node(package='capstone_control', executable='control_node',
              parameters=[{'use_sim_time': True, 'method': methods[3]}], output='screen'),
         IncludeLaunchDescription(PythonLaunchDescriptionSource(os.path.join(
@@ -47,6 +54,9 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('profile', default_value='C0',
                               choices=['C0', 'C1', 'C2', 'C3', 'C4', 'C5', 'C6']),
+        DeclareLaunchArgument('localization_model', default_value=''),
+        DeclareLaunchArgument('map_yaml', default_value=os.path.join(
+            get_package_share_directory('capstone_localization'), 'maps', 'warehouse-map.yaml')),
         DeclareLaunchArgument('manifest', description='Файл заявок и станций эпизода'),
         DeclareLaunchArgument('event_log', default_value='/tmp/capstone-events.csv'),
         OpaqueFunction(function=launch_components),

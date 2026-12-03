@@ -128,6 +128,8 @@ PlanningNode::PlanningNode(const rclcpp::NodeOptions &options)
   pose_subscription_ = create_subscription<geometry_msgs::msg::PoseWithCovarianceStamped>(
       "/localization/pose", rclcpp::QoS(5).reliable().durability_volatile(),
       [this](const geometry_msgs::msg::PoseWithCovarianceStamped::SharedPtr m) { on_pose(m); });
+  planned_path_publisher_ = create_publisher<nav_msgs::msg::Path>(
+    "/planning/last_path", rclcpp::QoS(1).transient_local());
   diagnostics_publisher_ = create_publisher<diagnostic_msgs::msg::DiagnosticArray>("/diagnostics", 10);
   diagnostics_timer_ = create_wall_timer(std::chrono::seconds(1), [this] { publish_diagnostics(); });
 
@@ -306,6 +308,7 @@ void PlanningNode::worker_loop() {
         goal_handle->canceled(result);
       } else if (result->error_code == Result::NONE) {
         goal_handle->succeed(result);
+        planned_path_publisher_->publish(result->path);
       } else {
         if (preempt_) {
           result->error_msg = "preempted by a newer goal";

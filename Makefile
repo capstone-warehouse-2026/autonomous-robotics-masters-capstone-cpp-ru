@@ -295,3 +295,19 @@ fleet-demo: dirs ## Запустить демонстрацию G5 из гото
 
 fleet-demo-build: dirs ## Собрать образ локально и запустить демонстрацию G5
 	@scripts/gui.sh fleet $(FLEET_DEMO_ARGS)
+
+.PHONY: scenario-s1
+scenario-s1: ## Запустить разработческий S1 (один TIAGo, C0, headless)
+	bash scripts/run_s1.sh
+
+.PHONY: scenario-s1-gui
+scenario-s1-gui: ## Запустить S1 в C0 и открыть Webots и RViz
+	bash scripts/gui.sh scenario-s1
+
+.PHONY: sim-edit
+sim-edit: ## Открыть исходный мир Webots для редактирования (SIM_WORLD=warehouse.wbt)
+	bash scripts/gui.sh sim-edit
+
+.PHONY: s1-slam-manual
+s1-slam-manual: ## Графическое построение карты S1 с ручным управлением TIAGo
+	MAPPING_CONTROL=manual bash scripts/gui.sh mapping-s1

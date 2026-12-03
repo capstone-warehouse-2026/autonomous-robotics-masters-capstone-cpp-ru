@@ -1,0 +1,18 @@
+schema_version: 1
+episode_id: s1_dev
+split: integration
+family: static_warehouse
+seed: 0
+horizon: 300.0
+initial_station: home
+# Coordinates on the frozen G1 warehouse map, in metres.
+stations:
+  - {id: home, x: 0.0, y: 0.0, yaw: 0.0}
+  - {id: transfer, x: 2.0, y: 0.0, yaw: 0.0}
+jobs:
+  - {id: outbound_1, pickup: home, dropoff: transfer, release_time: 0.0, due_time: 120.0, pickup_service: 2.0, dropoff_service: 2.0}
+  - {id: return_1, pickup: transfer, dropoff: home, release_time: 20.0, due_time: 140.0, pickup_service: 2.0, dropoff_service: 2.0}
+  - {id: outbound_2, pickup: home, dropoff: transfer, release_time: 50.0, due_time: 170.0, pickup_service: 2.0, dropoff_service: 2.0}
+  - {id: return_2, pickup: transfer, dropoff: home, release_time: 80.0, due_time: 200.0, pickup_service: 2.0, dropoff_service: 2.0}
+  - {id: outbound_3, pickup: home, dropoff: transfer, release_time: 120.0, due_time: 240.0, pickup_service: 2.0, dropoff_service: 2.0}
+  - {id: return_3, pickup: transfer, dropoff: home, release_time: 160.0, due_time: 280.0, pickup_service: 2.0, dropoff_service: 2.0}

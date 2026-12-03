@@ -13,6 +13,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
@@ -21,11 +22,13 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('method', default_value='classical',
                               description='classical | learned'),
+        DeclareLaunchArgument('map_yaml', default_value=str(map_yaml)),
+        DeclareLaunchArgument('model_path', default_value=''),
         Node(
             package='nav2_map_server',
             executable='map_server',
             name='map_server',
-            parameters=[{'use_sim_time': True, 'yaml_filename': str(map_yaml)}],
+            parameters=[{'use_sim_time': True, 'yaml_filename': LaunchConfiguration('map_yaml')}],
         ),
         Node(
             package='nav2_lifecycle_manager',
@@ -42,6 +45,7 @@ def generate_launch_description():
             parameters=[{
                 'use_sim_time': True,
                 'method': method,
+                'model_path': ParameterValue(LaunchConfiguration('model_path'), value_type=str),
                 'initial_x': 0.0,
                 'initial_y': 0.0,
                 'initial_yaw': 0.0,

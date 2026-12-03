@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 
 service="${1:-}"
 shift || true
-if [ "$service" != simulator ] && [ "$service" != fleet ] && { [ "$service" != gui ] || [ "$#" -eq 0 ]; }; then
+if [ "$service" != simulator ] && [ "$service" != sim-edit ] && [ "$service" != fleet ] && [ "$service" != scenario-s1 ] && [ "$service" != mapping-s1 ] && { [ "$service" != gui ] || [ "$#" -eq 0 ]; }; then
   sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 fi
@@ -41,6 +41,32 @@ if [ -d /dev/dri ]; then
   files+=(-f compose.dri.yml)
 else
   echo "Нет /dev/dri: окно будет рисоваться программно (медленнее)." >&2
+fi
+
+if [ "$service" = scenario-s1 ]; then
+  bash scripts/run_s1.sh --check
+  docker compose "${files[@]}" --profile gui build simulator gui
+  bash scripts/run_s1.sh --gui "${files[@]}"
+  exit $?
+fi
+
+if [ "$service" = sim-edit ]; then
+  world="${SIM_WORLD:-warehouse.wbt}"
+  if [[ "$world" != "${world##*/}" || "$world" != *.wbt || ! -f "simulation/worlds/$world" ]]; then
+    echo "Укажите имя существующего файла из simulation/worlds через SIM_WORLD." >&2
+    exit 2
+  fi
+  if ! docker image inspect capstone-simulator:local >/dev/null 2>&1; then
+    docker compose "${files[@]}" build simulator
+  fi
+  docker compose "${files[@]}" run --rm --no-deps simulator \
+    /usr/local/webots/webots --mode=pause "/opt/capstone/simulation/worlds/$world"
+  exit $?
+fi
+
+if [ "$service" = mapping-s1 ]; then
+  bash scripts/map_s1_gui.sh "${files[@]}"
+  exit $?
 fi
 
 run_options=()
