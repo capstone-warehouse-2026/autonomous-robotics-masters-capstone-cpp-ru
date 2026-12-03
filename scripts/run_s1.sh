@@ -39,7 +39,9 @@ if [[ ${1:-} == --check ]]; then
 fi
 project="capstone-s1-$$"
 mkdir -p results
-export HOST_UID=$(id -u) HOST_GID=$(id -g)
+HOST_UID=$(id -u)
+HOST_GID=$(id -g)
+export HOST_UID HOST_GID
 out=$(mktemp -d "$PWD/results/${episode}.XXXXXX")
 compose=(docker compose -p "$project")
 gui=false
@@ -136,6 +138,8 @@ if "$gui"; then
   "${compose[@]}" run --no-deps -d --name "$viewer" gui \
     bash /workspace/scripts/rviz_s1.sh
 fi
+# Expand ROS launch variables inside the dev container.
+# shellcheck disable=SC2016
 "${compose[@]}" run --rm --no-deps --name "$autonomy" -v "$out:/episode" "${model_args[@]}" \
   -e "S1_PROFILE=$profile" -e "S1_MANIFEST=$manifest" -e "S1_MAP=$map" dev bash -c '
   set -e

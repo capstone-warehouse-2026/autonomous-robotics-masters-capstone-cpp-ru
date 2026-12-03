@@ -34,12 +34,16 @@ trap 'exit 143' TERM
 
 echo "Карта и журналы: $out"
 "${compose[@]}" up -d --no-build simulator
-"${compose[@]}" run -d --no-deps --name "$viewer" gui   rviz2 -d /workspace/rviz/s1_mapping.rviz --ros-args -p use_sim_time:=true
+"${compose[@]}" run -d --no-deps --name "$viewer" gui \
+  rviz2 -d /workspace/rviz/s1_mapping.rviz --ros-args -p use_sim_time:=true
 if [[ "$manual" == manual ]]; then
   "${compose[@]}" run -d --no-deps --name "$controls" gui \
     python3 -u /workspace/scripts/s1_mapping_teleop.py "$layout" "/workspace/results/${out##*/}"
 fi
-"${compose[@]}" run --rm --no-deps --name "$mapping" -e "LAYOUT=$layout" -e "MAPPING_CONTROL=$manual" -v "$out:/mapping" dev   bash -c '
+# Expand process IDs and mapping parameters inside the dev container.
+# shellcheck disable=SC2016
+"${compose[@]}" run --rm --no-deps --name "$mapping" \
+  -e "LAYOUT=$layout" -e "MAPPING_CONTROL=$manual" -v "$out:/mapping" dev bash -c '
     set -eo pipefail
     source /workspace/ros2_ws/install/setup.bash
     timeout 90s ros2 topic echo --once /clock rosgraph_msgs/msg/Clock --qos-reliability best_effort >/dev/null
@@ -47,7 +51,8 @@ fi
     localization=$!
     ros2 launch capstone_safety safety.launch.py > /mapping/safety.log 2>&1 &
     safety=$!
-    ros2 launch slam_toolbox online_async_launch.py       slam_params_file:=/workspace/ml/localization/slam_humble.yaml > /mapping/slam.log 2>&1 &
+    ros2 launch slam_toolbox online_async_launch.py \
+      slam_params_file:=/workspace/ml/localization/slam_humble.yaml > /mapping/slam.log 2>&1 &
     slam=$!
     trap "kill -TERM $localization $safety $slam 2>/dev/null || true; wait || true" EXIT
     if [[ "$MAPPING_CONTROL" == manual ]]; then
