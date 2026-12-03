@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "repository": "https://github.com/Yazan-pyth/autonomous-robotics-masters-capstone-cpp-ru",
+  "commit": "98b304b0040341a587e7e271355dcaacd3fc7409",
+  "reviewed_on": "2026-12-04",
+  "access": "read-only",
+  "documents": [
+    {
+      "path": "docs/EXPERIMENTS.md",
+      "sha256": "b60250ee26aa1cb90dca2957037864e4dfd5d39162da986d41914b75afbec2b1",
+      "local_identical_normalized": false,
+      "diff_lines": 11
+    },
+    {
+      "path": "docs/GRADING.md",
+      "sha256": "a3623a04c42f6529dd800e83e2a8634e8e484e0e8d7bbc1d59f927b962802618",
+      "local_identical_normalized": false,
+      "diff_lines": 42
+    },
+    {
+      "path": "docs/INTERFACES.md",
+      "sha256": "5bf816453bb931c110798954e7e746a50b84041d568a51244e7701051a5c7473",
+      "local_identical_normalized": false,
+      "diff_lines": 53
+    },
+    {
+      "path": "projects/01_localization.md",
+      "sha256": "01aaa3ff0a4fb73594181efbc8942003d95a69dd03304302cd6a49ecac801b55",
+      "local_identical_normalized": true,
+      "diff_lines": 0
+    },
+    {
+      "path": "README.md",
+      "sha256": "6956a5d9a9b390f22aa2717ce75136b934b109433b78de856c03767628644f9a",
+      "local_identical_normalized": false,
+      "diff_lines": 265
+    },
+    {
+      "path": "templates/REPORT.md",
+      "sha256": "74ae5dc06cb8fa5fad87875d1871fb6b3eb734f114e1ed7fe772b17a1d9cf3bc",
+      "local_identical_normalized": false,
+      "diff_lines": 11
+    }
+  ],
+  "scope": "G1 component requirements; overall system and personal defence are distinct acceptance items"
+}

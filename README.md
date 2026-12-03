@@ -56,6 +56,10 @@ bash integration/g1_v1/course_smoke.sh mock
 
 Для работы над G1 см. [состояние объединённой версии и проверки](docs/G1_INTEGRATION.md)
 и [инструкцию воспроизведения A/B](ml/localization/g1_course_submission.md).
+Для `g1_prerelease` подготовлены [матрица шести задач](docs/g1/ACCEPTANCE.md),
+[PDF-отчёт](docs/reports/G1_REPORT.pdf), [редактируемый DOCX](docs/reports/G1_REPORT.docx)
+и [порядок показа](docs/g1/DEMONSTRATION.md). Источник исходного задания
+и свежие проверки зафиксированы по SHA в `docs/g1/`.
 Код оценки и демонстрации перенесён из `Mobile-robot`; большие записи,
 обученные модели и отчёт поставляются отдельно от Git.
 

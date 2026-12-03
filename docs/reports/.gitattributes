@@ -1,0 +1,4 @@
+# Generated documents and figures must retain their exact output hashes.
+*.pdf binary
+*.docx binary
+*.png binary

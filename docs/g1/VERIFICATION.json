@@ -1,0 +1,274 @@
+{
+  "schema_version": 1,
+  "checked_on_local_date": "2026-12-04",
+  "timezone": "Europe/Moscow",
+  "scope": "G1 technical component acceptance, not human defence or complete G1-G5 system grading",
+  "code": {
+    "commit": "e26a698d2a65e4a246dcc68da0c898483a69b197",
+    "tree": "9ace1d372014f14455afc14b567e66c0ab1fdcb1",
+    "source_commit": "ec589982e7fe2fa41a919ce4ca92efff7d718bec",
+    "snapshot_dirty": false,
+    "export_verified_against_git_blobs": 213
+  },
+  "upstream_requirement_commit": "98b304b0040341a587e7e271355dcaacd3fc7409",
+  "environment": {
+    "target": "Ubuntu 24.04 / ROS 2 Jazzy / C++17 / Docker Linux amd64",
+    "cpu": "Intel Core Ultra 7 265KF",
+    "logical_cpus": 20,
+    "clean_build_image_id": "sha256:1bb0a9cf1784aa588b9550a97e30168ed94df9c198f5a40cbe1f65f9aecb9756",
+    "clean_build_container_cpus": 4,
+    "clean_build_container_memory_limit_gib": 4,
+    "network": "none"
+  },
+  "clean_source": {
+    "isolated_export": true,
+    "readonly_mount": true,
+    "paths": [
+      "ros2_ws/src/capstone_localization",
+      "ros2_ws/src/capstone_benchmark",
+      "ros2_ws/src/capstone_mission",
+      "ros2_ws/src/capstone_sim/resource/tiago_base.urdf",
+      "integration/g1_v1",
+      "ml/localization",
+      "simulation/worlds",
+      "simulation/protos",
+      "simulation/webots_assets/projects/robots/pal_robotics/tiago_base/protos/TiagoBase.proto"
+    ],
+    "archive_sha256": "1fdad478aecaf08799d2115d3e804810aa51fc854255e485d47ed79df3742e17",
+    "verification_script": "docs/g1/CLEAN_VERIFICATION.sh",
+    "script_sha256": "7e0d211477653e88d206a765023bb44fb0b8cd04bc07bbbb45d14ffbb327ab12",
+    "command": "bash /validation/clean_verify.sh",
+    "exit_code": 0
+  },
+  "checks": {
+    "clean_build": {
+      "status": "pass",
+      "colcon_test_entries": 59,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0
+    },
+    "ml": {
+      "status": "pass",
+      "tests": 36,
+      "skipped": 3,
+      "skip_reason": "optional PDF/DOCX dependencies tested separately"
+    },
+    "integration": {
+      "status": "pass",
+      "tests": 20,
+      "skipped": 2,
+      "skip_reason": "opt-in nested Docker probes performed separately on host"
+    },
+    "demo_tools": {
+      "status": "pass",
+      "tests": 20
+    },
+    "mapping_tools": {
+      "status": "pass",
+      "tests": 6
+    },
+    "renderer": {
+      "status": "pass",
+      "tests": 7,
+      "pdf_pages": 11,
+      "author": "DarkDoll"
+    },
+    "contracts": {
+      "status": "pass",
+      "modes": [
+        "mock",
+        "real",
+        "replay"
+      ],
+      "topics": 10,
+      "tf_edges": 6
+    },
+    "replay": {
+      "status": "pass",
+      "episodes": 100,
+      "cpp_method_variant_runs": 420,
+      "strict_matrix_context": "docs/g1/evidence/evaluation-context.json",
+      "ate_unchanged_runs": 420,
+      "rpe_protocol": "exact t+1 s, explicit output gaps"
+    },
+    "training": {
+      "status": "pass",
+      "seed": 7,
+      "epoch_budget": 500,
+      "selected_epochs": [
+        43,
+        42
+      ],
+      "frozen_weights_replaced": false
+    },
+    "dataset": {
+      "status": "pass",
+      "files": 2956
+    },
+    "short_live_demo": {
+      "status": "pass",
+      "complete": true,
+      "failure": null,
+      "reached_goals": 2,
+      "sim_duration_s": 14.06,
+      "wall_duration_s": 16.294965505599976,
+      "methods": {
+        "A": {
+          "pose": [
+            0.7471371150104386,
+            0.30450974198139436,
+            1.5235231971137682
+          ],
+          "accepted": 166,
+          "fallback": 0
+        },
+        "B": {
+          "pose": [
+            0.7471069898785279,
+            0.3043505936668755,
+            1.5235552244235446
+          ],
+          "accepted": 166,
+          "fallback": 0
+        }
+      },
+      "scene": "frozen g1-test_0-nominal-06",
+      "rendering": "headless software Webots R2025a",
+      "scope": "current C++ localization overlaid on existing frozen demo simulator/safety image; short component demonstration, not full mission or SLAM pass"
+    },
+    "automated_review": {
+      "status": "pass",
+      "open_critical_or_important": 0
+    },
+    "human_edit": {
+      "status": "received",
+      "scope": "user conclusion wording; recorded verbatim in G1_EDITORIAL_CHANGES.md"
+    },
+    "external_human_review": {
+      "status": "not_claimed"
+    },
+    "whole_system_mission": {
+      "status": "outside_this_component_acceptance"
+    }
+  },
+  "limitations": [
+    "Historical mapping tour required manual continuation; retained map is not an uninterrupted autonomous mission pass.",
+    "Full historical mapping graphs/logs remain external local artifacts with hashes; they have not been publicly published for the group.",
+    "First cleanup verification failed; later complete attached run passed. Failed attempts and test RED evidence remain in cache.",
+    "Legacy GT interpolation bracket is 200 ms; new benchmark uses 40 ms. Output continuity bound is 200 ms.",
+    "Runtime profile uses synthetic inputs with concurrent clean verification, not an isolated hardware speed limit.",
+    "DOCX is editable; physical pagination in Word was not measured, and DejaVu Sans must be installed.",
+    "Personal roles, peer review and full-system C0-C6 acceptance require real participants; no signatures were invented."
+  ],
+  "artifacts": [
+    {
+      "path": ".cache/g1-prerelease-20261204/clean-verification-passed.log",
+      "sha256": "6ecad9c292f28e4cb5c5a033d826e61af21294a8b876d12ca33378a2d3311173",
+      "size_bytes": 103802,
+      "role": "clean_source_build_and_checks"
+    },
+    {
+      "path": ".cache/g1-prerelease-20261204/course-smoke-final.log",
+      "sha256": "4e45c72033ba2a76b99200140ac0bacbb241fe048b7eb2f388aa53059076d208",
+      "size_bytes": 18414,
+      "role": "attached_smoke_success"
+    },
+    {
+      "path": ".cache/g1-prerelease-20261204/course-smoke.log",
+      "sha256": "70658d15976c2cfe57bedb8719333e2b399c06e8b729cb7de1415979c5f256c6",
+      "size_bytes": 5844,
+      "role": "retained_unsuccessful_cleanup_check"
+    },
+    {
+      "path": ".cache/g1-prerelease-20261204/full-replay.log",
+      "sha256": "0512ef4a5598c65033708887aabcdc8e749f42c5669d0e69329d5375484d6150",
+      "size_bytes": 814,
+      "role": "new_420_cpp_replays"
+    },
+    {
+      "path": ".cache/g1-prerelease-20261204/metrics-tests/green-benchmark-full.log",
+      "sha256": "5041534994ae702d313c7c16848098636e9768c177cc404a3b3b284ed686d68d",
+      "size_bytes": 756,
+      "role": "benchmark_suite"
+    },
+    {
+      "path": ".cache/g1-prerelease-20261204/metrics-tests/course-guarded-results-final/evaluation-context.json",
+      "sha256": "9d9beed88c8daa937bef2355dc883d6ae32a209460711f1062de512648ca4d71",
+      "size_bytes": 661,
+      "role": "strict_matrix_validation"
+    },
+    {
+      "path": ".cache/g1-prerelease-20261204/training/comparison.json",
+      "sha256": "24d96be370718f759720d8450a1be6f4e4dfce8e835dc1ad8aa63b4636613539",
+      "size_bytes": 2737,
+      "role": "train_validation_only_reproduction"
+    },
+    {
+      "path": ".cache/g1-prerelease-20261204/dataset-verification.json",
+      "sha256": "4dade50c74f63c18a9abb35756276a3ba1ad316aa8836a7834a503e10d30cfd5",
+      "size_bytes": 190,
+      "role": "all_2956_file_hashes"
+    },
+    {
+      "path": ".cache/g1-prerelease-20261204/runtime-final/A.json",
+      "sha256": "ea78b951aaf744d0ba3355a9d4f6cdffa8e0697cf8c3ef43c3316707990be9ec",
+      "size_bytes": 7667,
+      "role": "classical_cpp_runtime_metrics"
+    },
+    {
+      "path": ".cache/g1-prerelease-20261204/runtime-final/B.json",
+      "sha256": "b09c8e638f51bbc2e81b7c203b73ead9c8f96b66aabcf3cced2e095e939cd25f",
+      "size_bytes": 8280,
+      "role": "learned_cpp_runtime_metrics"
+    },
+    {
+      "path": ".cache/g1-prerelease-20261204/runtime-final/A-process-status.txt",
+      "sha256": "9d9d943c32fca9e5ebe923c22ad5a79b20de8c25ccd2ef7255d1df54bdfcea0d",
+      "size_bytes": 1421,
+      "role": "whole_node_memory_classical"
+    },
+    {
+      "path": ".cache/g1-prerelease-20261204/runtime-final/B-process-status.txt",
+      "sha256": "8fcd8f496be50e2aebade77a4d659116c0e07ae718e3afa6ff24b58cecb7404b",
+      "size_bytes": 1421,
+      "role": "whole_node_memory_learned"
+    },
+    {
+      "path": ".cache/g1-prerelease-20261204/map-audit.json",
+      "sha256": "c1deb17245fc7cd936131d24e30898373c3758842f4b1b8ce78d63812dbeddf7",
+      "size_bytes": 2648,
+      "role": "developer_reachable_center_map_audit"
+    },
+    {
+      "path": ".cache/g1-prerelease-20261204/map-nav2.json",
+      "sha256": "e6c25c1c8834df7f82b9c13902115c679b4d9fe2c7f4f8bfc6d7710d5091fea7",
+      "size_bytes": 191,
+      "role": "actual_nav2_mapio_load"
+    },
+    {
+      "path": ".cache/g1-prerelease-20261204/live-demo/summary.json",
+      "sha256": "3187b0a263b1d58346c517318064107ad5a80081bf43865ba2f4dfcdb7a29a01",
+      "size_bytes": 769,
+      "role": "current_short_webots_demo"
+    },
+    {
+      "path": ".cache/g1-prerelease-20261204/finalreview.md",
+      "sha256": "118a7ab2fd05fa742487c58ed6b9fbb22f4763dee7ec71478b4b18c40f3440ba",
+      "size_bytes": 11322,
+      "role": "independent_automated_review"
+    },
+    {
+      "path": ".cache/g1-prerelease-20261204/reports-release/rendering-manifest.json",
+      "sha256": "afc8682237b57090d036c98af304c1989c3c3770af057d49ffa283a9798741c4",
+      "size_bytes": 1947,
+      "role": "report_renderer_provenance"
+    },
+    {
+      "path": ".cache/g1-prerelease-20261204/artifact-availability.json",
+      "sha256": "feda4244451de21412b5c8da254b1d498a4a482a070dea202be24e9770f1a31b",
+      "size_bytes": 3205,
+      "role": "public_dataset_release_availability"
+    }
+  ]
+}

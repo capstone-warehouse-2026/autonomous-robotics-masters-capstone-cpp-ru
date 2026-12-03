@@ -7,7 +7,10 @@
 
 ## Что входит в комплект
 
-- Отчёт `G1_итоговый_отчёт_к_сдаче.pdf` на 10 страницах.
+- Исторический отчёт `G1_итоговый_отчёт_к_сдаче.pdf` на 10 страницах.
+  Новый [исходник отчёта](../../docs/reports/G1_REPORT.md),
+  [авторские и редакторские правки](../../docs/reports/G1_EDITORIAL_CHANGES.md)
+  и [матрица приёмки](../../docs/g1/ACCEPTANCE.md) относятся к `g1_prerelease`.
 - Архив `g1_hw1_replay.tar.zst`. В нём 100 парных отложенных эпизодов,
   по 10 маршрутов на каждом из двух вариантов каждого сценария. Исходная
   траектория при пропуске датчика служит контролем того же эпизода.
@@ -20,16 +23,21 @@
 
 ## Проверка из чистой копии
 
-Приведённые ниже команды используют дополнительный локальный скрипт
-`integration/g1_v1/evaluate_course.sh`, который в этот коммит не включён.
-Самостоятельный Python-интерфейс оценки находится в `course_evaluate.py`.
+Команды используют включённый в поставку
+`integration/g1_v1/evaluate_course.sh`. Он каждый раз собирает текущий
+минимальный снимок исходников, фиксирует image ID и разделяет контейнеры
+build, inference и scoring. В inference не монтируются весь checkout,
+родительский dataset и GT; расположение bundle внутри `.cache` этого не
+меняет. Самостоятельный Python-интерфейс — `course_evaluate.py`.
 
 Нужны x86-64, Docker Compose и образ разработки курса с Ubuntu 24.04 /
 ROS 2 Jazzy. Для архива нужен zstd. Проверенный запуск использовал CPU без GPU.
 При пользовательском Docker задайте адрес сокета текущего пользователя.
 
 ```bash
-export DOCKER_HOST="unix:///run/user/$(id -u)/docker.sock"
+# Используйте уже настроенный Docker context.
+# Только для rootless Linux, если контекст не настроен:
+# export DOCKER_HOST="unix:///run/user/$(id -u)/docker.sock"
 tar --zstd -xf /path/to/g1_hw1_replay.tar.zst
 dataset="$(realpath bundle)"
 (cd "$dataset" && sha256sum --quiet -c SHA256SUMS)

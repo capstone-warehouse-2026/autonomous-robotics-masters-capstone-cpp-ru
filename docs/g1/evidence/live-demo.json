@@ -1,0 +1,30 @@
+{
+  "complete": true,
+  "failure": null,
+  "reached_goals": 2,
+  "sim_duration_s": 14.06,
+  "wall_duration_s": 16.294965505599976,
+  "methods": {
+    "A": {
+      "pose": [
+        0.7471371150104386,
+        0.30450974198139436,
+        1.5235231971137682
+      ],
+      "accepted": 166,
+      "fallback": 0
+    },
+    "B": {
+      "pose": [
+        0.7471069898785279,
+        0.3043505936668755,
+        1.5235552244235446
+      ],
+      "accepted": 166,
+      "fallback": 0
+    }
+  },
+  "scene": "frozen g1-test_0-nominal-06",
+  "rendering": "headless software Webots R2025a",
+  "scope": "current C++ localization overlaid on existing frozen demo simulator/safety image; short component demonstration, not full mission or SLAM pass"
+}

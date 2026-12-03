@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "author": "DarkDoll",
+  "source": {
+    "path": "C:\\Users\\maksk\\Documents\\autonomous-robotics-masters-capstone-cpp-ru\\docs\\reports\\G1_REPORT.md",
+    "sha256": "16dd1687402ed05bf7167d08068b87df24c689fee78ab68e726e5fa5566bbdff"
+  },
+  "renderer_sha256": "73017a7776a3e4bcfa0237e4f7c8752ef6927127bd6d85ab029c46e02fcb557e",
+  "logical_pages": 11,
+  "pdf_pages": 11,
+  "docx_logical_pages": 11,
+  "docx_physical_pages": null,
+  "docx_pagination_note": "Editable DOCX contains explicit page breaks; Word/LibreOffice pagination was not measured.",
+  "docx_font_note": "The editable document requests DejaVu Sans; install that font when opening it. Fonts are not embedded in DOCX.",
+  "fonts": [
+    {
+      "path": ".cache\\g1-prerelease-20261204\\report-fonts\\DejaVuSans.ttf",
+      "sha256": "ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280"
+    },
+    {
+      "path": ".cache\\g1-prerelease-20261204\\report-fonts\\DejaVuSans-Bold.ttf",
+      "sha256": "5c1247acef7f2b8522a31742c76d6adcb5569bacc0be7ceaa4dc39dd252ce895"
+    }
+  ],
+  "dependencies": {
+    "reportlab": "4.5.1",
+    "python-docx": "1.2.0",
+    "pypdf": "6.21.4",
+    "Pillow": "12.3.0"
+  },
+  "images": [
+    {
+      "path": "figures/g1-learning-curves.png",
+      "sha256": "87f78eddec167fc5b26366254505e0d93257281d851f18022d57ec265f56959a",
+      "size_bytes": 73060
+    },
+    {
+      "path": "figures/g1-paired-ci.png",
+      "sha256": "323ba9f57d94896f51de180331f8f3d38f0e10bbe0c5537b721ccb691d2be1d3",
+      "size_bytes": 41905
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "G1_REPORT.pdf",
+      "sha256": "6b7488308ee18e7976b84b498ebb8664aafe6386da395846f0eadcc2da515501",
+      "size_bytes": 211883
+    },
+    {
+      "path": "G1_REPORT.docx",
+      "sha256": "52b4e287e9a62d029f6969531307b52c7057f4392a785c1046fd0debd234972f",
+      "size_bytes": 160594
+    }
+  ]
+}
