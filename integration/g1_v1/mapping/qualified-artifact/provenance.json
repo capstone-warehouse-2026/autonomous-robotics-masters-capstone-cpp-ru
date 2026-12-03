@@ -193,31 +193,46 @@
         "path": "qualified-final-map.yaml",
         "sha256": "58db2f465525507ade3b48d8d526a36850064964c1d644493ff69558c3a5862c",
         "size_bytes": 142,
-        "origin": ".cache/g1-mapping-ab/20261130-012259-fast-2x-strict/qualified-final-map.yaml"
+        "origin": ".cache/g1-mapping-ab/20261130-012259-fast-2x-strict/qualified-final-map.yaml",
+        "source_sha256": "58db2f465525507ade3b48d8d526a36850064964c1d644493ff69558c3a5862c",
+        "source_size_bytes": 142,
+        "packaging_transform": "none"
       },
       {
         "path": "qualified-final-map.pgm",
         "sha256": "ce69c563235afa5da9cf509a22109a16c002bf7d4b18757a76fd48e4eb0158bc",
         "size_bytes": 174917,
-        "origin": ".cache/g1-mapping-ab/20261130-012259-fast-2x-strict/qualified-final-map.pgm"
+        "origin": ".cache/g1-mapping-ab/20261130-012259-fast-2x-strict/qualified-final-map.pgm",
+        "source_sha256": "ce69c563235afa5da9cf509a22109a16c002bf7d4b18757a76fd48e4eb0158bc",
+        "source_size_bytes": 174917,
+        "packaging_transform": "none"
       },
       {
         "path": "slam.yaml",
-        "sha256": "d8b89038257d655136e11748e09c787669613ae2bdef1a5f02979400a055de25",
-        "size_bytes": 1924,
-        "origin": ".cache/g1-mapping-ab/20261130-012259-fast-2x-strict/slam.yaml"
+        "sha256": "196548ac398dfd84c6d465422388f680fdc7a122c3baa3677bf994a45f6cd03d",
+        "size_bytes": 1867,
+        "origin": ".cache/g1-mapping-ab/20261130-012259-fast-2x-strict/slam.yaml",
+        "source_sha256": "d8b89038257d655136e11748e09c787669613ae2bdef1a5f02979400a055de25",
+        "source_size_bytes": 1924,
+        "packaging_transform": "CRLF to LF only"
       },
       {
         "path": "route.json",
-        "sha256": "15ade005446e44eeffdc0556e4eff79b1b7ae48c38cb29c5bc1be206a9a77ba9",
-        "size_bytes": 12206,
-        "origin": ".cache/g1-mapping-ab/20261130-012259-fast-2x-strict/route.json"
+        "sha256": "3622e566812a4e4a5c68090f5460be92f60cdc5a5d2af038f70c74f9f3e4d85e",
+        "size_bytes": 11413,
+        "origin": ".cache/g1-mapping-ab/20261130-012259-fast-2x-strict/route.json",
+        "source_sha256": "15ade005446e44eeffdc0556e4eff79b1b7ae48c38cb29c5bc1be206a9a77ba9",
+        "source_size_bytes": 12206,
+        "packaging_transform": "CRLF to LF only"
       },
       {
         "path": "route-continuation.json",
-        "sha256": "d5aed2db408ef2885935c4700355326f150bc3d238816af1c86ce162d3818754",
-        "size_bytes": 1609,
-        "origin": ".cache/g1-mapping-ab/20261130-012259-fast-2x-strict/route-continuation.json"
+        "sha256": "7037cd6a550447fe55da15b32424efaf551fbf527f4ebd6f30327569a66ce5e9",
+        "size_bytes": 1507,
+        "origin": ".cache/g1-mapping-ab/20261130-012259-fast-2x-strict/route-continuation.json",
+        "source_sha256": "d5aed2db408ef2885935c4700355326f150bc3d238816af1c86ce162d3818754",
+        "source_size_bytes": 1609,
+        "packaging_transform": "CRLF to LF only"
       }
     ],
     "large_graphs_outside_git": [

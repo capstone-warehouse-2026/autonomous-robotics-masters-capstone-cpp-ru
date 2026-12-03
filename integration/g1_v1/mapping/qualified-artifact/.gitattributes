@@ -1,6 +1,0 @@
-# Preserve the exact historical artifact bytes and their recorded SHA-256.
-qualified-final-map.pgm -text
-qualified-final-map.yaml -text
-slam.yaml -text
-route.json -text
-route-continuation.json -text
