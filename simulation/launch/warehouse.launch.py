@@ -80,10 +80,30 @@ def generate_launch_description():
         ],
         respawn=False,
     )
+    actions = []
+    if os.environ.get('S2_CROSSING') == '1':
+        crossing = launch.actions.ExecuteProcess(
+            cmd=[os.path.join(os.environ['WEBOTS_HOME'], 'webots-controller'),
+                 '--robot-name=s2_crossing',
+                 '/opt/capstone/simulation/controllers/s2_crossing/s2_crossing.py'],
+            output='screen',
+            name='s2_crossing_controller',
+        )
+        actions.extend([
+            launch.actions.RegisterEventHandler(
+                launch.event_handlers.OnProcessExit(
+                    target_action=crossing,
+                    on_exit=lambda event, context: None if context.is_shutdown else
+                    _fail(f'S2 controller exited with code {event.returncode}'),
+                )
+            ),
+            crossing,
+        ])
     return launch.LaunchDescription([
         webots,
         webots._supervisor,
         robot_driver,
+        *actions,
         launch.actions.RegisterEventHandler(
             launch.event_handlers.OnProcessIO(
                 target_action=webots, on_stdout=_on_webots_output, on_stderr=_on_webots_output)

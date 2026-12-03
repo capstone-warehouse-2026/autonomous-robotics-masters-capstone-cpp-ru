@@ -84,6 +84,29 @@ def make_jobs(scenario_seed):
     return jobs
 
 
+def write_episodes(layout_id, first_seed, stations):
+    episodes = []
+    signatures = set()
+    for index in range(10):
+        episode_id = f"s1-{layout_id}-{index + 1:02}"
+        seed = first_seed + index
+        jobs = make_jobs(seed)
+        signature = tuple(job["dropoff"] for job in jobs)
+        if signature in signatures:
+            raise ValueError(f"duplicate workload in {episode_id}")
+        signatures.add(signature)
+        path = EPISODE_DIR / f"{episode_id}.json"
+        json_file(path, {
+            "schema_version": 1, "episode_id": episode_id, "split": "test",
+            "family": "static_warehouse", "layout_id": layout_id, "seed": seed,
+            "horizon": 300, "initial_station": "station_0",
+            "stations": stations,
+            "jobs": jobs,
+        })
+        episodes.append({"path": relative(path), "sha256": sha256(path)})
+    return episodes
+
+
 def main():
     template = (WORLD_DIR / "warehouse.wbt").read_text()
     arena = dict(top_level_nodes(template)[1])["RectangleArena"]
@@ -122,29 +145,14 @@ def main():
         else:
             map_yaml = write_map(map_path, half_x, half_y, rects, sites[0])
             map_source = "geometry_reference_pending_slam_comparison"
-        episodes = []
-        signatures = set()
-        for index in range(10):
-            episode_id = f"s1-{layout_id}-{index + 1:02}"
-            seed = 2000 + 10 * (info["layout_seed"] - 2000) + index
-            jobs = make_jobs(seed)
-            signature = tuple(job["dropoff"] for job in jobs)
-            if signature in signatures:
-                raise ValueError(f"duplicate workload in {episode_id}")
-            signatures.add(signature)
-            path = EPISODE_DIR / f"{episode_id}.json"
-            json_file(path, {
-                "schema_version": 1, "episode_id": episode_id, "split": "test",
-                "family": "static_warehouse", "layout_id": layout_id, "seed": seed,
-                "horizon": 300, "initial_station": "station_0",
-                "stations": [
-                    {"id": f"station_{k}", "x": round(sx - x, 4),
-                     "y": round(sy - y, 4), "yaw": 0.0}
-                    for k, (sx, sy) in enumerate(sites)
-                ],
-                "jobs": jobs,
-            })
-            episodes.append({"path": relative(path), "sha256": sha256(path)})
+        stations = [
+            {"id": f"station_{k}", "x": round(sx - x, 4),
+             "y": round(sy - y, 4), "yaw": 0.0}
+            for k, (sx, sy) in enumerate(sites)
+        ]
+        episodes = write_episodes(
+            layout_id, 2000 + 10 * (info["layout_seed"] - 2000), stations,
+        )
         catalog[layout_id] = {
             "layout_seed": info["layout_seed"], "spawn_world_xy_yaw": [x, y, 0.0],
             "station_row_clearance_m": round(clearance, 3),
@@ -153,6 +161,18 @@ def main():
             "map": relative(map_yaml), "map_sha256": sha256(map_yaml),
             "occupancy_sha256": sha256(map_path), "episodes": episodes,
         }
+    world_path = WORLD_DIR / "warehouse.wbt"
+    map_yaml = MAP_DIR.parent / "warehouse-map.yaml"
+    stations = [{"id": f"station_{k}", "x": float(k), "y": 0.0, "yaw": 0.0}
+                for k in range(4)]
+    catalog["original"] = {
+        "spawn_world_xy_yaw": [-8.0, 0.0, 0.0],
+        "map_source": "slam_toolbox",
+        "world": relative(world_path), "world_sha256": sha256(world_path),
+        "map": relative(map_yaml), "map_sha256": sha256(map_yaml),
+        "occupancy_sha256": sha256(map_yaml.with_suffix(".pgm")),
+        "episodes": write_episodes("original", 2020, stations),
+    }
     json_file(EPISODE_DIR / "catalog.json", catalog)
 
 

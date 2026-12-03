@@ -316,6 +316,13 @@ class GroundTruth : public webots_ros2_driver::PluginInterface {
     if (robot_ == nullptr) {
       throw std::runtime_error("GroundTruth: no Supervisor node for TIAGo");
     }
+    if (const char *path = std::getenv("CAPSTONE_PHYSICAL_CSV")) {
+      physical_.open(path);
+      if (!physical_) {
+        throw std::runtime_error("GroundTruth: cannot open physical evidence CSV");
+      }
+      physical_ << "sim_time,world_x,world_y,distance_m,collision_count\n";
+    }
     publisher_ = node->create_publisher<nav_msgs::msg::Odometry>("/evaluation/ground_truth", rclcpp::QoS(10));
     message_.header.frame_id = "map";
     message_.child_frame_id = "base_link";
@@ -323,6 +330,19 @@ class GroundTruth : public webots_ros2_driver::PluginInterface {
 
   void step() override {
     const int64_t now = simulation_time_ns();
+    if (physical_.is_open()) {
+      int point_count = 0;
+      const auto *points = wb_supervisor_node_get_contact_points(robot_, true, &point_count);
+      bool contact = false;
+      for (int index = 0; index < point_count; ++index) {
+        // As in capstone_webots_bridge, the floor and wheel support are below 4 cm.
+        contact = contact || points[index].point[2] > 0.04;
+      }
+      if (contact && !in_contact_) {
+        ++collision_count_;
+      }
+      in_contact_ = contact;
+    }
     if (!last_ || now < *last_ || now - *last_ >= motion_period_ms * ns_per_ms) {
       last_ = now;
       const double *position = wb_supervisor_node_get_position(robot_);
@@ -354,11 +374,29 @@ class GroundTruth : public webots_ros2_driver::PluginInterface {
       twist.angular.x = angular.x();
       twist.angular.y = angular.y();
       twist.angular.z = angular.z();
+      if (physical_.is_open()) {
+        if (have_previous_position_) {
+          distance_m_ += std::hypot(position[0] - previous_x_, position[1] - previous_y_);
+        }
+        previous_x_ = position[0];
+        previous_y_ = position[1];
+        have_previous_position_ = true;
+        physical_ << now / 1e9 << ',' << previous_x_ << ',' << previous_y_ << ','
+                  << distance_m_ << ',' << collision_count_ << '\n';
+        physical_.flush();
+      }
       publisher_->publish(message_);
     }
   }
 
  private:
+  std::ofstream physical_;
+  std::size_t collision_count_ = 0;
+  double distance_m_ = 0.0;
+  double previous_x_ = 0.0;
+  double previous_y_ = 0.0;
+  bool have_previous_position_ = false;
+  bool in_contact_ = false;
   WbNodeRef robot_ = nullptr;
   std::optional<int64_t> last_;
   nav_msgs::msg::Odometry message_;
