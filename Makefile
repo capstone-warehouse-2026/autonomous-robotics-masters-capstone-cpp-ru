@@ -323,3 +323,27 @@ scenario-s2-gui: ## Графический разработческий S2 на 
 .PHONY: scenario-s1-s2-series-gui
 scenario-s1-s2-series-gui: ## Запустить полный графический набор S1/S2 в C0–C6 и обновлять отчёт
 	python3 scripts/run_s1_series.py --families S1 S2 --out results/s1-s2-series
+
+.PHONY: g3-demo-sim g3-demo-sim-gui g3-demo-offline g3-report-plots
+g3-demo-sim: ## G3: запустить 2 headless-симуляции (C0 classical vs C3 learned) на одном эпизоде
+	bash scripts/run_g3_demo.sh --headless
+
+g3-demo-sim-gui: ## G3: запустить 2 графические симуляции Webots+RViz (C0 classical vs C3 learned)
+	bash scripts/run_g3_demo.sh --gui
+
+g3-demo-offline: dev-image ## G3: тесты, C++ бенчмарк A vs B и replay-сравнение на фикстуре
+	$(MAKE) test PKG=capstone_planning
+	$(DEV_RUN) '$(DEV_ENV) && mkdir -p /workspace/results/g3-release && \
+		ros2 run capstone_planning planning_benchmark 100 \
+			--model /workspace/ros2_ws/src/capstone_planning/models/planning_cost.onnx \
+			--threads 1 --csv /workspace/results/g3-release/benchmark_scenarios.csv && \
+		ros2 run capstone_planning planning_replay \
+			/workspace/ros2_ws/src/capstone_planning/fixtures/warehouse_replay \
+			/workspace/results/g3-release/replay_classical.txt classical && \
+		ros2 run capstone_planning planning_replay \
+			/workspace/ros2_ws/src/capstone_planning/fixtures/warehouse_replay \
+			/workspace/results/g3-release/replay_learned.txt learned \
+			/workspace/ros2_ws/src/capstone_planning/models/planning_cost.onnx'
+
+g3-report-plots: ## G3: перегенерировать графики отчёта из CSV и JSON результатов
+	python3 scripts/plot_g3_results.py

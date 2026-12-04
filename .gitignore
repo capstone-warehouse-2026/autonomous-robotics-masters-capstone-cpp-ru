@@ -17,7 +17,9 @@ __pycache__/
 *.pt
 *.pth
 *.zip
-results/
+results/*
+!results/g3-release/
+!results/g3-release/**
 .DS_Store
 .cache/
 simulation/worlds/.*.wbproj

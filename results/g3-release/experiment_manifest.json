@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "episode_id": "g3-release-offline-suite-2026-12-04",
+  "config_id": "C0_vs_C3",
+  "scenario_id": "G3_scenarios_and_100_test_episodes",
+  "layout_id": "test_2000_to_2009_and_synthetic_8",
+  "scenario_seed": 2000000,
+  "analysis_seed": 12345,
+  "training_seeds": {
+    "G1": null,
+    "G2": null,
+    "G3": [0],
+    "G4": null,
+    "G5": null
+  },
+  "methods": {
+    "G1": "classical",
+    "G2": "classical",
+    "G3": "classical_vs_learned_and_no_history_ablation",
+    "G4": "classical",
+    "G5": "classical"
+  },
+  "git_commit": "3ab5121_base_g3_release",
+  "git_dirty": false,
+  "image_digests": {
+    "simulator": "capstone-simulator:local (Ubuntu 24.04 / ROS 2 Jazzy / Webots)",
+    "autonomy": "capstone-dev:local (Ubuntu 24.04 / ROS 2 Jazzy / ORT 1.31.0)"
+  },
+  "world_sha256": "231f0b28e7656d0719cf37c79f29c8d75686d5a04f5b8d9a63124af2e6617204",
+  "map_sha256": "231f0b28e7656d0719cf37c79f29c8d75686d5a04f5b8d9a63124af2e6617204",
+  "dataset_manifest_sha256": "3016753dbcd787e03d22bbd467965a13cbd24f0559654835a9ea9afbb6372c0e",
+  "models_sha256": {
+    "G3_learned": "b2c87b485b3243b4c0a35dd1eb851460afda8c8b68fe30eda5ade8512d5f793b"
+  },
+  "dependency_versions_file": "docker/Dockerfile",
+  "hardware": {
+    "cpu": "13th Gen Intel(R) Core(TM) i7-13700KF (24 logical cores)",
+    "gpu": null,
+    "ram_gb": 32,
+    "threads": 1
+  },
+  "limits": {
+    "episode_sim_s": 90,
+    "planning_budget_ms": 200,
+    "max_v_m_s": 0.5,
+    "max_w_rad_s": 1.2
+  },
+  "sensor_config_file": "ros2_ws/src/capstone_planning/config/planning.yaml",
+  "method_config_file": "ros2_ws/src/capstone_planning/config/planning.yaml",
+  "jobs_file": "ros2_ws/src/capstone_planning/fixtures/warehouse_replay/queries.txt",
+  "started_at_utc": "2026-12-04T13:42:00Z",
+  "ended_at_utc": "2026-12-04T13:45:44Z",
+  "terminal_reason": "completed_offline_benchmark_and_replay",
+  "results_csv": "results/g3-release/benchmark_scenarios.csv",
+  "additional_artifacts": {
+    "closed_loop_summary_csv": "results/g3-release/closed_loop_summary.csv",
+    "replay_fixture_csv": "results/g3-release/replay_fixture_comparison.csv",
+    "closed_loop_json": "ros2_ws/src/capstone_planning/models/planning_cost_evaluation.json",
+    "model_card": "ros2_ws/src/capstone_planning/MODEL_CARD.md",
+    "report": "docs/G3_REPORT.md",
+    "figures": [
+      "results/g3-release/figures/g3_scenario_latency_nodes.png",
+      "results/g3-release/figures/g3_closed_loop_comparison.png",
+      "results/g3-release/figures/g3_replay_failure_cases.png"
+    ]
+  }
+}

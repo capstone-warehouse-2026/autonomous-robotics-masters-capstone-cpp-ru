@@ -1,0 +1,12 @@
+{
+  "layout_seed": 2000,
+  "episode_seed": 2000000,
+  "t0_step": 200,
+  "observer": [
+    9.100000381469727,
+    -5.699999809265137
+  ],
+  "queries": 12,
+  "split": "test",
+  "description": "Deterministic unseen test warehouse episode (layout 2000, seed 2000000) for G3 planning_replay A vs B verification."
+}

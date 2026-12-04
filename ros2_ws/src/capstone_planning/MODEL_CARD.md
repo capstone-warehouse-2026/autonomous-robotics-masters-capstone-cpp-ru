@@ -1,0 +1,65 @@
+# Model card — G3 (`g3_learned_cost` / `CostNet`)
+
+Сокращения раскрыты при первом употреблении; [полный словарь терминов](../../docs/GLOSSARY.md).
+
+- **Название, owner, версия, artifact URL и SHA256:**
+  - Название: `g3_learned_cost` (`CostNet`, width=16)
+  - Owner: группа G3 (`<ФИО / @github_login>`)
+  - Версия: `g3/release` (v1.0)
+  - Artifact: `ros2_ws/src/capstone_planning/models/planning_cost.onnx` (61 594 байт; метаданные: `models/planning_cost.json`)
+  - SHA256: `b2c87b485b3243b4c0a35dd1eb851460afda8c8b68fe30eda5ade8512d5f793b`
+- **Назначение, ограничения/OOD и classical fallback:**
+  - Прогнозирует неотрицательную дополнительную стоимость проходимости (ожидаемую задержку на метр пути, `[0, 10]`) для A\* планировщика в клетках 0.2 м.
+  - Заменяет эвристический член наблюдаемой занятости метода A, сохраняя **единую hard collision mask** (`robot_radius 0.272 м + margin 0.05 м = 0.322 м`), нижнюю границу стоимости 1.0 и допустимость octile-эвристики.
+  - **OOD (Out of Distribution — данные вне обучающего распределения):** обучена на синтетическом складе (`ml/planning/sim.py`, кинематический контроллер, 6–14 агентов); при переносе в Webots с MPC G4 возможно смещение домена. Модель не получает будущих траекторий агентов и не прогнозирует задержки за пределами 3-секундной истории.
+  - **Classical fallback:** при отсутствии файла модели, несоответствии метаданных/формы тензора, ошибке инференса ONNX Runtime, а также при появлении `NaN`/`Inf` или отрицательного выхода узел автоматически переключается на стоимость метода A для данного запроса, увеличивает счётчик `learned_fallbacks` и публикует причину в `/diagnostics`.
+- **Architecture, число параметров, precision, ONNX opset / runtime version:**
+  - Полностью свёрточная сеть `CostNet`: 5 свёрток 3 × 3 с dilation `(1, 2, 4, 8, 1)` (рецептивное поле ≈ 6 м в координатах 0.2 м), ширина 16 каналов, активации SiLU/ReLU, выходная активация `Softplus` (неотрицательный выход).
+  - Число параметров: **10 177** (FP32).
+  - Формат: ONNX opset **18** (`external_data=False`, динамические оси `height`, `width`), метаданные встроены в `metadata_props`.
+  - C++ runtime: ONNX Runtime **1.31.0** (`docker/vendor/onnxruntime-linux-x64-1.31.0.tar.gz`, CPU execution provider, 1 поток).
+- **Training code commit, dependencies, все training seeds и compute budget:**
+  - Код обучения: `ml/planning/train.py`, `ml/planning/model.py`, `ml/planning/sim.py`, `ml/planning/dataset.py` (базовый коммит `366bc45`, влит в `main` `3ab5121`).
+  - Зависимости: Python 3.12, PyTorch, ONNX, NumPy (`docker/Dockerfile`, профиль `train`).
+  - Training seed: `seed = 0` (один model seed — соответствует минимуму для G1–G3 по `docs/EXPERIMENTS.md`; разброс между training seeds не оценивался и указан в ограничениях).
+  - Бюджет: генерация датасета ~25 мин на 4 ядрах CPU (`make g3-dataset`), обучение 60 эпох (AdamW `lr=1e-3`, `weight_decay=1e-4`, CosineAnnealingLR, batch size 16, 8 аугментаций D4).
+- **Train/validation/test manifests, licenses и подтверждение отсутствия leakage:**
+  - Разбиение зафиксировано в `ml/planning/splits.json` (SHA256: `3016753dbcd787e03d22bbd467965a13cbd24f0559654835a9ea9afbb6372c0e`):
+    - `train`: планировки `0–39` × 10 эпизодов = **400** эпизодов;
+    - `val`: планировки `1000–1009` × 10 эпизодов = **100** эпизодов;
+    - `test`: планировки `2000–2009` × 10 эпизодов = **100** эпизодов.
+  - Планировки и семена эпизодов (`episode_seed = layout_seed * 1000 + k`) строго не пересекаются между train/val/test; тестовые планировки не использовались ни при обучении, ни при выборе чекпойнта, ни при расчёте `unobserved_prior`.
+  - Лицензия данных и кода: MIT (репозиторий проекта).
+- **Input names/order/shapes/units, frames, normalization, missing-value policy:**
+  - Имя входа: `input`, форма `[1, 6, H, W]` (`float32`), где `H = ceil(height / 4)`, `W = ceil(width / 4)` — усреднение долей занятых клеток 0.05 м в блоках 4 × 4 (0.2 м), система координат `map`.
+  - Порядок каналов: `[static, observed_t-0, observed_t-1, observed_t-2, observed_t-3, observed_mask]`, значения в `[0.0, 1.0]`.
+  - Пропущенные кадры истории (старт эпизода, сброс времени, режим `--no-history`): заполняются нулями. Неизвестные клетки `/map` кодируются как занятые в канале `static`.
+- **Output names/shapes/ranges, postprocessing, confidence и NaN handling:**
+  - Имя выхода: `extra_cost`, форма `[1, 1, H, W]` (`float32`), единицы — дополнительная стоимость на метр (`>= 0`).
+  - Постобработка (`extra_cost_from_output` в `src/learned_cost.cpp`): в наблюдаемой области берётся значение блока, ограниченное `[0.0, 10.0]`; вне наблюдаемой области подставляется фиксированный prior **`0.145025`** (взвешенное среднее обучающих меток вне окна наблюдения).
+  - Любое `NaN`/`Inf`, отрицательное значение или неверная размерность вызывает `std::runtime_error` и мгновенный fallback на классическую стоимость A.
+- **Loss/reward, optimizer, stopping criterion, validation-only checkpoint selection:**
+  - Функция потерь: взвешенная MSE (Mean Squared Error — среднеквадратическая ошибка) по размеченным клеткам, вес = `min(length_m, 2.0)` (минимизатор MSE — математическое ожидание задержки, корректное для аддитивной стоимости пути; L1/Huber схлопываются к медиане 0).
+  - Оптимизатор: AdamW (`lr=1e-3`, `weight_decay=1e-4`), CosineAnnealingLR на 60 эпох.
+  - Выбор чекпойнта: строго по минимуму validation weighted MSE — лучшая эпоха **47** (`val_loss = 0.9870`, `mae = 0.2655`, `mean_pred_delayed = 0.2953`, `mean_pred_free = 0.1392`; константный baseline: `val_loss = 1.030`).
+- **Export command, C++ inference command, golden tensor tolerance и test evidence:**
+  - Экспорт: `make g3-train && make g3-model` (`ml/planning/train.py`, `ml/planning/release_model.py`).
+  - C++ инференс и бенчмарк:
+    - `ros2 run capstone_planning planning_benchmark 100 --model ros2_ws/src/capstone_planning/models/planning_cost.onnx --threads 1`
+    - `ros2 run capstone_planning planning_replay <fixture_dir> <out.txt> learned ros2_ws/src/capstone_planning/models/planning_cost.onnx`
+  - Golden tensor: `models/planning_cost_golden.txt` (форма `1 × 6 × 6 × 7`), проверяется в C++ тесте `test_learned_cost` (`GoldenModelMatchesPyTorch`) с допуском `1e-4`; также проверяются fallback на битый/отсутствующий файл, сохранение hard mask и A\* = Dijkstra на 30 случайных картах.
+- **CPU latency p50/p95/p99, memory, hardware/thread count; GPU отдельно:**
+  - Железо: Intel Core i7-13700KF (CPU, **1 поток** ONNX Runtime, сборка `g++ -O2`, WSL2 Ubuntu, без GPU).
+  - На карте склада 20 × 20 м (400 × 400 клеток → 100 × 100 на входе сети, 100 повторов):
+    - Инференс CNN + сборка входа/выхода: **p50 = 3.65 мс**.
+    - Полный цикл планирования B (fusion + CNN + cost map + A\*): **p50 = 9.66 мс / p95 = 10.36 мс / p99 = 10.94 мс** (бюджет 200 мс, 0 deadline misses).
+    - Для сравнения метод A: **p50 = 5.36 мс / p95 = 5.91 мс / p99 = 8.10 мс**.
+  - Память: вес модели ONNX — **60.2 КБ** (веса 10 177 × 4 Б ≈ 40 КБ), входной тензор `1 × 6 × 100 × 100` — **240 КБ**, сессия ONNX Runtime CPU (1 поток) — ~15–25 МБ RSS.
+  - GPU режим не использовался (CPU-инференс укладывается в бюджет с 18-кратным запасом).
+- **Per-seed results, failures, fallback fraction и ограничения переносимости:**
+  - Обучен 1 seed (`seed=0`). В замкнутом цикле на 100 unseen test эпизодах (1 200 запросов):
+    - `planning_success`: **100.0 %** (95% Wilson CI `[99.68 %, 100.0 %]`), `fallback_fraction`: **0.0 %** (0 срабатываний).
+    - `arrival_rate` (доезд ≤ 90 с): **90.5 %** (`[88.7 %, 92.0 %]`) против **91.3 %** (`[89.6 %, 92.8 %]`) у метода A.
+    - Парная разница времени доставки `B − A` (n=1 077): **−0.22 с** (`95% CI [−0.49; +0.01]` — статистически не отличимо от нуля).
+    - Абляция без истории: `val_loss = 1.012`, `arrival_rate = 90.3 %`, `ΔT = −0.19 с [−0.45; +0.04]`.
+  - Основные ограничения: синтетический домен меток, горизонт задержки 90 с при истории 3 с (слабый сигнал — ~4 % объяснённой дисперсии), увеличение числа раскрытых узлов A\* в 1.55–1.66× из-за положительной добавочной стоимости при неизменной нижней границе эвристики `1.0`.
