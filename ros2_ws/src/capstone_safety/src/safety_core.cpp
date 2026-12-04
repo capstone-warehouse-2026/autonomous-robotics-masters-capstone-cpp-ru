@@ -52,12 +52,24 @@ SafetyCore::SafetyCore(const Params &params) : params_(params) {
 
   if (params.limit_tol < 0.0 || params.v_eps < 0.0 || params.time_jump_tol < 0.0)
     throw std::invalid_argument("tolerances must be >= 0");
+  if (!std::isfinite(params.blind_memory_sim) || params.blind_memory_sim < 0.0 ||
+      !std::isfinite(params.blind_memory_radius) || params.blind_memory_radius < 0.0)
+    throw std::invalid_argument("blind memory parameters must be finite and >= 0");
+}
+
+bool SensorView::sees(const Point &p) const {
+  const double dx = p.x - x;
+  const double dy = p.y - y;
+  if (std::hypot(dx, dy) < range_min) return false;
+  const double bearing = std::remainder(std::atan2(dy, dx) - yaw, 2.0 * M_PI);
+  return bearing >= angle_min && bearing <= angle_max;
 }
 
 void SafetyCore::reset() {
   cmd_.reset();
   odom_.reset();
   scan_.reset();
+  memory_.clear();
   latched_ = false;
 }
 
@@ -74,6 +86,50 @@ void SafetyCore::on_odom(const Odom &odom) {
 
 void SafetyCore::on_scan(const Scan &scan) {
   scan_ = scan;
+  remember(scan);
+}
+
+Point SafetyCore::to_base(const Remembered &r) const {
+  const double dx = r.x - odom_->x;
+  const double dy = r.y - odom_->y;
+  const double c = std::cos(odom_->yaw);
+  const double s = std::sin(odom_->yaw);
+  return Point{c * dx + s * dy, -s * dx + c * dy};
+}
+
+void SafetyCore::remember(const Scan &scan) {
+  const Params &p = params_;
+  if (!(p.blind_memory_sim > 0.0) || !scan.view.known || !odom_ || !odom_->has_pose) {
+    memory_.clear();
+    return;
+  }
+  // Keep what this scan cannot see: anything it can see is answered by the scan itself.
+  std::vector<Remembered> kept;
+  for (const Remembered &r : memory_) {
+    const Point b = to_base(r);
+    if (scan.t_sim - r.t_sim > p.blind_memory_sim || r.t_sim > scan.t_sim) continue;
+    if (std::hypot(b.x, b.y) > p.blind_memory_radius || scan.view.sees(b)) continue;
+    kept.push_back(r);
+  }
+  const double c = std::cos(odom_->yaw);
+  const double s = std::sin(odom_->yaw);
+  for (const Point &pt : scan.points) {
+    if (!std::isfinite(pt.x) || !std::isfinite(pt.y) ||
+        std::hypot(pt.x, pt.y) > p.blind_memory_radius) continue;
+    kept.push_back({odom_->x + c * pt.x - s * pt.y, odom_->y + s * pt.x + c * pt.y, scan.t_sim});
+  }
+  memory_ = std::move(kept);
+}
+
+std::vector<Point> SafetyCore::remembered_points() const {
+  std::vector<Point> points;
+  if (!odom_ || !odom_->has_pose || !scan_) return points;
+  for (const Remembered &r : memory_) {
+    const Point b = to_base(r);
+    // Points of the latest scan are already in it; only the blind ones are added.
+    if (!scan_->view.sees(b)) points.push_back(b);
+  }
+  return points;
 }
 
 double SafetyCore::stopping_distance(double v, const Params &p) {
@@ -174,7 +230,10 @@ Decision SafetyCore::step(double now_sim, double now_steady) {
   }
   // The robot may still move faster than commanded, so the envelope uses the larger speed.
   const double v_eff = std::max({c.v, odom_->v, 0.0});
-  if (collision_risk(v_eff, c.w, scan_->points, p)) {
+  std::vector<Point> points = scan_->points;
+  const std::vector<Point> blind = remembered_points();
+  points.insert(points.end(), blind.begin(), blind.end());
+  if (collision_risk(v_eff, c.w, points, p)) {
     d.reason = Reason::COLLISION_RISK;
     return d;
   }

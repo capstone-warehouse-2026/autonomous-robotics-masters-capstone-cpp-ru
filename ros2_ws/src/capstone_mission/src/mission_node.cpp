@@ -10,6 +10,11 @@
 
 namespace capstone_mission {
 namespace {
+// Предел перепланирований по перекрытому пути на один этап, чтобы этап не зациклился.
+// Препятствие появляется на карте по частям (s3-test_0-02 C2: путь перекрыт 5 раз за 7 с, робот
+// в 3 м от барьера), поэтому предел не 3, а 10; эпизод всё равно ограничен 300 с.
+constexpr int kMaxBlockedReplans = 10;
+
 // Все листья используют один неблокирующий механизм; состояние миссии хранится в узле.
 class MissionAction : public BT::StatefulActionNode {
  public:
@@ -219,7 +224,8 @@ void MissionNode::reset_episode(bool activate) {
   last_clock_ = epoch_;
   clock_seen_ = !get_parameter("use_sim_time").as_bool() || epoch_ > 0.0;
   last_clock_progress_ = episode_started_ = Clock::now();
-  attempts_ = navigation_failures_ = fallback_count_ = 0;
+  attempts_ = navigation_failures_ = fallback_count_ = blocked_replans_ = 0;
+  blocked_path_.disarm();
   wait_until_ = retry_at_ = 0.0;
   service_started_ = reset_after_cancel_ = false;
   state_ = activate ? State::Running : State::Idle;
@@ -233,6 +239,15 @@ void MissionNode::on_diagnostics(const diagnostic_msgs::msg::DiagnosticArray &me
     if (status.name == "capstone_safety/safety_monitor") {
       safety_received_ = Clock::now();
       safety_reason_ = status.message;
+    } else if (status.name == "planning") {
+      for (const auto &pair : status.values) {
+        if (pair.key != "path_blocked_events" || !blocked_path_.report(pair.value)) continue;
+        // Карта перекрыла путь, по которому робот едет: остановиться и запросить новый,
+        // а не ехать до препятствия и ждать отказа контроллера.
+        if (navigation_ && navigation_->state() == NavigationClient::State::Following) {
+          navigation_->cancel("path_blocked");
+        }
+      }
     }
   }
 }
@@ -411,6 +426,7 @@ BT::NodeStatus MissionNode::select_job() {
   active_job_ = candidates.at(static_cast<std::size_t>(decision.action))->id;
   queue_.mark_active(active_job_);
   attempts_ = 0;
+  blocked_replans_ = 0;
   record_event("selected");
   return BT::NodeStatus::SUCCESS;
 }
@@ -434,17 +450,31 @@ BT::NodeStatus MissionNode::navigate(bool pickup) {
     if (episode_time() < retry_at_) return BT::NodeStatus::RUNNING;
     navigation_target_ = target;
     ++attempts_;
+    blocked_path_.arm();
     navigation_->start(target_pose(target));
   }
   if (navigation_->state() == NavigationClient::State::Succeeded) {
     navigation_->clear();
+    blocked_path_.disarm();
     attempts_ = 0;
+    blocked_replans_ = 0;
     service_started_ = false;
     return BT::NodeStatus::SUCCESS;
   }
   if (navigation_->state() != NavigationClient::State::Failed) return BT::NodeStatus::RUNNING;
-  ++navigation_failures_;
+  blocked_path_.disarm();
   const auto reason = navigation_->reason();
+  // Перекрытый путь — не отказ навигации: сразу новый запрос пути, попытка не расходуется.
+  if (reason == "path_blocked" && navigation_->safe_to_retry() &&
+      blocked_replans_ < kMaxBlockedReplans) {
+    ++blocked_replans_;
+    --attempts_;
+    record_event("recovery", reason, target);
+    navigation_->clear();
+    retry_at_ = episode_time();
+    return BT::NodeStatus::RUNNING;
+  }
+  ++navigation_failures_;
   if (!navigation_->safe_to_retry()) {
     fail_job(reason);
     state_ = State::Fault;

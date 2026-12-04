@@ -275,4 +275,31 @@ int classical_action(const std::vector<Job *> &candidates,
   }
   return static_cast<int>(best);
 }
+bool BlockedPathWatch::report(const std::string &value) {
+  std::uint64_t count = 0;
+  std::size_t used = 0;
+  try {
+    if (value.empty() || value.front() == '-') return false;
+    count = std::stoull(value, &used);
+  } catch (const std::exception &) {
+    return false;
+  }
+  if (used != value.size()) return false;
+  latest_ = count;
+  if (!armed_) return false;
+  // Первое сообщение после arm() без известного прежнего значения задаёт точку отсчёта.
+  if (!baseline_) {
+    baseline_ = count;
+    return false;
+  }
+  // Меньшее значение — перезапуск планировщика: новая точка отсчёта.
+  if (count < *baseline_) {
+    baseline_ = count;
+    return false;
+  }
+  if (count == *baseline_) return false;
+  armed_ = false;
+  return true;
+}
+
 }  // namespace capstone_mission

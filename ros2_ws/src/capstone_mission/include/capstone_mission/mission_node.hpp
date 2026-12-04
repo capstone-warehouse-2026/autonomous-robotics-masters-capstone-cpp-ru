@@ -77,6 +77,9 @@ class MissionNode : public rclcpp::Node {
   bool reset_after_cancel_{false}, service_started_{false}, shutdown_requested_{false};
   bool configured_{false}, clock_seen_{false};
   int attempts_{0}, navigation_failures_{0}, fallback_count_{0}, episode_sequence_{0};
+  // Перепланирования из-за перекрытого пути не тратят две попытки восстановления.
+  int blocked_replans_{0};
+  BlockedPathWatch blocked_path_;
   double safety_heartbeat_timeout_{1.5};
   double clock_timeout_{2.0}, readiness_timeout_{15.0}, wait_until_{0.0};
   double retry_at_{0.0}, service_until_{0.0}, epoch_{0.0}, last_clock_{0.0};

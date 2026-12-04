@@ -37,6 +37,12 @@ struct Params {
   double cmd_timeout_steady = 0.30;
   double sensor_timeout_sim = 0.30;
   double time_jump_tol = 0.05;  // s a stamp may lie in the future before it counts as a time reset
+  // Blind-zone memory. The LiDAR sits ahead of the body and sees nothing closer than range_min, so an
+  // obstacle right in front of the bumper drops out of the scan exactly when the envelope needs it.
+  // Points seen within blind_memory_radius of the robot centre are kept in the odom frame while they
+  // stay where the LiDAR cannot see, for at most blind_memory_sim seconds. 0 disables the memory.
+  double blind_memory_sim = 3.0;    // s of sim time
+  double blind_memory_radius = 1.0; // m
 };
 
 struct Stamped {
@@ -51,6 +57,11 @@ struct Cmd : Stamped {
 
 struct Odom : Stamped {
   double v = 0.0;  // measured forward speed in base_link
+  // Pose in the odom frame; without it the blind-zone memory is not used.
+  bool has_pose = false;
+  double x = 0.0;
+  double y = 0.0;
+  double yaw = 0.0;
 };
 
 struct Point {
@@ -58,8 +69,22 @@ struct Point {
   double y = 0.0;
 };
 
+// What the LiDAR can see, in base_link: a point is visible if its range from the sensor is at least
+// range_min and its bearing lies in [angle_min, angle_max].
+struct SensorView {
+  bool known = false;
+  double x = 0.0;
+  double y = 0.0;
+  double yaw = 0.0;
+  double range_min = 0.0;
+  double angle_min = 0.0;
+  double angle_max = 0.0;
+  bool sees(const Point &p) const;
+};
+
 struct Scan : Stamped {
   std::vector<Point> points;
+  SensorView view;
 };
 
 // The order of the enumerators is the order of the checks in step(): the first one that fails wins.
@@ -106,6 +131,8 @@ class SafetyCore {
   // Static so that the geometry is tested separately from the timing logic.
   static double stopping_distance(double v, const Params &p);
   static bool collision_risk(double v, double w, const std::vector<Point> &points, const Params &p);
+  // Remembered points that the LiDAR cannot see now, in base_link.
+  std::vector<Point> remembered_points() const;
 
  private:
   Params params_;
@@ -113,6 +140,13 @@ class SafetyCore {
   std::optional<Odom> odom_;
   std::optional<Scan> scan_;
 
+  struct Remembered {
+    double x, y;   // odom frame
+    double t_sim;  // stamp of the scan that saw it
+  };
+  void remember(const Scan &scan);
+  Point to_base(const Remembered &r) const;
+  std::vector<Remembered> memory_;
   bool latched_ = false;
   double latched_stamp_ = 0.0;  // t_sim of the command that triggered STALE_CMD
 };
