@@ -54,6 +54,7 @@ test: build ## Собрать код и запустить тесты
 	$(if $(PKG),,$(DEV_RUN) 'python3 -m unittest discover -s /workspace/ml/perception')
 	$(if $(PKG),,$(DEV_RUN) 'python3 -m unittest discover -s /workspace/ml/mission')
 	$(if $(PKG),,$(DEV_RUN) 'python3 -m unittest discover -s /workspace/tests -p "test_s3_s4*.py"')
+	$(if $(PKG),,$(DEV_RUN) 'python3 -m unittest discover -s /workspace/tests -p "test_status_overlay*.py"')
 
 shell: dev-image ## Открыть терминал в контейнере разработки (ros2, colcon)
 	$(COMPOSE) run --rm dev bash
