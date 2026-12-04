@@ -24,3 +24,9 @@ safety_monitor:
     cmd_timeout_steady: 0.30     # s of steady time, catches a stopped /clock
     sensor_timeout_sim: 0.30     # s of sim time without scan or odom -> STALE_SCAN / STALE_ODOM
     time_jump_tol: 0.05          # s a stamp may lie in the future before it counts as a time reset
+
+    # Blind-zone memory: the LiDAR is 0.40 m ahead of the centre with range_min 0.12 m, so an obstacle
+    # closer than ~0.52 m in front drops out of the scan. Points seen within the radius are kept in the
+    # odom frame while the LiDAR cannot see them, at most blind_memory_sim. 0 disables.
+    blind_memory_sim: 3.0        # s of sim time
+    blind_memory_radius: 1.0     # m from the robot centre
