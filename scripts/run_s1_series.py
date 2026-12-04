@@ -1,4 +1,4 @@
-"""Run the S1–S4 mission matrix serially with Webots and RViz visible."""
+"""Run the S1–S4 mission matrix serially in Webots."""
 import argparse
 import csv
 import hashlib
@@ -97,6 +97,7 @@ def mission_result(directory):
         "elapsed_sim_s": float(terminal["sim_time"]),
         "released": len({row["job_id"] for row in rows if row["event"] == "released"}),
         "delivered": len(delivered),
+        "expected_jobs": len(deadlines),
         "on_time": sum(stamp <= deadlines[job_id] for job_id, stamp in delivered.items()),
     }
     disturbance = json.loads((directory / "manifest.json").read_text()).get("disturbance")
@@ -122,11 +123,14 @@ def stop(process):
             process.wait(timeout=20)
 
 
-def run_episode(scene, episode, profile, directory):
+def run_episode(scene, episode, profile, directory, headless):
     scenario = episode.split("-", 1)[0]
     env = dict(os.environ, SCENE=scene, EPISODE=episode, CONFIG=profile, S1_RUN_DIR=str(directory), S1_PHYSICAL_EVIDENCE="1")
+    command = ["bash", "scripts/run_s1.sh"] if headless else ["make", f"scenario-{scenario}-gui"]
+    if headless:
+        env["SCENARIO"] = scenario.upper()
     process = subprocess.Popen(
-        ["make", f"scenario-{scenario}-gui"], cwd=ROOT, env=env, start_new_session=True,
+        command, cwd=ROOT, env=env, start_new_session=True,
     )
     watch = EpisodeWatch(time.monotonic())
     try:
@@ -172,6 +176,8 @@ def main():
     parser.add_argument("--episodes", nargs="+", help="limit to selected episode IDs for a rehearsal")
     parser.add_argument("--no-rviz", action="store_true",
                         help="keep Webots visible but do not open RViz (it competes with Webots for CPU)")
+    parser.add_argument("--headless", action="store_true",
+                        help="run without windows using the prebuilt simulator and dev images")
     args = parser.parse_args()
     if args.no_rviz:
         os.environ["RVIZ"] = "0"
@@ -198,6 +204,8 @@ def main():
             entries = json.loads(path.read_text())
             episodes.update({Path(entry["path"]).stem: scene
                              for layout, scene in SCENES.items() for entry in entries[layout]})
+    if args.episodes and "s1-demo" in args.episodes and "S1" in args.families:
+        episodes["s1-demo"] = SCENES["original"]
     selected = args.episodes or list(episodes)
     if len(set(selected)) != len(selected) or any(episode not in episodes for episode in selected):
         parser.error("unknown or repeated episode ID")
@@ -217,6 +225,10 @@ def main():
         "g1_model_sha256": model_hash,
         "runs": pairs,
     }
+    if "s1-demo" in selected:
+        spec["demo_sha256"] = hashlib.sha256((CATALOG.parent / "s1-demo.json").read_bytes()).hexdigest()
+    if args.headless:
+        spec["headless"] = True
     manifest = output / "series.json"
     if manifest.exists() and json.loads(manifest.read_text()) != json.loads(json.dumps(spec)):
         parser.error("series manifest differs; use a new output directory")
@@ -236,7 +248,9 @@ def main():
             parser.error(f"incomplete prior launch at {run}; preserve it and use a new output directory")
         else:
             print(f"[{index}/{len(pairs)}] {label}", flush=True)
-            result = run_episode(episodes[episode], episode, profile, run)
+            started = time.monotonic()
+            result = run_episode(episodes[episode], episode, profile, run, args.headless)
+            result["elapsed_wall_s"] = round(time.monotonic() - started, 3)
             blockage = run / "blockage.csv"
             if blockage.is_file():
                 with blockage.open(newline="") as stream:
@@ -264,7 +278,7 @@ def main():
                         for row in samples)
             write_json(outcome, result)
             render(output, report)
-        print(f"{label}: {result['terminal']} ({result.get('delivered', '—')}/6)", flush=True)
+        print(f"{label}: {result['terminal']} ({result.get('delivered', '—')}/{result.get('expected_jobs', 6)})", flush=True)
         failures += result["terminal"] != "episode_completed"
     print(f"Completed missions: {len(pairs) - failures}/{len(pairs)}", flush=True)
     return int(bool(failures))

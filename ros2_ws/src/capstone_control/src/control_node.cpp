@@ -67,6 +67,15 @@ ControlNode::ControlNode(const rclcpp::NodeOptions &options)
     throw std::invalid_argument("invalid capstone_control parameter");
   }
 
+  const auto performance_path = declare_parameter<std::string>("performance_output", "");
+  if (!performance_path.empty()) {
+    performance_output_.open(performance_path);
+    if (!performance_output_) {
+      throw std::runtime_error("Cannot open controller performance output: " + performance_path);
+    }
+    performance_output_ << "sim_time,compute_ms,valid,requested_v,requested_w\n";
+  }
+
   const auto classical_controller = declare_parameter<std::string>("classical_controller", "mpc");
   if (classical_controller != "mpc" && classical_controller != "pure_pursuit") {
     throw std::invalid_argument("classical_controller must be 'mpc' or 'pure_pursuit'");
@@ -542,6 +551,7 @@ void ControlNode::control_tick() {
   input.obstacles = std::move(obstacles);
 
   std::optional<Command> desired;
+  const auto compute_started = std::chrono::steady_clock::now();
   try {
     desired = controller_->compute(input);
   } catch (const std::exception &ex) {
@@ -551,7 +561,19 @@ void ControlNode::control_tick() {
     RCLCPP_ERROR(get_logger(), "Controller threw an unknown exception");
     diagnostic_reason_ = "CONTROLLER_EXCEPTION";
   }
-  if (!desired || !is_finite(*desired)) {
+  const bool valid_control = desired && is_finite(*desired);
+  if (performance_output_.is_open()) {
+    const double compute_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - compute_started).count();
+    performance_output_ << ros_now << ',' << compute_ms << ',' << valid_control << ',';
+    if (valid_control) {
+      performance_output_ << desired->v << ',' << desired->w;
+    } else {
+      performance_output_ << ',';
+    }
+    performance_output_ << '\n';
+  }
+  if (!valid_control) {
     publish_hard_stop();
     ++invalid_control_count_;
     ++invalid_control_total_;

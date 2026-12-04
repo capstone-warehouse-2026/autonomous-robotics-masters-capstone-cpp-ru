@@ -46,7 +46,7 @@ elif [[ "$scenario" == S1 ]]; then
     2) episode=${episode:-s1-test_0-01} ;;
     *) echo "SCENE должен быть 1 (исходный склад) или 2 (отредактированный склад)." >&2; exit 2 ;;
   esac
-  if [[ "$scene" == 1 && "$episode" != s1-dev && ! "$episode" =~ ^s1-original-(0[1-9]|10)$ ||
+  if [[ "$scene" == 1 && "$episode" != s1-dev && "$episode" != s1-demo && ! "$episode" =~ ^s1-original-(0[1-9]|10)$ ||
         "$scene" == 2 && ! "$episode" =~ ^s1-test_0-(0[1-9]|10)$ ]]; then
     echo "Эпизод $episode не относится к сцене $scene." >&2
     exit 2
@@ -129,8 +129,12 @@ if [[ "$episode" != s1-dev ]]; then
     layout="${layout%-*}"
     manifest="/workspace/ros2_ws/src/capstone_bringup/scenarios/$family/$episode.json"
   else
-    layout="${episode#s1-}"
-    layout="${layout%-*}"
+    if [[ "$episode" == s1-demo ]]; then
+      layout=original
+    else
+      layout="${episode#s1-}"
+      layout="${layout%-*}"
+    fi
     manifest="/workspace/ros2_ws/src/capstone_bringup/scenarios/s1/$episode.json"
   fi
 
@@ -154,7 +158,7 @@ expected = {
     world: entry["world_sha256"], map_yaml: entry["map_sha256"],
     map_data: entry["occupancy_sha256"],
 }
-if episode["episode_id"].startswith("s1-"):
+if episode["split"] == "test" and episode["episode_id"].startswith("s1-"):
     expected[source] = next(row["sha256"] for row in entry["episodes"] if row["path"] == str(source))
 elif episode["split"] == "test":
     family = json.loads((source.parent / "catalog.json").read_text(encoding="utf-8"))
@@ -322,7 +326,10 @@ fi
     echo "Webots не начал публиковать /clock." >&2
     exit 1
   }
+  performance_args=()
   if [[ "$S1_PHYSICAL_EVIDENCE" == 1 ]]; then
+    performance_args=(localization_performance_output:=/episode/g1-performance.csv
+                      control_performance_output:=/episode/g4-performance.csv)
     PYTHONUNBUFFERED=1 ros2 topic echo /diagnostics diagnostic_msgs/msg/DiagnosticArray       > /episode/diagnostics.yaml 2>/episode/diagnostics.stderr &
   fi
   model_arg=()
@@ -331,6 +338,6 @@ fi
   fi
   exec ros2 launch /workspace/ros2_ws/src/capstone_bringup/launch/autonomy.launch.py \
     "profile:=$S1_PROFILE" "manifest:=$S1_MANIFEST" "map_yaml:=$S1_MAP" \
-    "${model_arg[@]}" \
+    "${model_arg[@]}" "${performance_args[@]}" \
     event_log:=/episode/events.csv
 ' 2>&1 | tee "$out/autonomy.log"
