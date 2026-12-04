@@ -1,6 +1,8 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -94,5 +96,21 @@ Observation make_observation(const std::vector<Job *> &candidates,
 ActionMask make_action_mask(const std::vector<Job *> &candidates, bool loaded = false);
 int classical_action(const std::vector<Job *> &candidates,
                      const std::vector<TravelEstimate> &travel);
+
+// Счётчик path_blocked_events из /diagnostics планировщика (G3): планировщик замечает, что карта
+// перекрыла последний выданный путь, но сам ничего не отменяет. Миссия перепланирует этап,
+// если счётчик вырос после arm().
+class BlockedPathWatch {
+ public:
+  // Начало этапа навигации: события до этого момента не относятся к новому пути.
+  void arm() { armed_ = true; baseline_ = latest_; }
+  void disarm() { armed_ = false; }
+  // Значение ключа path_blocked_events; true — путь текущего этапа перекрыт (один раз на arm()).
+  bool report(const std::string &value);
+
+ private:
+  bool armed_{false};
+  std::optional<std::uint64_t> latest_, baseline_;
+};
 
 }  // namespace capstone_mission
