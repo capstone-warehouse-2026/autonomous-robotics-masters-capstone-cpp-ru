@@ -11,7 +11,11 @@ perception:
       size: 10.0                 # m, square window centred on the robot
       pixel_stride: 2            # use every 2nd pixel in both directions
       min_free_points: 1
-      min_obstacle_points: 1
+      # A cell is an obstacle with min_obstacle_points obstacle votes that are also min_obstacle_share of
+      # all its votes. One vote used to be enough: S4 depth noise (sigma 1 cm + 2 % of the depth) then
+      # filled the empty floor with obstacles (test NoisyEmptyFloorGivesAlmostNoObstacleCells).
+      min_obstacle_points: 2
+      min_obstacle_share: 0.67
     classical:
       floor_z: -0.095            # m, expected floor height in base_link
       floor_tolerance: 0.02      # m, |height over the floor| <= this -> free; lower -> obstacle (hole)
