@@ -58,6 +58,10 @@ fi
 
 profile=${CONFIG:-C0}
 case "$profile" in C0|C1|C2|C3|C4|C5|C6) ;; *) echo "Неизвестный профиль: $profile" >&2; exit 2;; esac
+# RVIZ=0: graphical run without the RViz window. It only displays topics but takes
+# about as much CPU as Webots on a laptop, slowing the simulation.
+rviz=${RVIZ:-1}
+case "$rviz" in 0|1) ;; *) echo "RVIZ должен быть 0 или 1." >&2; exit 2;; esac
 model=
 if [[ "$profile" == C1 || "$profile" == C6 ]]; then
   if [[ -z "${G1_MODEL:-}" || ! -f "$G1_MODEL" || ! -r "$G1_MODEL" ]]; then
@@ -262,7 +266,7 @@ YAML
 fi
 cleanup() {
   docker stop -t 8 "$autonomy" >/dev/null 2>&1 || true
-  if "$gui"; then
+  if "$gui" && [[ "$rviz" == 1 ]]; then
     docker logs "$viewer" > "$out/rviz.log" 2>&1 || true
     docker rm -f "$viewer" >/dev/null 2>&1 || true
   fi
@@ -279,7 +283,7 @@ if [[ -n "$model" ]]; then
 fi
 echo "Журналы: $out (сцена $scene, $episode, $profile)"
 "${compose[@]}" up -d --no-build simulator
-if "$gui"; then
+if "$gui" && [[ "$rviz" == 1 ]]; then
   "${compose[@]}" run --no-deps -d --name "$viewer" gui \
     bash /workspace/scripts/rviz_s1.sh "${scenario,,}"
 fi
