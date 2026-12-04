@@ -64,7 +64,7 @@ class Lines(unittest.TestCase):
         self.assertEqual(header, "s3-test_0-01-0 · C0 · время сима 123 с")
         self.assertIn("[A] поза 10 Гц", g1)
         self.assertIn("σ 0.08 м", g1)
-        self.assertIn("кадров 523, отброшено 3, 12 мс", g2)
+        self.assertIn("кадров 523, пропущено 3, 12 мс", g2)
         self.assertIn("путь 12.4 м, запросов 7, перекрытий 1", g3)
         self.assertIn("v 0.42 м/с", g4)
         self.assertIn("safety: OK", g4)

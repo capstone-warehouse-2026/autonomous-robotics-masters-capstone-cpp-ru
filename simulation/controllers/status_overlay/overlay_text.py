@@ -116,7 +116,9 @@ def _g1(source, pose):
 
 
 def _g2(values):
-    text = (f"кадров {number(values, 'frames')}, отброшено {number(values, 'dropped_frames')}, "
+    # "пропущено", not "отброшено": Webots R2025a draws a changing label with "кадров …, отброшено …"
+    # as garbage (checked in the GUI); every other wording tried is drawn correctly.
+    text = (f"кадров {number(values, 'frames')}, пропущено {number(values, 'dropped_frames')}, "
             f"{number(values, 'processing_ms')} мс")
     if number(values, "fallbacks") not in ("0", "—"):
         text += f", резерв A: {number(values, 'fallbacks')}"

@@ -20,7 +20,11 @@ from overlay_text import Board, lines
 PERIOD_MS = 200
 FONT = "Lucida Console"
 SIZE = 0.055
-LEFT, TOP, SPACING = 0.01, 0.01, 0.033
+# Bottom left: the top left corner is taken by the Webots camera window.
+LEFT, TOP, SPACING = 0.01, 0.74, 0.033
+# Webots labels have no background; a row of dark blocks under each line keeps it readable.
+BACKDROP = "\u2588" * 100
+TEXT_ID, BACKDROP_ID = 60, 80  # label ids of the lines and their backdrops; Webots ignores ids >= 100
 
 
 def main():
@@ -50,9 +54,13 @@ def main():
         while supervisor.step(period) != -1:
             rows = lines(board, time.monotonic(), supervisor.getTime())
             for index, (text, colour) in enumerate(rows):
-                supervisor.setLabel(index, text, LEFT, TOP + index * SPACING, SIZE, colour, 0.0, FONT)
+                y = TOP + index * SPACING
+                supervisor.setLabel(BACKDROP_ID + index, BACKDROP[:len(text) + 1], LEFT, y, SIZE,
+                                    0x000000, 0.45, FONT)
+                supervisor.setLabel(TEXT_ID + index, text, LEFT, y, SIZE, colour, 0.0, FONT)
             for index in range(len(rows), shown):
-                supervisor.setLabel(index, "", LEFT, TOP, SIZE, 0, 1.0, FONT)
+                supervisor.setLabel(TEXT_ID + index, "", LEFT, TOP, SIZE, 0, 1.0, FONT)
+                supervisor.setLabel(BACKDROP_ID + index, "", LEFT, TOP, SIZE, 0, 1.0, FONT)
             shown = len(rows)
     finally:
         executor.shutdown()
