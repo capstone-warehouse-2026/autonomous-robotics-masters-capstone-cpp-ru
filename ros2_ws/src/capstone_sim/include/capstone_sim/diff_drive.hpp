@@ -12,6 +12,7 @@
 #include <webots_ros2_driver/WebotsNode.hpp>
 
 #include "capstone_sim/diff_drive_kinematics.hpp"
+#include "capstone_sim/motion_disturbance.hpp"
 
 namespace capstone_sim {
 
@@ -39,6 +40,8 @@ class DiffDrive : public webots_ros2_driver::PluginInterface {
   geometry_msgs::msg::Twist command_;
   std::optional<std::chrono::steady_clock::time_point> command_time_;
   bool stopped_ = true;
+  std::optional<MotionDisturbance> disturbance_;  // S4 only, CAPSTONE_S4_MOTION
+  bool disturbance_logged_ = false;
 };
 
 }  // namespace capstone_sim

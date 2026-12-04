@@ -1,0 +1,220 @@
+{
+  "original": {
+    "map": "ros2_ws/src/capstone_localization/maps/warehouse-map.yaml",
+    "map_sha256": "a61e1423e0e0a014cfb6fdf9c78762d8f2123eb0f9796c7069ab8d8342bb40d8",
+    "occupancy_sha256": "e88f7845c679e14eced64ce2ce3622f47f66e3655c0abd3d486c4da17a60b3ef",
+    "robot_radius_with_margin_m": 0.322,
+    "barrier_box_map": [
+      [
+        4.9,
+        5.5
+      ],
+      [
+        -0.65,
+        1.75
+      ]
+    ],
+    "worst_case_gap_at_closure_m": 2.18,
+    "routes": [
+      {
+        "from_x": 0.0,
+        "to_x": 4.0,
+        "open_m": 4.0,
+        "closed_m": 4.0,
+        "open_route_crosses_barrier": false
+      },
+      {
+        "from_x": 0.0,
+        "to_x": 10.0,
+        "open_m": 10.0,
+        "closed_m": 11.49,
+        "open_route_crosses_barrier": true
+      },
+      {
+        "from_x": 0.0,
+        "to_x": 12.0,
+        "open_m": 12.0,
+        "closed_m": 13.49,
+        "open_route_crosses_barrier": true
+      },
+      {
+        "from_x": 4.0,
+        "to_x": 0.0,
+        "open_m": 4.0,
+        "closed_m": 4.0,
+        "open_route_crosses_barrier": false
+      },
+      {
+        "from_x": 4.0,
+        "to_x": 10.0,
+        "open_m": 6.0,
+        "closed_m": 12.89,
+        "open_route_crosses_barrier": true
+      },
+      {
+        "from_x": 4.0,
+        "to_x": 12.0,
+        "open_m": 8.0,
+        "closed_m": 14.89,
+        "open_route_crosses_barrier": true
+      },
+      {
+        "from_x": 10.0,
+        "to_x": 0.0,
+        "open_m": 10.0,
+        "closed_m": 11.49,
+        "open_route_crosses_barrier": true
+      },
+      {
+        "from_x": 10.0,
+        "to_x": 4.0,
+        "open_m": 6.0,
+        "closed_m": 12.89,
+        "open_route_crosses_barrier": true
+      },
+      {
+        "from_x": 10.0,
+        "to_x": 12.0,
+        "open_m": 2.0,
+        "closed_m": 2.0,
+        "open_route_crosses_barrier": false
+      },
+      {
+        "from_x": 12.0,
+        "to_x": 0.0,
+        "open_m": 12.0,
+        "closed_m": 13.49,
+        "open_route_crosses_barrier": true
+      },
+      {
+        "from_x": 12.0,
+        "to_x": 4.0,
+        "open_m": 8.0,
+        "closed_m": 14.89,
+        "open_route_crosses_barrier": true
+      },
+      {
+        "from_x": 12.0,
+        "to_x": 10.0,
+        "open_m": 2.0,
+        "closed_m": 2.0,
+        "open_route_crosses_barrier": false
+      }
+    ],
+    "world": "simulation/worlds/warehouse.wbt",
+    "world_sha256": "0e7fb770f6b6eb9618945e3673aab363dd0750f436a8a7c75766b6080128ef0d",
+    "world_aisle_y_map": [
+      -0.55,
+      1.55
+    ]
+  },
+  "test_0": {
+    "map": "ros2_ws/src/capstone_localization/maps/s1/test_0.yaml",
+    "map_sha256": "2b5b03a33fcb2e010986c164256d2234e73450538d224b4f252fa2eba7b74c8f",
+    "occupancy_sha256": "bd29349d8b0bc7fb66ff6e2ef7478ff504fcd03746f2a00af20bcfac93f60eea",
+    "robot_radius_with_margin_m": 0.322,
+    "barrier_box_map": [
+      [
+        5.3,
+        5.9
+      ],
+      [
+        -0.8,
+        2.05
+      ]
+    ],
+    "worst_case_gap_at_closure_m": 2.58,
+    "routes": [
+      {
+        "from_x": 0.0,
+        "to_x": 4.0,
+        "open_m": 4.0,
+        "closed_m": 4.0,
+        "open_route_crosses_barrier": false
+      },
+      {
+        "from_x": 0.0,
+        "to_x": 10.0,
+        "open_m": 10.0,
+        "closed_m": 11.86,
+        "open_route_crosses_barrier": true
+      },
+      {
+        "from_x": 0.0,
+        "to_x": 12.0,
+        "open_m": 12.0,
+        "closed_m": 13.86,
+        "open_route_crosses_barrier": true
+      },
+      {
+        "from_x": 4.0,
+        "to_x": 0.0,
+        "open_m": 4.0,
+        "closed_m": 4.0,
+        "open_route_crosses_barrier": false
+      },
+      {
+        "from_x": 4.0,
+        "to_x": 10.0,
+        "open_m": 6.0,
+        "closed_m": 9.42,
+        "open_route_crosses_barrier": true
+      },
+      {
+        "from_x": 4.0,
+        "to_x": 12.0,
+        "open_m": 8.0,
+        "closed_m": 11.42,
+        "open_route_crosses_barrier": true
+      },
+      {
+        "from_x": 10.0,
+        "to_x": 0.0,
+        "open_m": 10.0,
+        "closed_m": 11.86,
+        "open_route_crosses_barrier": true
+      },
+      {
+        "from_x": 10.0,
+        "to_x": 4.0,
+        "open_m": 6.0,
+        "closed_m": 9.42,
+        "open_route_crosses_barrier": true
+      },
+      {
+        "from_x": 10.0,
+        "to_x": 12.0,
+        "open_m": 2.0,
+        "closed_m": 2.0,
+        "open_route_crosses_barrier": false
+      },
+      {
+        "from_x": 12.0,
+        "to_x": 0.0,
+        "open_m": 12.0,
+        "closed_m": 13.86,
+        "open_route_crosses_barrier": true
+      },
+      {
+        "from_x": 12.0,
+        "to_x": 4.0,
+        "open_m": 8.0,
+        "closed_m": 11.42,
+        "open_route_crosses_barrier": true
+      },
+      {
+        "from_x": 12.0,
+        "to_x": 10.0,
+        "open_m": 2.0,
+        "closed_m": 2.0,
+        "open_route_crosses_barrier": false
+      }
+    ],
+    "world": "simulation/worlds/s1_test_0.wbt",
+    "world_sha256": "3d84f3f6e03b324429e8f239af808274663bae7b0fefd5028a8c82e0059b61aa",
+    "world_aisle_y_map": [
+      -0.711,
+      1.935
+    ]
+  }
+}

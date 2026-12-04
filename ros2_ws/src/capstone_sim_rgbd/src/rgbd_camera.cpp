@@ -1,6 +1,7 @@
 #include "capstone_sim_rgbd/rgbd_camera.hpp"
 
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <sstream>
 #include <stdexcept>
@@ -84,6 +85,13 @@ void RgbdCamera::init(webots_ros2_driver::WebotsNode *node, Parameters &paramete
   }
   intrinsics_ = webots_intrinsics(width, height, wb_camera_get_fov(color_));
   registered_.resize(static_cast<std::size_t>(width) * height);
+  degradation_ = parse_depth_degradation(std::getenv("CAPSTONE_S4_DEPTH"));
+  if (degradation_) {
+    RCLCPP_INFO(node_->get_logger(),
+                "S4 depth degradation armed: %.1f-%.1f s, sigma %.3f m + %.3f*d, dropout %.2f, %d holes of %.2f",
+                degradation_->start_s, degradation_->end_s, degradation_->sigma0_m, degradation_->sigma_rel,
+                degradation_->pixel_dropout, degradation_->holes, degradation_->hole_size);
+  }
 
   // Device positions inside the camera model (FLU, m); the defaults are those of Astra.proto (R2025a).
   const auto color_position = vector3(parameters, "colorPosition", "0.027 0.011 0.034");
@@ -159,6 +167,15 @@ void RgbdCamera::step() {
 
   bgra_to_rgb(bgra, registered_.size(), rgb_message_.data.data());
   register_depth(range, intrinsics_, depth_offset_, registered_.data());
+  ++frame_;
+  if (degradation_ && degradation_->active(now)) {
+    if (!degradation_logged_) {
+      RCLCPP_INFO(node_->get_logger(), "S4 depth degradation active at %.2f s", now);
+      degradation_logged_ = true;
+    }
+    degradation_->apply(registered_.data(), static_cast<int>(depth_message_.width),
+                        static_cast<int>(depth_message_.height), frame_);
+  }
   std::memcpy(depth_message_.data.data(), registered_.data(), depth_message_.data.size());
 
   rgb_publisher_->publish(rgb_message_);

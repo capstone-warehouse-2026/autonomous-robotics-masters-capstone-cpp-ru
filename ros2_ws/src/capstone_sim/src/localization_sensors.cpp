@@ -29,6 +29,7 @@
 #include <webots_ros2_driver/PluginInterface.hpp>
 #include <webots_ros2_driver/WebotsNode.hpp>
 
+#include "capstone_sim/motion_disturbance.hpp"
 #include "capstone_sim/simulation_pacer.hpp"
 
 namespace capstone_sim {
@@ -133,6 +134,8 @@ class LocalizationSensors : public webots_ros2_driver::PluginInterface {
     if (basic_step <= 0 || motion_period_ms % basic_step != 0 || scan_period_ms % basic_step != 0) {
       throw std::runtime_error("LocalizationSensors: basicTimeStep must divide 20 ms and 100 ms");
     }
+    // S4: the same disturbance as capstone_sim::DiffDrive; encoders report the commanded rotation.
+    motion_disturbance_ = parse_motion_disturbance(std::getenv("CAPSTONE_S4_MOTION"));
     wheel_radius_ = positive(parameters, "wheelRadius");
     wheel_separation_ = positive(parameters, "wheelSeparation");
     left_encoder_ = device(parameters, "leftEncoder");
@@ -250,8 +253,15 @@ class LocalizationSensors : public webots_ros2_driver::PluginInterface {
     last_encoders_ = encoders;
     if (previous) {
       const double dt = (now - previous->time_ns) * ns_to_seconds;
-      const double dl = wheel_radius_ * (encoders.left - previous->left);
-      const double dr = wheel_radius_ * (encoders.right - previous->right);
+      double left_turn = encoders.left - previous->left;
+      double right_turn = encoders.right - previous->right;
+      if (motion_disturbance_) {
+        const double t = now * ns_to_seconds;
+        left_turn = motion_disturbance_->reported_left(left_turn, t);
+        right_turn = motion_disturbance_->reported_right(right_turn, t);
+      }
+      const double dl = wheel_radius_ * left_turn;
+      const double dr = wheel_radius_ * right_turn;
       const double distance = (dl + dr) / 2.0;
       const double turn = (dr - dl) / wheel_separation_;
       const double half_turn = turn / 2.0;
@@ -295,6 +305,7 @@ class LocalizationSensors : public webots_ros2_driver::PluginInterface {
   double wheel_radius_{}, wheel_separation_{}, yaw_{};
   int64_t last_step_{}, next_motion_{}, next_scan_{};
   std::optional<Encoders> last_encoders_;
+  std::optional<MotionDisturbance> motion_disturbance_;
   nav_msgs::msg::Odometry odom_;
   sensor_msgs::msg::Imu imu_;
   sensor_msgs::msg::LaserScan scan_;

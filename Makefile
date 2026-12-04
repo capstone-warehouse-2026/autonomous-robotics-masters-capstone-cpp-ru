@@ -53,6 +53,7 @@ test: build ## Собрать код и запустить тесты
 		&& colcon test-result --verbose $(TEST_RESULT_ARGS)'
 	$(if $(PKG),,$(DEV_RUN) 'python3 -m unittest discover -s /workspace/ml/perception')
 	$(if $(PKG),,$(DEV_RUN) 'python3 -m unittest discover -s /workspace/ml/mission')
+	$(if $(PKG),,$(DEV_RUN) 'python3 -m unittest discover -s /workspace/tests -p "test_s3_s4*.py"')
 
 shell: dev-image ## Открыть терминал в контейнере разработки (ros2, colcon)
 	$(COMPOSE) run --rm dev bash
@@ -323,3 +324,19 @@ scenario-s2-gui: ## Графический разработческий S2 на 
 .PHONY: scenario-s1-s2-series-gui
 scenario-s1-s2-series-gui: ## Запустить полный графический набор S1/S2 в C0–C6 и обновлять отчёт
 	python3 scripts/run_s1_series.py --families S1 S2 --out results/s1-s2-series
+
+.PHONY: scenario-s3-gui
+scenario-s3-gui: ## Графический S3: проход закрывается после начала движения (SCENE=1|2, EPISODE=s3-…)
+	SCENARIO=S3 bash scripts/gui.sh scenario-s1
+
+.PHONY: scenario-s4-gui
+scenario-s4-gui: ## Графический S4: проскальзывание колёс или шум/пропуски глубины (SCENE=1|2, EPISODE=s4-…)
+	SCENARIO=S4 bash scripts/gui.sh scenario-s1
+
+.PHONY: scenario-s3-s4-check
+scenario-s3-s4-check: ## Проверить, что эпизоды S3/S4 воспроизводятся генератором и перекрытие S3 даёт объезд
+	python3 scripts/prepare_s3_s4.py --check
+
+.PHONY: scenario-all-series-gui
+scenario-all-series-gui: ## Полная серия 7 × 4 × 20 = 560 прогонов S1–S4 в C0–C6 с отчётом
+	python3 scripts/run_s1_series.py --families S1 S2 S3 S4 --out results/s1-s4-series
