@@ -20,6 +20,63 @@ SCENES = {"original": "1", "test_0": "2"}
 PROFILES = [f"C{i}" for i in range(7)]
 TERMINAL = {"episode_completed", "episode_failed", "episode_fault", "episode_cancelled"}
 CATALOG = ROOT / "ros2_ws/src/capstone_bringup/scenarios/s1/catalog.json"
+# The episode budget is simulation time, so results do not depend on the host's real-time factor.
+# Real time only guards startup (image build, Webots load) and a frozen simulation.
+STARTUP_WALL_S = 900
+STALL_WALL_S = 120
+HORIZON_MARGIN_SIM_S = 60
+
+
+def latest_sim_time(directory):
+    """Last complete sim_time in physical.csv, written by the simulator plugin."""
+    try:
+        with (directory / "physical.csv").open("rb") as stream:
+            stream.seek(0, os.SEEK_END)
+            stream.seek(max(0, stream.tell() - 4096))
+            lines = stream.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return None
+    # The newest line may still be partial; take the newest one with every column.
+    for line in reversed(lines):
+        fields = line.split(",")
+        if len(fields) != 5:
+            continue
+        try:
+            value = float(fields[0])
+        except ValueError:
+            continue
+        if math.isfinite(value):
+            return value
+    return None
+
+
+class EpisodeWatch:
+    """Decide when a launch without a terminal mission event must be abandoned."""
+
+    def __init__(self, started):
+        self.started = started
+        self.sim = None
+        self.progress_at = started
+
+    def check(self, now, sim, horizon):
+        if sim is not None and (self.sim is None or sim > self.sim):
+            self.sim, self.progress_at = sim, now
+        if self.sim is None:
+            if now - self.started > STARTUP_WALL_S:
+                return {"terminal": "wall_timeout", "reason": "simulation time did not start"}
+        elif now - self.progress_at > STALL_WALL_S:
+            return {"terminal": "wall_timeout", "reason": f"simulation time stalled at {self.sim:.1f} s"}
+        elif horizon is not None and self.sim > horizon + HORIZON_MARGIN_SIM_S:
+            return {"terminal": "sim_timeout",
+                    "reason": f"no terminal mission event by {self.sim:.1f} s simulation time"}
+        return None
+
+
+def episode_horizon(directory):
+    try:
+        return float(json.loads((directory / "manifest.json").read_text()).get("horizon", 300.0))
+    except (OSError, ValueError):
+        return None
 
 
 def mission_result(directory):
@@ -71,18 +128,19 @@ def run_episode(scene, episode, profile, directory):
     process = subprocess.Popen(
         ["make", f"scenario-{scenario}-gui"], cwd=ROOT, env=env, start_new_session=True,
     )
-    deadline = time.monotonic() + 600
+    watch = EpisodeWatch(time.monotonic())
     try:
-        while process.poll() is None and time.monotonic() < deadline:
+        while process.poll() is None:
             result = mission_result(directory)
             if result is not None:
                 return result
+            abandoned = watch.check(time.monotonic(), latest_sim_time(directory), episode_horizon(directory))
+            if abandoned is not None:
+                return abandoned
             time.sleep(1)
         result = mission_result(directory)
         if result is not None:
             return result
-        if process.poll() is None:
-            return {"terminal": "wall_timeout", "reason": "mission ledger has no terminal event"}
         return {"terminal": "launch_failed", "reason": f"command exit status {process.returncode}"}
     finally:
         stop(process)
