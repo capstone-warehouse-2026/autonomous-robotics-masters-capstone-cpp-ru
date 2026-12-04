@@ -69,4 +69,17 @@ FusedMap fuse_maps(const Grid &static_map, const Grid *local, const Pose2D &map_
   return fused;
 }
 
+void add_recent_obstacles(FusedMap &fused, const Grid &static_map, const Grid &local, const Pose2D &map_from_local) {
+  const FusedMap older = fuse_maps(static_map, &local, map_from_local);
+  if (older.grid.data.size() != fused.grid.data.size()) {
+    throw std::invalid_argument("add_recent_obstacles: map size changed");
+  }
+  for (std::size_t i = 0; i < older.observed_obstacle.size(); ++i) {
+    if (older.observed_obstacle[i]) {
+      fused.grid.data[i] = kOccupied;
+      fused.observed_obstacle[i] = 1;
+    }
+  }
+}
+
 }  // namespace capstone_planning
