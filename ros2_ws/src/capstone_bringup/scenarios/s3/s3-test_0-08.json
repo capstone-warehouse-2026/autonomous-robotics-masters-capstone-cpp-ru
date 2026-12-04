@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "episode_id": "s3-test_0-08",
+  "split": "test",
+  "family": "passage_blockage",
+  "layout_id": "test_0",
+  "seed": 2007,
+  "paired_s1_episode": "s1-test_0-08",
+  "horizon": 300,
+  "initial_station": "station_0",
+  "stations": [
+    {
+      "id": "station_0",
+      "x": 0.0,
+      "y": 0.0,
+      "yaw": 0.0
+    },
+    {
+      "id": "station_1",
+      "x": 12.0,
+      "y": 0.0,
+      "yaw": 0.0
+    },
+    {
+      "id": "station_2",
+      "x": 4.0,
+      "y": 0.0,
+      "yaw": 0.0
+    },
+    {
+      "id": "station_3",
+      "x": 10.0,
+      "y": 0.0,
+      "yaw": 0.0
+    }
+  ],
+  "jobs": [
+    {
+      "id": "job_1",
+      "pickup": "station_0",
+      "dropoff": "station_1",
+      "release_time": 0,
+      "due_time": 120,
+      "pickup_service": 2,
+      "dropoff_service": 2
+    },
+    {
+      "id": "job_2",
+      "pickup": "station_1",
+      "dropoff": "station_3",
+      "release_time": 20,
+      "due_time": 140,
+      "pickup_service": 2,
+      "dropoff_service": 2
+    },
+    {
+      "id": "job_3",
+      "pickup": "station_3",
+      "dropoff": "station_0",
+      "release_time": 50,
+      "due_time": 170,
+      "pickup_service": 2,
+      "dropoff_service": 2
+    },
+    {
+      "id": "job_4",
+      "pickup": "station_0",
+      "dropoff": "station_2",
+      "release_time": 80,
+      "due_time": 200,
+      "pickup_service": 2,
+      "dropoff_service": 2
+    },
+    {
+      "id": "job_5",
+      "pickup": "station_2",
+      "dropoff": "station_3",
+      "release_time": 120,
+      "due_time": 240,
+      "pickup_service": 2,
+      "dropoff_service": 2
+    },
+    {
+      "id": "job_6",
+      "pickup": "station_3",
+      "dropoff": "station_2",
+      "release_time": 160,
+      "due_time": 280,
+      "pickup_service": 2,
+      "dropoff_service": 2
+    }
+  ],
+  "blockage": {
+    "close_sim_s": 5.5,
+    "center_map_xy": [
+      5.6,
+      0.625
+    ],
+    "box_size_m": [
+      0.6,
+      2.85,
+      1.0
+    ]
+  }
+}

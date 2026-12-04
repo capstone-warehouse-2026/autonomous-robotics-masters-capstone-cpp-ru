@@ -1,9 +1,10 @@
-"""Run the S1/S2 mission matrix serially with Webots and RViz visible."""
+"""Run the S1–S4 mission matrix serially with Webots and RViz visible."""
 import argparse
 import csv
 import hashlib
 import itertools
 import json
+import math
 import os
 from pathlib import Path
 import random
@@ -41,6 +42,9 @@ def mission_result(directory):
         "delivered": len(delivered),
         "on_time": sum(stamp <= deadlines[job_id] for job_id, stamp in delivered.items()),
     }
+    disturbance = json.loads((directory / "manifest.json").read_text()).get("disturbance")
+    if disturbance:
+        result["disturbance"] = disturbance["type"]
     physical = directory / "physical.csv"
     if physical.is_file():
         with physical.open(newline="") as stream:
@@ -105,7 +109,7 @@ def source_hash():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True, help="result directory for this series")
-    parser.add_argument("--families", nargs="+", choices=("S1", "S2"), default=("S1",))
+    parser.add_argument("--families", nargs="+", choices=("S1", "S2", "S3", "S4"), default=("S1",))
     parser.add_argument("--profiles", nargs="+", choices=PROFILES, default=PROFILES)
     parser.add_argument("--episodes", nargs="+", help="limit to selected episode IDs for a rehearsal")
     args = parser.parse_args()
@@ -123,12 +127,15 @@ def main():
     episodes = {Path(entry["path"]).stem: scene
                 for layout, scene in SCENES.items() for entry in catalog[layout]["episodes"]}
     s2_catalog = CATALOG.parent.parent / "s2/catalog.json"
+    family_catalogs = {family: CATALOG.parent.parent / f"{family.lower()}/catalog.json"
+                       for family in ("S2", "S3", "S4")}
     if "S1" not in args.families:
         episodes = {}
-    if "S2" in args.families:
-        crossings = json.loads(s2_catalog.read_text())
-        episodes.update({Path(entry["path"]).stem: scene
-                         for layout, scene in SCENES.items() for entry in crossings[layout]})
+    for family, path in family_catalogs.items():
+        if family in args.families:
+            entries = json.loads(path.read_text())
+            episodes.update({Path(entry["path"]).stem: scene
+                             for layout, scene in SCENES.items() for entry in entries[layout]})
     selected = args.episodes or list(episodes)
     if len(set(selected)) != len(selected) or any(episode not in episodes for episode in selected):
         parser.error("unknown or repeated episode ID")
@@ -143,6 +150,8 @@ def main():
         "dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)),
         "catalog_sha256": hashlib.sha256(CATALOG.read_bytes()).hexdigest(),
         "s2_catalog_sha256": hashlib.sha256(s2_catalog.read_bytes()).hexdigest() if "S2" in args.families else None,
+        **{f"{family.lower()}_catalog_sha256": hashlib.sha256(path.read_bytes()).hexdigest()
+           for family, path in family_catalogs.items() if family in args.families and family != "S2"},
         "g1_model_sha256": model_hash,
         "runs": pairs,
     }
@@ -166,6 +175,18 @@ def main():
         else:
             print(f"[{index}/{len(pairs)}] {label}", flush=True)
             result = run_episode(episodes[episode], episode, profile, run)
+            blockage = run / "blockage.csv"
+            if blockage.is_file():
+                with blockage.open(newline="") as stream:
+                    samples = list(csv.DictReader(stream))
+                closed = [row for row in samples if row["closed"] == "1"]
+                if closed:
+                    result["barrier_closed_sim_s"] = float(closed[0]["sim_time"])
+                    result["robot_barrier_distance_at_closure_m"] = float(
+                        closed[0]["tiago_barrier_distance_m"])
+                    result["min_robot_barrier_distance_m"] = min(
+                        float(row["tiago_barrier_distance_m"]) for row in closed)
+                result["barrier_contact_samples"] = sum(int(row["barrier_contact"]) for row in samples)
             crossing = run / "crossing.csv"
             if crossing.is_file():
                 with crossing.open(newline="") as stream:
@@ -173,6 +194,12 @@ def main():
                 result["obstacle_contact_samples"] = sum(
                     int(row["obstacle_contact"]) for row in samples
                 )
+                # README, S2: the scene must actually bring the box to the robot.
+                if samples:
+                    result["min_robot_obstacle_distance_m"] = min(math.hypot(
+                        float(row["obstacle_world_x"]) - float(row["tiago_world_x"]),
+                        float(row["obstacle_world_y"]) - float(row["tiago_world_y"]))
+                        for row in samples)
             write_json(outcome, result)
             render(output, report)
         print(f"{label}: {result['terminal']} ({result.get('delivered', '—')}/6)", flush=True)

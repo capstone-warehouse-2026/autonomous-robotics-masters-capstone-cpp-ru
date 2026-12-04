@@ -81,23 +81,27 @@ def generate_launch_description():
         respawn=False,
     )
     actions = []
-    if os.environ.get('S2_CROSSING') == '1':
-        crossing = launch.actions.ExecuteProcess(
+    # Scenario supervisors: S2 moves a crossing box, S3 closes a passage.
+    for flag, robot, label in (('S2_CROSSING', 's2_crossing', 'S2'),
+                               ('S3_BLOCKAGE', 's3_blockage', 'S3')):
+        if os.environ.get(flag) != '1':
+            continue
+        controller = launch.actions.ExecuteProcess(
             cmd=[os.path.join(os.environ['WEBOTS_HOME'], 'webots-controller'),
-                 '--robot-name=s2_crossing',
-                 '/opt/capstone/simulation/controllers/s2_crossing/s2_crossing.py'],
+                 f'--robot-name={robot}',
+                 f'/opt/capstone/simulation/controllers/{robot}/{robot}.py'],
             output='screen',
-            name='s2_crossing_controller',
+            name=f'{robot}_controller',
         )
         actions.extend([
             launch.actions.RegisterEventHandler(
                 launch.event_handlers.OnProcessExit(
-                    target_action=crossing,
-                    on_exit=lambda event, context: None if context.is_shutdown else
-                    _fail(f'S2 controller exited with code {event.returncode}'),
+                    target_action=controller,
+                    on_exit=lambda event, context, label=label: None if context.is_shutdown else
+                    _fail(f'{label} controller exited with code {event.returncode}'),
                 )
             ),
-            crossing,
+            controller,
         ])
     return launch.LaunchDescription([
         webots,

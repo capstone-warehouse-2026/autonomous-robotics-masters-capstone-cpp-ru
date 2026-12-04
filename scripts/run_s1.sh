@@ -20,6 +20,22 @@ if [[ "$scenario" == S2 ]]; then
     echo "Эпизод $episode не относится к сцене $scene." >&2
     exit 2
   fi
+elif [[ "$scenario" == S3 || "$scenario" == S4 ]]; then
+  family=${scenario,,}
+  if [[ -z "$scene" ]]; then
+    scene=2
+    if [[ "$episode" == "$family"-original-* ]]; then scene=1; fi
+  fi
+  case "$scene" in
+    1) episode=${episode:-$family-original-01} ;;
+    2) episode=${episode:-$family-test_0-01} ;;
+    *) echo "SCENE должен быть 1 или 2." >&2; exit 2 ;;
+  esac
+  if [[ "$scene" == 1 && ! "$episode" =~ ^$family-original-(0[1-9]|10)$ ||
+        "$scene" == 2 && ! "$episode" =~ ^$family-test_0-(0[1-9]|10)$ ]]; then
+    echo "Эпизод $episode не относится к сцене $scene." >&2
+    exit 2
+  fi
 elif [[ "$scenario" == S1 ]]; then
   if [[ -z "$scene" ]]; then
     scene=1
@@ -97,10 +113,11 @@ if [[ -n "$model" ]]; then
   model_args=(-v "$model:/episode-g1-model:ro" -e S1_MODEL=/episode-g1-model)
 fi
 if [[ "$episode" != s1-dev ]]; then
-  if [[ "$scenario" == S2 ]]; then
-    layout="${episode#s2-}"
+  if [[ "$scenario" != S1 ]]; then
+    family=${scenario,,}
+    layout="${episode#"$family"-}"
     layout="${layout%-*}"
-    manifest="/workspace/ros2_ws/src/capstone_bringup/scenarios/s2/$episode.json"
+    manifest="/workspace/ros2_ws/src/capstone_bringup/scenarios/$family/$episode.json"
   else
     layout="${episode#s1-}"
     layout="${layout%-*}"
@@ -127,11 +144,11 @@ expected = {
     world: entry["world_sha256"], map_yaml: entry["map_sha256"],
     map_data: entry["occupancy_sha256"],
 }
-if "crossing" not in episode:
+if episode["episode_id"].startswith("s1-"):
     expected[source] = next(row["sha256"] for row in entry["episodes"] if row["path"] == str(source))
 elif episode["split"] == "test":
-    crossings = json.loads((source.parent / "catalog.json").read_text(encoding="utf-8"))
-    expected[source] = next(row["sha256"] for row in crossings[layout] if row["path"] == str(source))
+    family = json.loads((source.parent / "catalog.json").read_text(encoding="utf-8"))
+    expected[source] = next(row["sha256"] for row in family[layout] if row["path"] == str(source))
 for path, digest in expected.items():
     if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
         raise SystemExit(f"Scenario artifact SHA-256 mismatch: {path}")
@@ -151,8 +168,27 @@ if "crossing" in episode:
     from s2_world import add_crossing
 
     text = add_crossing(text, episode, entry["spawn_world_xy_yaw"])
+if "blockage" in episode:
+    sys.path.insert(0, "scripts")
+    from s3_world import add_blockage
+
+    text = add_blockage(text, episode, entry["spawn_world_xy_yaw"])
 (output / "world.wbt").write_text(text, encoding="utf-8")
 (output / "manifest.json").write_bytes(source.read_bytes())
+# S3/S4: the robot receives only stations and jobs; barrier and disturbance stay in the simulator.
+mission = {key: value for key, value in episode.items() if key not in ("blockage", "disturbance")}
+(output / "mission.json").write_text(json.dumps(mission, ensure_ascii=False, indent=2) + "\n",
+                                     encoding="utf-8")
+disturbance = episode.get("disturbance", {})
+motion = depth = ""
+if disturbance.get("type") == "motion":
+    motion = " ".join(str(disturbance[k]) for k in ("start_sim_s", "end_sim_s", "left_ratio", "right_ratio"))
+elif disturbance.get("type") == "depth":
+    depth = " ".join(str(disturbance[k]) for k in (
+        "start_sim_s", "end_sim_s", "sigma0_m", "sigma_rel", "pixel_dropout", "holes", "hole_size", "seed"))
+elif disturbance:
+    raise SystemExit(f"Unknown S4 disturbance type: {disturbance.get('type')}")
+(output / "s4.env").write_text(f"CAPSTONE_S4_MOTION={motion}\nCAPSTONE_S4_DEPTH={depth}\n", encoding="utf-8")
 print(world.name, f"/workspace/{map_yaml}")
 PYTHON
 )
@@ -178,6 +214,27 @@ services:
       - "${S2_EVIDENCE_DIR:?}:/s2-evidence"
 YAML
   fi
+  if [[ "$scenario" == S3 ]]; then
+    export S3_EVIDENCE_DIR="$out"
+    cat > "$out/s3.compose.yml" <<'YAML'
+services:
+  simulator:
+    environment:
+      S3_BLOCKAGE: "1"
+    volumes:
+      - "./simulation/controllers/s3_blockage:/opt/capstone/simulation/controllers/s3_blockage:ro"
+      - "${S3_EVIDENCE_DIR:?}:/s3-evidence"
+YAML
+  fi
+  if [[ "$scenario" == S4 ]]; then
+    export S4_ENV_FILE="$out/s4.env"
+    cat > "$out/s4.compose.yml" <<'YAML'
+services:
+  simulator:
+    env_file:
+      - "${S4_ENV_FILE:?}"
+YAML
+  fi
   if [[ "${S1_PHYSICAL_EVIDENCE:-0}" == 1 ]]; then
     export SCENARIO_EVIDENCE_DIR="$out"
     cat > "$out/evidence.compose.yml" <<'YAML'
@@ -196,8 +253,11 @@ YAML
   if [[ "${S1_PHYSICAL_EVIDENCE:-0}" == 1 ]]; then
     compose+=(-f "$out/evidence.compose.yml")
   fi
-  if [[ "$scenario" == S2 ]]; then
-    compose+=(-f "$out/s2.compose.yml")
+  if [[ "$scenario" == S2 || "$scenario" == S3 || "$scenario" == S4 ]]; then
+    compose+=(-f "$out/${scenario,,}.compose.yml")
+  fi
+  if [[ "$scenario" == S3 || "$scenario" == S4 ]]; then
+    manifest=/episode/mission.json
   fi
 fi
 cleanup() {

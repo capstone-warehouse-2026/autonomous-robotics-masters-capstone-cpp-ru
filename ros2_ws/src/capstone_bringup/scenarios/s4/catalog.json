@@ -1,0 +1,86 @@
+{
+  "original": [
+    {
+      "path": "ros2_ws/src/capstone_bringup/scenarios/s4/s4-original-01.json",
+      "sha256": "4027206ea1e2f910520d93be1885a3b5fb509c9632aa4717b96d8ec42a137c80"
+    },
+    {
+      "path": "ros2_ws/src/capstone_bringup/scenarios/s4/s4-original-02.json",
+      "sha256": "882206102b4093f4ed0e80862b3e3ef15cc0ff3d652ac3768183c4c25c4c86b0"
+    },
+    {
+      "path": "ros2_ws/src/capstone_bringup/scenarios/s4/s4-original-03.json",
+      "sha256": "da0b4557e63603d246a72d0b48b1875740cc457691945da91c80fdc31d575f44"
+    },
+    {
+      "path": "ros2_ws/src/capstone_bringup/scenarios/s4/s4-original-04.json",
+      "sha256": "e33be15ccb79f380f35811b1a9ab3710767104d17086fc399032f7d6ae54826e"
+    },
+    {
+      "path": "ros2_ws/src/capstone_bringup/scenarios/s4/s4-original-05.json",
+      "sha256": "9803919917f36457763a5b5199dcba992c0d7d637d0b999d676d078cac0b3dba"
+    },
+    {
+      "path": "ros2_ws/src/capstone_bringup/scenarios/s4/s4-original-06.json",
+      "sha256": "54039c223fa39ab3b7194cdaecce3b917c86701af2f0e3538693518cd955b877"
+    },
+    {
+      "path": "ros2_ws/src/capstone_bringup/scenarios/s4/s4-original-07.json",
+      "sha256": "ebbaca70b032f4da4f508b56772cfbf4e1f1d694824e797ea49142116660ed22"
+    },
+    {
+      "path": "ros2_ws/src/capstone_bringup/scenarios/s4/s4-original-08.json",
+      "sha256": "05d2523e059953b096b61f09d03ddbdb3696c62743ac4369e12867954bc6eb71"
+    },
+    {
+      "path": "ros2_ws/src/capstone_bringup/scenarios/s4/s4-original-09.json",
+      "sha256": "7c4416d3b3e1333906117ec4e658411c05269d26d7f4a70a18684988a343607d"
+    },
+    {
+      "path": "ros2_ws/src/capstone_bringup/scenarios/s4/s4-original-10.json",
+      "sha256": "55a73b21b0c483bd6ff0c5e488f9c9c89e969ba50827e1f7b8a74eb442b84d3e"
+    }
+  ],
+  "test_0": [
+    {
+      "path": "ros2_ws/src/capstone_bringup/scenarios/s4/s4-test_0-01.json",
+      "sha256": "2b17558e955bbde6bfb68fee429fe92f4bf8f6b173e43b7e85c8d048032d89be"
+    },
+    {
+      "path": "ros2_ws/src/capstone_bringup/scenarios/s4/s4-test_0-02.json",
+      "sha256": "8d348629e955c17ff10042427fc9c34a38d973485bc9b235cfa342a1e37577cf"
+    },
+    {
+      "path": "ros2_ws/src/capstone_bringup/scenarios/s4/s4-test_0-03.json",
+      "sha256": "9601e0c9723d612c2e09f037f4bdbc28e0d645ed51583edd31080c9a19427d8d"
+    },
+    {
+      "path": "ros2_ws/src/capstone_bringup/scenarios/s4/s4-test_0-04.json",
+      "sha256": "9d36bf8e25a43a25f6d27c19cfddecf2bca552469c4dc19bb2e9391415dc1a0c"
+    },
+    {
+      "path": "ros2_ws/src/capstone_bringup/scenarios/s4/s4-test_0-05.json",
+      "sha256": "a158d25d5e11da2277fcf239644bbf5a7f64d7f495938c4a233982d241527331"
+    },
+    {
+      "path": "ros2_ws/src/capstone_bringup/scenarios/s4/s4-test_0-06.json",
+      "sha256": "033759dd223c82119749ae93bd9e9c5239a8780e29c85e32219d0228d0dda189"
+    },
+    {
+      "path": "ros2_ws/src/capstone_bringup/scenarios/s4/s4-test_0-07.json",
+      "sha256": "71cb6d6f12f11e28af94a57e546bee9a7672bbf95daeb300f28588261a5b5acf"
+    },
+    {
+      "path": "ros2_ws/src/capstone_bringup/scenarios/s4/s4-test_0-08.json",
+      "sha256": "48ce04e99ef4b90f02fbdc6e5219679e47566afdfada8e321233f7c0a16a5ca4"
+    },
+    {
+      "path": "ros2_ws/src/capstone_bringup/scenarios/s4/s4-test_0-09.json",
+      "sha256": "7e4404ef4fbb3251d3d81304d1cc350e58cbbf17b4305d49ac4653de96b13cf3"
+    },
+    {
+      "path": "ros2_ws/src/capstone_bringup/scenarios/s4/s4-test_0-10.json",
+      "sha256": "230e3c257364a0a8528468fd1f662ef3334cfd25996a782fddcc6839739a2f39"
+    }
+  ]
+}
