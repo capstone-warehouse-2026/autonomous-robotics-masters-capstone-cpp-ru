@@ -62,6 +62,9 @@ case "$profile" in C0|C1|C2|C3|C4|C5|C6) ;; *) echo "Неизвестный пр
 # about as much CPU as Webots on a laptop, slowing the simulation.
 rviz=${RVIZ:-1}
 case "$rviz" in 0|1) ;; *) echo "RVIZ должен быть 0 или 1." >&2; exit 2;; esac
+# OVERLAY=0: no per-group status lines over the Webots view (graphical runs only).
+overlay=${OVERLAY:-1}
+case "$overlay" in 0|1) ;; *) echo "OVERLAY должен быть 0 или 1." >&2; exit 2;; esac
 model=
 if [[ "$profile" == C1 || "$profile" == C6 ]]; then
   if [[ -z "${G1_MODEL:-}" || ! -f "$G1_MODEL" || ! -r "$G1_MODEL" ]]; then
@@ -108,6 +111,9 @@ if [[ ${1:-} == --gui ]]; then
   gui=true
   compose+=("$@" --profile gui)
 fi
+if ! "$gui"; then
+  overlay=0
+fi
 viewer="${project}-rviz"
 autonomy="${project}-autonomy"
 manifest=/workspace/ros2_ws/src/capstone_bringup/scenarios/s1-dev.yaml
@@ -128,14 +134,14 @@ if [[ "$episode" != s1-dev ]]; then
     manifest="/workspace/ros2_ws/src/capstone_bringup/scenarios/s1/$episode.json"
   fi
 
-  selection=$(python3 - "$manifest" "$layout" "$out" <<'PYTHON'
+  selection=$(python3 - "$manifest" "$layout" "$out" "$overlay" <<'PYTHON'
 import hashlib
 import json
 import re
 import sys
 from pathlib import Path
 
-manifest, layout, output = sys.argv[1:]
+manifest, layout, output, overlay = sys.argv[1:]
 source = Path(manifest.removeprefix("/workspace/"))
 output = Path(output)
 catalog = json.loads((source.parent.parent / "s1/catalog.json").read_text(encoding="utf-8"))
@@ -177,6 +183,11 @@ if "blockage" in episode:
     from s3_world import add_blockage
 
     text = add_blockage(text, episode, entry["spawn_world_xy_yaw"])
+if overlay == "1":
+    sys.path.insert(0, "scripts")
+    from overlay_world import add_overlay
+
+    text = add_overlay(text)
 (output / "world.wbt").write_text(text, encoding="utf-8")
 (output / "manifest.json").write_bytes(source.read_bytes())
 # S3/S4: the robot receives only stations and jobs; barrier and disturbance stay in the simulator.
@@ -250,10 +261,22 @@ services:
       - "${SCENARIO_EVIDENCE_DIR:?}:/physical"
 YAML
   fi
+  if [[ "$overlay" == 1 ]]; then
+    # compose.gui.yml already mounts ./simulation, so the controller is in the container.
+    cat > "$out/overlay.compose.yml" <<'YAML'
+services:
+  simulator:
+    environment:
+      CAPSTONE_OVERLAY: "1"
+YAML
+  fi
   if ! "$gui"; then
     compose+=(-f compose.yml)
   fi
   compose+=(-f "$out/world.compose.yml")
+  if [[ "$overlay" == 1 ]]; then
+    compose+=(-f "$out/overlay.compose.yml")
+  fi
   if [[ "${S1_PHYSICAL_EVIDENCE:-0}" == 1 ]]; then
     compose+=(-f "$out/evidence.compose.yml")
   fi
