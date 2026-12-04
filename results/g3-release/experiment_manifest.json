@@ -53,6 +53,7 @@
   "terminal_reason": "completed_offline_benchmark_and_replay",
   "results_csv": "results/g3-release/benchmark_scenarios.csv",
   "additional_artifacts": {
+    "sim_s2_c0_vs_c3_csv": "results/g3-release/sim_s2_c0_vs_c3.csv",
     "closed_loop_summary_csv": "results/g3-release/closed_loop_summary.csv",
     "replay_fixture_csv": "results/g3-release/replay_fixture_comparison.csv",
     "closed_loop_json": "ros2_ws/src/capstone_planning/models/planning_cost_evaluation.json",
