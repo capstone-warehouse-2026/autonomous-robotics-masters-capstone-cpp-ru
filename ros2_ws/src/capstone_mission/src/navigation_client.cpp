@@ -1,5 +1,6 @@
 #include "capstone_mission/navigation_client.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
@@ -96,7 +97,9 @@ void NavigationClient::process_pending_odometry() {
     odom_received_ = false;
     quiet_interval_.reset();
     if (state_ == State::Stopping) stop_requested_stamp_ = current;
+    stage_started_sim_ = stop_started_sim_ = current;
   }
+  if (!previous_clock_ || current != *previous_clock_) clock_progress_at_ = Clock::now();
   previous_clock_ = current;
   if (!pending_odometry_) return;
   const auto &pending = *pending_odometry_;
@@ -120,6 +123,7 @@ void NavigationClient::start(const geometry_msgs::msg::PoseStamped &target) {
   clear();
   state_ = State::Planning;
   stage_started_ = Clock::now();
+  stage_started_sim_ = node_.now().seconds();
   if (!ready()) {
     begin_stop(false, "navigation_not_ready");
     return;
@@ -191,6 +195,7 @@ void NavigationClient::send_follow(const nav_msgs::msg::Path &path) {
   goal.path = path;
   state_ = State::Following;
   stage_started_ = Clock::now();
+  stage_started_sim_ = node_.now().seconds();
   follow_pending_ = true;
   follow_terminal_ = false;
   const auto generation = generation_;
@@ -255,7 +260,7 @@ void NavigationClient::begin_stop(bool success, const std::string &reason) {
   success_requested_ = success;
   reason_ = reason;
   stop_started_ = Clock::now();
-  stop_requested_stamp_ = node_.now().seconds();
+  stop_requested_stamp_ = stop_started_sim_ = node_.now().seconds();
   quiet_interval_.reset();
   cancel_owned_goals();
   event_("stopping", reason);
@@ -276,7 +281,7 @@ void NavigationClient::poll() {
                   (node_.now() - rclcpp::Time(odometry_.header.stamp)).seconds(),
                   elapsed(odom_received_at_), pending_odometry_ ? "true" : "false");
       begin_stop(false, "stale_odometry");
-    } else if (elapsed(stage_started_) > limits_.navigation_timeout) {
+    } else if (node_.now().seconds() - stage_started_sim_ > limits_.navigation_timeout) {
       begin_stop(false, "navigation_timeout");
     }
   }
@@ -298,7 +303,9 @@ void NavigationClient::poll() {
     stop_confirmed_ = true;
     state_ = success_requested_ ? State::Succeeded : State::Failed;
     event_(success_requested_ ? "navigation_succeeded" : "navigation_failed", reason_);
-  } else if (elapsed(stop_started_) > limits_.stop_timeout) {
+  } else if (node_.now().seconds() - stop_started_sim_ > limits_.stop_timeout ||
+             elapsed(std::max(stop_started_, clock_progress_at_)) > limits_.stop_timeout) {
+    // Второе условие срабатывает, только если время узла не растёт (замёрзшие /clock).
     state_ = State::Failed;
     reason_ = terminal ? "failure_to_stop" : "action_result_unknown";
     event_("navigation_fault", reason_);
