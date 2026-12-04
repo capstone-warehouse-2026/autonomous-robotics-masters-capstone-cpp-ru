@@ -170,7 +170,11 @@ def main():
     parser.add_argument("--families", nargs="+", choices=("S1", "S2", "S3", "S4"), default=("S1",))
     parser.add_argument("--profiles", nargs="+", choices=PROFILES, default=PROFILES)
     parser.add_argument("--episodes", nargs="+", help="limit to selected episode IDs for a rehearsal")
+    parser.add_argument("--no-rviz", action="store_true",
+                        help="keep Webots visible but do not open RViz (it competes with Webots for CPU)")
     args = parser.parse_args()
+    if args.no_rviz:
+        os.environ["RVIZ"] = "0"
     if len(set(args.profiles)) != len(args.profiles):
         parser.error("duplicate profiles")
     model_hash = None
