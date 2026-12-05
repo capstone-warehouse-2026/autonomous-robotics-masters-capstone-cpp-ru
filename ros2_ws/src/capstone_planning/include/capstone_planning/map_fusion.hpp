@@ -36,4 +36,9 @@ struct FusedMap {
 FusedMap fuse_maps(const Grid &static_map, const Grid *local, const Pose2D &map_from_local,
                    const FusionOptions &options = {});
 
+/// Adds the obstacles of an older local grid to `fused` (its free cells are ignored). The planning
+/// node uses it for the grids of the last obstacle_memory seconds: a learned perception may see an
+/// obstacle only in some frames, and a plan through the gap of one frame is blocked by the next one.
+void add_recent_obstacles(FusedMap &fused, const Grid &static_map, const Grid &local, const Pose2D &map_from_local);
+
 }  // namespace capstone_planning

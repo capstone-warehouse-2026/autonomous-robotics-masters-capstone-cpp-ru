@@ -37,7 +37,8 @@ PerceptionNode::PerceptionNode(const rclcpp::NodeOptions &options)
   grid_builder_.emplace(declare_parameter<double>("grid.resolution", 0.05), declare_parameter<double>("grid.size", 10.0),
                         static_cast<int>(declare_parameter<int>("grid.pixel_stride", 2)),
                         static_cast<int>(declare_parameter<int>("grid.min_free_points", 1)),
-                        static_cast<int>(declare_parameter<int>("grid.min_obstacle_points", 1)));
+                        static_cast<int>(declare_parameter<int>("grid.min_obstacle_points", 2)),
+                        declare_parameter<double>("grid.min_obstacle_share", 0.67));
 
   tf_buffer_ = std::make_shared<tf2_ros::Buffer>(get_clock());
   tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
