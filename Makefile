@@ -86,6 +86,10 @@ rqt: dev-image ## Инструменты rqt: изображения камер�
 rviz: dev-image ## RViz с конфигурацией проекта (rviz/capstone.rviz)
 	@scripts/gui.sh gui bash /workspace/scripts/rviz_warehouse.sh
 
+.PHONY: g2-rviz
+g2-rviz: ## RViz для отдельного показа G2 без глобальной карты
+	@scripts/gui.sh gui rviz2 -d /workspace/rviz/g2.rviz
+
 # G2, method B: training data (ml/perception/README.md).
 SAMPLES ?= 200
 SEED ?= 0
@@ -394,3 +398,26 @@ g4-demo: ## G4: Webots в C0 (MPC) или C4 (PPO), METHOD=mpc|ppo PPO_RECOVERY=
 	  mpc) profile=C0 ;; ppo) profile=C4 ;; \
 	  *) echo "METHOD должен быть mpc или ppo" >&2; exit 2 ;; esac; \
 	  CONFIG="$$profile" bash scripts/gui.sh scenario-s1
+.PHONY: g3-demo-sim g3-demo-sim-gui g3-demo-offline g3-report-plots
+g3-demo-sim: ## G3: запустить 2 headless-симуляции (C0 classical vs C3 learned) на одном эпизоде
+	bash scripts/run_g3_demo.sh --headless
+
+g3-demo-sim-gui: ## G3: запустить 2 графические симуляции Webots+RViz (C0 classical vs C3 learned)
+	bash scripts/run_g3_demo.sh --gui
+
+g3-demo-offline: dev-image ## G3: тесты, C++ бенчмарк A vs B и replay-сравнение на фикстуре
+	$(MAKE) test PKG=capstone_planning
+	$(DEV_RUN) '$(DEV_ENV) && mkdir -p /workspace/results/g3-release && \
+		ros2 run capstone_planning planning_benchmark 100 \
+			--model /workspace/ros2_ws/src/capstone_planning/models/planning_cost.onnx \
+			--threads 1 --csv /workspace/results/g3-release/benchmark_scenarios.csv && \
+		ros2 run capstone_planning planning_replay \
+			/workspace/ros2_ws/src/capstone_planning/fixtures/warehouse_replay \
+			/workspace/results/g3-release/replay_classical.txt classical && \
+		ros2 run capstone_planning planning_replay \
+			/workspace/ros2_ws/src/capstone_planning/fixtures/warehouse_replay \
+			/workspace/results/g3-release/replay_learned.txt learned \
+			/workspace/ros2_ws/src/capstone_planning/models/planning_cost.onnx'
+
+g3-report-plots: ## G3: перегенерировать графики отчёта из CSV и JSON результатов
+	python3 scripts/plot_g3_results.py

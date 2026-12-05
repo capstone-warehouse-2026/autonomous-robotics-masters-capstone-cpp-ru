@@ -1,0 +1,3 @@
+run,terminal,reason,delivered,released,on_time,elapsed_sim_s,distance_m,collision_count,obstacle_contacts,method,requests,succeeded,latency_p50_ms,latency_p95_ms,latency_p99_ms,deadline_misses,path_blocked_events,learned_fallbacks
+C0 (G3: classical A*),episode_completed,,6,6,6,187.50,56.47,0,0,classical,12,12,6.60,7.87,8.19,0,1,0
+C3 (G3: learned CNN + A*),episode_completed,,6,6,6,187.58,55.53,0,0,learned,12,12,10.12,11.32,11.40,0,1,0

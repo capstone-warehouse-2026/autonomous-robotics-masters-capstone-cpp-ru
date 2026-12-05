@@ -1,0 +1,4 @@
+method,episodes,queries,paired_completed,planning_success,planning_success_ci_lo,planning_success_ci_hi,arrival_rate,arrival_rate_ci_lo,arrival_rate_ci_hi,travel_time_s,wait_time_s,path_length_m,planning_ms_p50,planning_ms_p95,expanded_mean,travel_time_diff_to_A_s,travel_time_diff_ci_lo,travel_time_diff_ci_hi,wait_time_diff_to_A_s,wait_time_diff_ci_lo,wait_time_diff_ci_hi
+A classical,100,1200,1077,1.0000,0.9968,1.0000,0.9133,0.8961,0.9280,31.021,4.149,13.411,2.596,11.739,11329.1,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000
+B learned,100,1200,1077,1.0000,0.9968,1.0000,0.9050,0.8871,0.9203,30.797,4.019,13.363,3.702,13.565,18782.5,-0.2245,-0.4885,0.0124,-0.1302,-0.3773,0.1045
+B without history,100,1200,1077,1.0000,0.9968,1.0000,0.9033,0.8853,0.9188,30.827,4.033,13.371,3.697,13.505,18759.8,-0.1938,-0.4528,0.0368,-0.1160,-0.3728,0.1157

@@ -1,0 +1,10 @@
+{
+  "frames": 300,
+  "floor_tolerance": 0.02,
+  "robot_height": 1.0,
+  "pixel_fraction": {
+    "free": 0.5799627604166666,
+    "obstacle": 0.3187782009548611,
+    "unknown": 0.10125903862847223
+  }
+}
