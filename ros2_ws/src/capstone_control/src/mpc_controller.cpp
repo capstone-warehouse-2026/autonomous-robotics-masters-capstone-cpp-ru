@@ -70,19 +70,11 @@ LocalProblem MpcController::make_problem(const ControlInput &input, const MpcPar
   }
   lp.goal_yaw = normalize_angle(path.goal().yaw - pose.yaw);
 
-  // Single-pose path: a straight segment from the robot to the goal.
-  if (path.total_length() < 1e-9) {
-    lp.path = {Point2D{0.0, 0.0}, to_robot_frame(pose, path.goal().x, path.goal().y)};
-    lp.path_ends_at_goal = true;
-    return lp;
-  }
-
   const double remaining = path.remaining_length();
   const Point2D goal = to_robot_frame(pose, path.goal().x, path.goal().y);
   const double goal_distance = std::hypot(goal.x, goal.y);
-  // A projection near the endpoint can have almost no path left while the
-  // robot is still beside the goal. Recover the offset before aligning yaw.
-  if (remaining <= 2.0 * p.goal_zone && goal_distance <= 2.0 * p.goal_zone) {
+  if (path.total_length() < 1e-9 ||
+      (remaining <= 2.0 * p.goal_zone && goal_distance <= 2.0 * p.goal_zone)) {
     lp.approach_goal_position = goal_distance > p.goal_position_tolerance;
     const Point2D segment_start = lp.approach_goal_position ? Point2D{0.0, 0.0} : goal;
     lp.path = {segment_start, goal};
@@ -91,7 +83,6 @@ LocalProblem MpcController::make_problem(const ControlInput &input, const MpcPar
   const double cut = std::min(p.lookahead, remaining);
   lp.path_ends_at_goal = remaining <= p.lookahead;
 
-  // Integer step count: summing 0.1 thirty times does not give exactly 3.0.
   const int steps = static_cast<int>(std::floor(cut / p.path_step + 1e-9));
   for (int i = 0; i <= steps; ++i) {
     const Pose2D q = path.point_ahead(i * p.path_step);
@@ -107,7 +98,6 @@ LocalProblem MpcController::make_problem(const ControlInput &input, const MpcPar
 
 
 std::vector<Pose2D> MpcController::rollout(const std::vector<MpcControl> &u, const MpcParams &p) {
-  // start at (0, 0, 0); for every control return the pose AFTER applying it for dt (u.size() poses).
   std::vector<Pose2D> poses;
   poses.reserve(u.size());
   Pose2D pose;
@@ -129,7 +119,6 @@ std::vector<Pose2D> MpcController::rollout(const std::vector<MpcControl> &u, con
 
 namespace {
 
-// Path length from every point to the end; computed once per cost() instead of once per projection.
 std::vector<double> tail_lengths(const std::vector<Point2D> &path) {
   std::vector<double> tail(path.size(), 0.0);
   for (std::size_t i = path.size() - 1; i-- > 0;) {
@@ -138,8 +127,7 @@ std::vector<double> tail_lengths(const std::vector<Point2D> &path) {
   return tail;
 }
 
-PathProjection project_with_tail(const std::vector<Point2D> &path, const std::vector<double> &tail, double x,
-                                 double y) {
+PathProjection project_with_tail(const std::vector<Point2D> &path, const std::vector<double> &tail, double x, double y) {
   const std::size_t n = path.size();
   PathProjection best;
   best.distance = std::numeric_limits<double>::infinity();
