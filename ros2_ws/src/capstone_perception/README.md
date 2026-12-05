@@ -142,38 +142,18 @@ ros2 run capstone_perception grid_replay "$replay" "$output/demo_B.csv" \
 
 ## Материалы эксперимента и проверка метрик
 
-Основная серия содержит **600 кадров с двух планировок**. Методы A (`classical`) и B (`learned`) обработали каждый из четырёх вариантов этих кадров. Пятый прогон каждого метода выполнен на поднаборе из **105 кадров с видимыми тонкими стойками**. Пути ниже указаны от корня `capstone`.
+Основная серия содержит **600 кадров с двух планировок**. Методы A (`classical`) и B (`learned`) обработали четыре варианта этих кадров и отдельный поднабор из **105 кадров с видимыми тонкими стойками**. Материалы опубликованы вместе с подробным разбором формул. [Разбор эксперимента](../../../docs/g2/README.md) · [Отчёт G2 в Word](../../../docs/Отчет.docx)
 
-### Графики и измерения
+| Что показать | Где открыть |
+|---|---|
+| Карты эталона и обоих методов на одинаковом входе | [Исходный кадр](../../../docs/g2/images/case_clean.png) · [Слабый свет](../../../docs/g2/images/case_low_light.png) · [Шум глубины](../../../docs/g2/images/case_depth_noise.png) · [Пропуски глубины](../../../docs/g2/images/case_depth_holes.png) · [Кадр со стойками](../../../docs/g2/images/case_thin_obstacles.png) |
+| Исходные RGB-ракурсы и пример эталона | [300 ракурсов test_0](../../../docs/g2/images/test_0_gallery.jpg) · [300 ракурсов test_1](../../../docs/g2/images/test_1_gallery.jpg) · [RGB, глубина и разметка пикселей](../../../docs/g2/images/reference_pixels.png) |
+| Качество, ошибки, задержка и память | [IoU и false-free](../../../docs/g2/images/quality_by_scenario.png) · [Матрицы ошибок](../../../docs/g2/images/confusion_matrices.png) · [Ошибки по дальности](../../../docs/g2/images/errors_by_distance.png) · [Задержка по кадрам](../../../docs/g2/images/latency_clean.png) · [p95 и Peak RSS](../../../docs/g2/images/runtime_by_scenario.png) |
+| Числа для проверки | [Сводка десяти прогонов](../../../docs/g2/data/metrics_summary.csv) · [Покадровые счётчики, манифесты и дальность](../../../docs/g2/data/runs/) · [Экспортированные клетки карт](../../../docs/g2/data/cases/) |
 
-| Что показать | Готовый материал | Из каких данных получен |
-|---|---|---|
-| Итоговые IoU препятствий и false-free по пяти условиям | [График PNG](../../../data/g2/report_ab/full/quality_by_scenario.png) · [PDF](../../../data/g2/report_ab/full/quality_by_scenario.pdf) | [Сводная таблица всех десяти прогонов](../../../data/g2/report_ab/full/metrics_summary.csv) |
-| Матрицы ошибок A и B | [График PNG](../../../data/g2/report_ab/full/confusion_matrices.png) · [PDF](../../../data/g2/report_ab/full/confusion_matrices.pdf) | Девять счётчиков `gt_*_pred_*` в покадровых CSV, суммированных по кадрам. На графике проценты рассчитаны внутри каждого класса эталона. |
-| Пропуски препятствий до 2 м, на 2–4 м и от 4 м | [График PNG](../../../data/g2/report_ab/full/errors_by_distance.png) · [PDF](../../../data/g2/report_ab/full/errors_by_distance.pdf) | Файлы `*.csv.distance.csv`. Пропуск включает ответы `free` и `unknown` для занятой по эталону клетки. |
-| Время обработки на 600 исходных кадрах | [Фото первого кадра и график задержки](../../../data/g2/report_ab/full/latency_clean.png) | Столбец `processing_ms` в [CSV метода A](../../../data/g2/grid_replay/clean.classical.csv) и [CSV метода B](../../../data/g2/grid_replay/clean.learned.csv). |
-| p50, p95, p99 и пиковая память по сценариям | [Сводная таблица](../../../data/g2/report_ab/full/metrics_summary.csv) | Задержки рассчитаны по покадровым замерам. `peak_rss_kib` сохранён один раз на прогон. График p95 и памяти также лежит в переносимом архиве, файл `images/runtime_by_scenario.png`. |
+Для проверки при защите откройте рисунок с шумом глубины. У кадра `test_0/frame_000018` индекс `frame=18` в replay. В столбце `gt_free_pred_obstacle` у A **3 300**, у B **337**. Это клетки, которые эталон считает свободными, а алгоритм отметил занятыми. Их выделили фиолетовым на рисунке. [Список кадров](../../../docs/g2/data/runs/depth_noise.json) · [Покадровый CSV A](../../../docs/g2/data/runs/depth_noise.classical.csv) · [Покадровый CSV B](../../../docs/g2/data/runs/depth_noise.learned.csv)
 
-Данные основной серии лежат в [`data/g2/grid_replay/`](../../../data/g2/grid_replay/), поднабор стоек — в [`data/g2/grid_replay_thin/`](../../../data/g2/grid_replay_thin/). Для каждого условия имеются одноимённые `.rgbd` и `.json`. В JSON записаны порядок кадров и SHA-256 полезной нагрузки записи. Покадровый файл `<условие>.<метод>.csv` содержит столбец `frame` (индекс с нуля в списке JSON), время обработки и счётчики ошибок. Файлы `*.summary.csv` содержат итоговые метрики, `*.csv.distance.csv` — статистику по дальности. В [анализе пробной серии](../../../data/g2/report_ab/m7_smoke/) лежат отдельные графики и CSV по 20 кадрам.
-
-### Фото, исходная глубина и карты
-
-- **Все 600 цветных кадров Webots** — [галерея test_0](../../../data/g2/report_ab/full/rgb/test_0_gallery.png) и [галерея test_1](../../../data/g2/report_ab/full/rgb/test_1_gallery.png). Полноразмерные PNG лежат в [`rgb/test_0/`](../../../data/g2/report_ab/full/rgb/test_0/) и [`rgb/test_1/`](../../../data/g2/report_ab/full/rgb/test_1/). Номер PNG совпадает с номером записи `.npz`.
-- **Исходные записи и эталонная разметка** — [`data/g2/test_0/`](../../../data/g2/test_0/) и [`data/g2/test_1/`](../../../data/g2/test_1/). В `frame_*.npz` лежат RGB, глубина и поза робота. В `labels/frame_*.npz` лежат соответствующие эталонные метки пикселей. [Пример RGB, глубины и эталона рядом](../../../data/g2/m7_smoke/frame_000000_reference.png)
-- **Три разбора ошибок с картами «эталон / A / B»** — [слабый свет, кадр 208](../../../data/g2/report_ab/full/cases/low_light.png), [шум глубины, кадр 18](../../../data/g2/report_ab/full/cases/depth_noise.png), [пропуски глубины, кадр 284](../../../data/g2/report_ab/full/cases/depth_holes.png). В той же [папке с иллюстрациями](../../../data/g2/report_ab/full/cases/) лежат `*.maps.csv` с координатами, эталоном и выходом метода для каждой клетки. Сетки для исходного кадра и кадра со стойками лежат в [`guide_examples/`](../../../data/g2/report_ab/full/guide_examples/). Рисунки для всех пяти условий входят в переносимый архив.
-- **Пробная серия** — [20 ракурсов в четырёх вариантах](../../../data/g2/report_ab/m7_smoke/evidence/index.md). В каждой панели есть RGB, глубина, эталонные метки и счётчики A и B для одного кадра.
-
-**Пример проверки для защиты.** Откройте рисунок с шумом глубины для кадра 18. В JSON этот индекс соответствует `test_0/frame_000018`. В строке `frame=18` покадровых CSV найдите `gt_free_pred_obstacle`. У A там **3 300**, у B **337**. Это число фиолетовых клеток на картах, где эталон показывает свободное место, а алгоритм объявил препятствие. Для итогового IoU препятствий оценщик суммирует счётчики по всем кадрам до деления. [Список кадров](../../../data/g2/grid_replay/depth_noise.json) · [CSV A](../../../data/g2/grid_replay/depth_noise.classical.csv) · [CSV B](../../../data/g2/grid_replay/depth_noise.learned.csv)
-
-Посмотреть каталоги из терминала на хосте, находясь в корне `capstone`:
-
-```bash
-ls -lh data/g2/report_ab/full
-ls -lh data/g2/report_ab/full/cases
-ls -lh data/g2/grid_replay data/g2/grid_replay_thin
-```
-
-Файлы из `data/g2/` хранятся вне Git, поэтому ссылки на них открываются в локальной копии с данными эксперимента. Для переноса подготовлен `G2_experiment_guide.zip` в родительской папке `capstone`. Архив содержит Markdown, PNG, CSV и метаданные с относительными ссылками. Бинарные `.rgbd` и полная исходная запись остаются в `data/g2/`. Для повторного запуска оценщика на тех же кадрах нужно перенести соответствующий `.rgbd`. [Отчёт G2 в Word](../../../docs/Отчет.docx)
+Для повторного запуска используются исходные бинарные записи из локальных `data/g2/grid_replay/` и `data/g2/grid_replay_thin/`. В `docs/g2/` находятся компактные материалы для проверки метрик. Подготовка записей описана в [инструкции экспорта replay](../../../ml/perception/README.md#сравнение-методов-по-клеткам-карты).
 
 ## Метод B: CNN
 
