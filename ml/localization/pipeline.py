@@ -260,24 +260,6 @@ def metrics(dataset, rows):
                 kernel_over_20ms_fraction=float(np.mean(latency > 20)))
 
 
-def trajectory_plot(dataset, rows, output):
-    predictions = rows[rows['kind'] == 'W']
-    gt, valid = truth_at(dataset[0], predictions['stamp'])
-    xy = np.column_stack([predictions['x'], predictions['y']])[valid]
-    gt = gt[valid, :2]
-    if not len(xy): return
-    both = np.concatenate([xy, gt]); low = both.min(0); high = both.max(0)
-    scale = min(720/max(high[0]-low[0], .1), 420/max(high[1]-low[1], .1))
-    def points(data):
-        a = (data-low)*scale
-        return ' '.join(f'{40+x:.2f},{460-y:.2f}' for x, y in a[::max(1, len(a)//3000)])
-    output.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500">'
-                     '<rect width="800" height="500" fill="white"/>'
-                     '<text x="30" y="22">Map-frame trajectory (no alignment): black GT, blue estimate</text>'
-                     f'<polyline points="{points(gt)}" fill="none" stroke="black"/>'
-                     f'<polyline points="{points(xy)}" fill="none" stroke="#1674ba"/></svg>')
-
-
 def evaluate(args):
     items = [load_dataset(p) for p in args.datasets]
     training = json.loads((args.model_dir/'training.json').read_text())
@@ -295,19 +277,8 @@ def evaluate(args):
             rows = replay(args.replay, item, args.output/f'{i}_{method}.csv', method, model,
                           training['classical_scale'])
             result['methods'][method] = metrics(item, rows)
-            trajectory_plot(item, rows, args.output/f'{i}_{method}.svg')
         results.append(result)
     (args.output/'metrics.json').write_text(json.dumps(results, indent=2, allow_nan=False)+'\n')
-    lines = ['# G1 held-out A/B evaluation', '', 'Ground truth used only by evaluator; no pose alignment.',
-             'Kernel latency excludes ROS transport/scheduling and is not end-to-end callback latency.',
-             'Map IoU, SLAM build time and loop closure require separate map evidence.', '']
-    for r in results:
-        lines += [f"## {r['dataset']['world']} / {r['dataset']['trajectory']} / {r['dataset']['scenario']}", '',
-                  '|Method|ATE RMSE m|p95 m|Loss fraction|Fallback fraction|', '|---|---:|---:|---:|---:|']
-        for method, m in r['methods'].items():
-            lines.append(f"|{method}|{m['ate_rmse_m']:.4f}|{m['position_p95_m']:.4f}|{m['loss_fraction']:.3f}|{m['fallback_fraction']}|")
-        lines.append('')
-    (args.output/'REPORT.md').write_text('\n'.join(lines)+'\n')
 
 
 def main():
