@@ -1,0 +1,101 @@
+label,family,episode,profile,terminal,reason,success,released,delivered,expected_jobs,on_time,collision_count,distance_m,elapsed_sim_s,elapsed_wall_s
+s3-test_0-01-C0,S3,test_0,C0,episode_completed,,1,6,6,6,6,0,86.5622,261.596,300.961
+s3-test_0-01-C2,S3,test_0,C2,episode_fault,loaded_delivery_failed: path_blocked,0,3,0,6,0,0,8.96642,52.76,74.772
+s3-test_0-01-C3,S3,test_0,C3,episode_completed,,1,6,6,6,6,0,83.9923,254.3,291.939
+s3-test_0-01-C4,S3,test_0,C4,episode_fault,loaded_delivery_failed: following_failed,0,3,1,6,1,0,13.7873,70.532,91.127
+s3-test_0-01-C5,S3,test_0,C5,episode_completed,,1,6,6,6,6,0,87.3271,264.38,303.952
+s3-test_0-02-C0,S3,test_0,C0,episode_completed,,1,6,6,6,6,0,81.4109,245.996,283.935
+s3-test_0-02-C2,S3,test_0,C2,episode_fault,loaded_delivery_failed: planning_failed,0,3,0,6,0,0,11.0435,56.82,78.826
+s3-test_0-02-C3,S3,test_0,C3,episode_completed,,1,6,6,6,6,0,77.667,237.592,272.925
+s3-test_0-02-C4,S3,test_0,C4,episode_fault,loaded_delivery_failed: following_failed,0,3,1,6,1,0,15.3069,69.4,89.83
+s3-test_0-02-C5,S3,test_0,C5,episode_completed,,1,6,6,6,6,0,80.7894,249.112,286.881
+s3-test_0-03-C0,S3,test_0,C0,episode_completed,,1,6,6,6,6,0,70.1493,218.812,252.911
+s3-test_0-03-C2,S3,test_0,C2,episode_fault,loaded_delivery_failed: planning_failed,0,3,0,6,0,0,11.0215,54.424,74.82
+s3-test_0-03-C3,S3,test_0,C3,episode_completed,,1,6,6,6,6,0,67.2508,213.964,248.904
+s3-test_0-03-C4,S3,test_0,C4,episode_fault,loaded_delivery_failed: following_failed,0,3,1,6,1,0,13.7457,70.536,90.773
+s3-test_0-03-C5,S3,test_0,C5,episode_completed,,1,6,6,6,6,0,69.3954,215.596,248.969
+s3-test_0-04-C0,S3,test_0,C0,episode_completed,,1,6,6,6,6,0,62.5005,204.936,237.949
+s3-test_0-04-C2,S3,test_0,C2,episode_fault,loaded_delivery_failed: planning_failed,0,4,2,6,2,0,26.7376,114.404,145.888
+s3-test_0-04-C3,S3,test_0,C3,episode_completed,,1,6,6,6,6,0,59.6716,193.836,227.993
+s3-test_0-04-C4,S3,test_0,C4,episode_fault,loaded_delivery_failed: following_failed,0,3,1,6,1,0,15.5057,71.284,90.771
+s3-test_0-04-C5,S3,test_0,C5,episode_completed,,1,6,6,6,6,0,63.5225,227.324,265.011
+s3-test_0-05-C0,S3,test_0,C0,episode_completed,,1,6,6,6,6,0,92.4295,277.896,317.966
+s3-test_0-05-C2,S3,test_0,C2,episode_fault,loaded_delivery_failed: planning_failed,0,3,0,6,0,0,12.6563,73.072,96.791
+s3-test_0-05-C3,S3,test_0,C3,episode_completed,,1,6,6,6,6,0,87.7394,268.296,306.986
+s3-test_0-05-C4,S3,test_0,C4,episode_fault,loaded_delivery_failed: following_failed,0,3,1,6,1,0,13.923,70.4,89.776
+s3-test_0-05-C5,S3,test_0,C5,episode_completed,,1,6,6,6,6,0,92.1587,275.62,317.107
+s3-test_0-06-C0,S3,test_0,C0,episode_completed,,1,6,6,6,6,0,85.4721,254.496,292.953
+s3-test_0-06-C2,S3,test_0,C2,episode_fault,loaded_delivery_failed: planning_failed,0,3,0,6,0,0,11.1312,55.06,74.79
+s3-test_0-06-C3,S3,test_0,C3,episode_completed,,1,6,6,6,6,0,81.6834,243.72,278.939
+s3-test_0-06-C4,S3,test_0,C4,episode_fault,loaded_delivery_failed: following_failed,0,3,1,6,1,0,15.8809,72.66,92.775
+s3-test_0-06-C5,S3,test_0,C5,episode_completed,,1,6,6,6,6,0,85.0059,256.096,293.957
+s3-test_0-07-C0,S3,test_0,C0,episode_completed,,1,6,6,6,6,0,76.893,237.388,273.03
+s3-test_0-07-C2,S3,test_0,C2,episode_fault,loaded_delivery_failed: path_blocked,0,3,0,6,0,0,11.8536,59.892,81.778
+s3-test_0-07-C3,S3,test_0,C3,episode_completed,,1,6,6,6,6,0,73.4078,228.188,265.984
+s3-test_0-07-C4,S3,test_0,C4,episode_fault,loaded_delivery_failed: following_failed,0,3,1,6,1,0,13.7285,69.796,89.784
+s3-test_0-07-C5,S3,test_0,C5,episode_completed,,1,6,6,6,6,0,76.5448,245.832,283.253
+s3-test_0-08-C0,S3,test_0,C0,episode_completed,,1,6,6,6,6,0,61.9747,201.296,233.912
+s3-test_0-08-C2,S3,test_0,C2,episode_fault,loaded_delivery_failed: planning_failed,0,3,0,6,0,0,11.6894,55.1,75.922
+s3-test_0-08-C3,S3,test_0,C3,episode_completed,,1,6,6,6,6,0,60.7082,197.796,229.889
+s3-test_0-08-C4,S3,test_0,C4,episode_fault,loaded_delivery_failed: following_failed,0,3,1,6,1,0,15.3686,73.724,92.781
+s3-test_0-08-C5,S3,test_0,C5,episode_completed,,1,6,6,6,6,0,62.1048,214.596,251.984
+s3-test_0-09-C0,S3,test_0,C0,episode_completed,,1,6,6,6,6,0,49.8969,182.092,214.937
+s3-test_0-09-C2,S3,test_0,C2,episode_fault,loaded_delivery_failed: planning_failed,0,4,0,6,0,0,17.8756,92.996,119.817
+s3-test_0-09-C3,S3,test_0,C3,episode_completed,,1,6,6,6,6,0,48.0378,176.42,206.885
+s3-test_0-09-C4,S3,test_0,C4,episode_fault,loaded_delivery_failed: following_failed,0,4,2,6,2,0,15.5187,83.52,103.784
+s3-test_0-09-C5,S3,test_0,C5,episode_completed,,1,6,6,6,6,0,49.8424,200.556,232.921
+s3-test_0-10-C0,S3,test_0,C0,episode_completed,,1,6,6,6,6,0,54.802,211.892,244.874
+s3-test_0-10-C2,S3,test_0,C2,episode_fault,loaded_delivery_failed: planning_failed,0,3,0,6,0,0,11.9463,57.228,77.875
+s3-test_0-10-C3,S3,test_0,C3,episode_completed,,1,6,6,6,6,0,52.5457,209.252,242.913
+s3-test_0-10-C4,S3,test_0,C4,episode_fault,loaded_delivery_failed: following_failed,0,3,1,6,1,0,15.282,71.9,91.776
+s3-test_0-10-C5,S3,test_0,C5,episode_completed,,1,6,6,6,6,0,54.1665,215.72,250.235
+s4-test_0-01-C0,S4,test_0,C0,episode_completed,,1,6,6,6,6,0,15.2665,179.896,211.935
+s4-test_0-01-C2,S4,test_0,C2,episode_completed,,1,6,6,6,6,0,14.3831,178.496,216.946
+s4-test_0-01-C3,S4,test_0,C3,episode_completed,,1,6,6,6,6,0,14.479,181.352,210.885
+s4-test_0-01-C4,S4,test_0,C4,episode_fault,loaded_delivery_failed: following_failed,0,2,1,6,1,0,2.05773,49.864,66.762
+s4-test_0-01-C5,S4,test_0,C5,episode_completed,,1,6,6,6,6,0,15.1846,178.952,208.123
+s4-test_0-02-C0,S4,test_0,C0,episode_completed,,1,6,6,6,6,0,14.0559,171.596,199.861
+s4-test_0-02-C2,S4,test_0,C2,episode_completed,,1,6,6,6,6,0,14.0296,171.6,208.929
+s4-test_0-02-C3,S4,test_0,C3,episode_completed,,1,6,6,6,6,0,13.5688,171.696,201.279
+s4-test_0-02-C4,S4,test_0,C4,episode_fault,loaded_delivery_failed: following_failed,0,3,1,6,1,0,3.80424,65.668,85.832
+s4-test_0-02-C5,S4,test_0,C5,episode_completed,,1,6,6,6,6,0,14.057,171.576,199.899
+s4-test_0-03-C0,S4,test_0,C0,episode_completed,,1,6,6,6,6,0,17.2275,174.396,203.872
+s4-test_0-03-C2,S4,test_0,C2,episode_completed,,1,6,6,6,6,0,16.3543,173.496,211.931
+s4-test_0-03-C3,S4,test_0,C3,episode_completed,,1,6,6,6,6,0,16.355,174.316,202.868
+s4-test_0-03-C4,S4,test_0,C4,episode_fault,loaded_delivery_failed: following_failed,0,3,1,6,1,1,4.17101,59.768,78.84
+s4-test_0-03-C5,S4,test_0,C5,episode_completed,,1,6,6,6,6,0,16.6306,174.444,202.95
+s4-test_0-04-C0,S4,test_0,C0,episode_completed,,1,6,6,6,6,0,10.763,172.796,201.867
+s4-test_0-04-C2,S4,test_0,C2,episode_completed,,1,6,6,6,6,0,10.7453,172.672,208.883
+s4-test_0-04-C3,S4,test_0,C3,episode_completed,,1,6,6,6,6,0,10.4852,171.496,202.921
+s4-test_0-04-C4,S4,test_0,C4,episode_fault,loaded_delivery_failed: following_failed,0,4,2,6,2,0,2.94902,82.764,104.844
+s4-test_0-04-C5,S4,test_0,C5,episode_completed,,1,6,6,6,6,0,10.7755,172.736,200.879
+s4-test_0-05-C0,S4,test_0,C0,episode_completed,,1,6,6,6,6,0,19.9357,176.196,207.95
+s4-test_0-05-C2,S4,test_0,C2,episode_completed,,1,6,6,6,6,0,19.2481,176.496,217.952
+s4-test_0-05-C3,S4,test_0,C3,episode_completed,,1,6,6,6,6,0,18.6808,176.656,204.872
+s4-test_0-05-C4,S4,test_0,C4,episode_fault,loaded_delivery_failed: following_failed,0,3,1,6,1,0,4.13906,57.968,75.761
+s4-test_0-05-C5,S4,test_0,C5,episode_completed,,1,6,6,6,6,0,19.6784,177.46,206.873
+s4-test_0-06-C0,S4,test_0,C0,episode_fault,loaded_delivery_failed: planning_failed,0,2,1,6,1,0,2.848,48.844,65.758
+s4-test_0-06-C2,S4,test_0,C2,episode_completed,,1,6,6,6,6,0,11.0599,173.72,215.319
+s4-test_0-06-C3,S4,test_0,C3,episode_fault,loaded_delivery_failed: planning_failed,0,6,5,6,5,0,8.96114,185.096,214.887
+s4-test_0-06-C4,S4,test_0,C4,episode_fault,loaded_delivery_failed: following_failed,0,3,1,6,1,0,2.05871,50.468,68.812
+s4-test_0-06-C5,S4,test_0,C5,episode_completed,,1,6,6,6,6,0,11.0114,183.196,213.92
+s4-test_0-07-C0,S4,test_0,C0,episode_fault,loaded_delivery_failed: planning_failed,0,3,1,6,1,0,4.36484,51.396,68.765
+s4-test_0-07-C2,S4,test_0,C2,episode_completed,,1,6,6,6,6,0,15.8727,177.052,216.917
+s4-test_0-07-C3,S4,test_0,C3,episode_fault,loaded_delivery_failed: planning_failed,0,4,3,6,3,0,6.78228,104.2,126.867
+s4-test_0-07-C4,S4,test_0,C4,episode_fault,loaded_delivery_failed: planning_failed,0,3,1,6,1,1,4.04993,67.84,87.8
+s4-test_0-07-C5,S4,test_0,C5,episode_fault,loaded_delivery_failed: planning_failed,0,3,1,6,1,0,4.14545,59.332,77.771
+s4-test_0-08-C0,S4,test_0,C0,episode_completed,,1,6,6,6,6,0,13.1602,174.688,203.884
+s4-test_0-08-C2,S4,test_0,C2,episode_completed,,1,6,6,6,6,0,11.4382,175.208,214.971
+s4-test_0-08-C3,S4,test_0,C3,episode_fault,loaded_delivery_failed: planning_failed,0,3,2,6,2,0,3.77484,78.696,98.78
+s4-test_0-08-C4,S4,test_0,C4,episode_fault,loaded_delivery_failed: planning_failed,0,2,1,6,1,0,1.03998,43.904,60.754
+s4-test_0-08-C5,S4,test_0,C5,episode_completed,,1,6,6,6,6,0,12.1667,174.996,204.968
+s4-test_0-09-C0,S4,test_0,C0,episode_completed,,1,6,6,6,6,0,12.2761,171.892,200.876
+s4-test_0-09-C2,S4,test_0,C2,episode_completed,,1,6,6,6,6,0,10.3152,174.724,215.952
+s4-test_0-09-C3,S4,test_0,C3,episode_completed,,1,6,6,6,6,0,10.0452,179.716,209.887
+s4-test_0-09-C4,S4,test_0,C4,episode_fault,loaded_delivery_failed: planning_failed,0,4,2,6,2,1,3.92943,107.456,130.808
+s4-test_0-09-C5,S4,test_0,C5,episode_completed,,1,6,6,6,6,0,11.2228,187.344,216.954
+s4-test_0-10-C0,S4,test_0,C0,episode_fault,loaded_delivery_failed: planning_failed,0,6,5,6,5,0,9.40134,202.9,233.9
+s4-test_0-10-C2,S4,test_0,C2,episode_completed,,1,6,6,6,6,0,11.5751,178.456,219.966
+s4-test_0-10-C3,S4,test_0,C3,episode_fault,loaded_delivery_failed: planning_failed,0,5,4,6,4,0,6.05207,148.936,174.92
+s4-test_0-10-C4,S4,test_0,C4,episode_fault,loaded_delivery_failed: following_failed,0,4,2,6,2,0,3.01415,81.148,100.834
+s4-test_0-10-C5,S4,test_0,C5,episode_fault,loaded_delivery_failed: planning_failed,0,5,4,6,4,0,6.16041,148.668,175.805
