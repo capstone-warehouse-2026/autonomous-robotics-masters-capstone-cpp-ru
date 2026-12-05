@@ -1,0 +1,2 @@
+frames,iou_free,iou_obstacle,macro_iou_valid,obstacle_precision,obstacle_recall,false_free,p50_ms,p95_ms,p99_ms,peak_rss_kib
+600,0.809283,0.570792,0.690038,0.591097,0.943235,0.0225984,4.51588,5.1183,5.59318,66716

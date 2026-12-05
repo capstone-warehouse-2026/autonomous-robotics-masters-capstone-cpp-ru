@@ -86,6 +86,10 @@ rqt: dev-image ## Инструменты rqt: изображения камер�
 rviz: dev-image ## RViz с конфигурацией проекта (rviz/capstone.rviz)
 	@scripts/gui.sh gui bash /workspace/scripts/rviz_warehouse.sh
 
+.PHONY: g2-rviz
+g2-rviz: ## RViz для отдельного показа G2 без глобальной карты
+	@scripts/gui.sh gui rviz2 -d /workspace/rviz/g2.rviz
+
 # G2, method B: training data (ml/perception/README.md).
 SAMPLES ?= 200
 SEED ?= 0
