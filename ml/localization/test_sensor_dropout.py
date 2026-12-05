@@ -1,4 +1,4 @@
-"""Exercise G1 dropout filtering against real SQLite bags in ROS 2 Jazzy."""
+"""Проверить фильтрацию пропусков датчика G1 на настоящих SQLite-записях в ROS 2 Jazzy."""
 
 import json
 from pathlib import Path
@@ -26,7 +26,7 @@ def make_input(path, extra_truth=False):
             msg = get_message(msg_type)()
             if hasattr(msg, 'header'):
                 msg.header.stamp.sec, msg.header.stamp.nanosec = divmod(header_ns, NS)
-            # Keep bag receive times distinct from message header times.
+            # Время приёма в записи должно отличаться от времени в заголовках сообщений.
             writer.write(name, serialize_message(msg), 100 * header_ns + i)
     writer.close()
 

@@ -19,6 +19,7 @@ struct Episode {
   Coverage coverage;
   std::optional<Summary> summary;
   Stream truth;
+  Stream estimates; // Matched output timestamps; A/B must use the same support.
 };
 struct Dist { double mean{}, median{}, sd{}; };
 using Group = std::tuple<std::string,std::string,std::string>; // evidence, scenario, method

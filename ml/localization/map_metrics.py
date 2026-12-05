@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""IoU for independently supplied, co-registered occupancy grids in replay map format."""
+"""Вычислить IoU независимых совмещённых сеток занятости в формате карты для воспроизведения."""
 import argparse
 import json
 from pathlib import Path

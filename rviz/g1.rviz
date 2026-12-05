@@ -1,5 +1,5 @@
-# G1 localization viewer: map + measured scan + estimated pose.
-# Both A/B displays are used by integration/g1_v1/webots-demo/live.sh.
+# Просмотр G1: карта, измеренный скан и оценка позы.
+# Оба отображения A/B используются в integration/g1_v1/webots-demo/live.sh.
 Panels:
   - Class: rviz_common/Displays
     Name: Displays

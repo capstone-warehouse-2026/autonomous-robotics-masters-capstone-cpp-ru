@@ -1,4 +1,4 @@
-"""No ROS node/publisher is needed: mock the bag decoder and check exporter contract."""
+"""Узел и издатель ROS не нужны: заменить декодер записи и проверить правила экспорта."""
 import hashlib
 import json
 from pathlib import Path

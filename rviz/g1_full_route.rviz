@@ -1,5 +1,5 @@
-# G1 full warehouse route: map, reference path and measured trajectory.
-# Both A/B displays are used by integration/g1_v1/webots-demo/live.sh.
+# Полный складской маршрут G1: карта, заданный путь и измеренная траектория.
+# Оба отображения A/B используются в integration/g1_v1/webots-demo/live.sh.
 Panels:
   - Class: rviz_common/Displays
     Name: Displays

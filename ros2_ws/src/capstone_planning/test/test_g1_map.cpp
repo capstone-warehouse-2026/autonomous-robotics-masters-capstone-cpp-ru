@@ -60,7 +60,7 @@ class G1Map : public ::testing::Test {
 };
 
 TEST_F(G1Map, MatchesTheRecordedContract) {
-  // Numbers from ml/localization/g3_train0_map.md: 249 x 396, 40 543 free, 907 occupied, 57 154 unknown.
+  // Recorded ml/localization/g3_train0_map/train_0-map.pgm: 249 x 396, 40 543 free, 907 occupied, 57 154 unknown.
   EXPECT_EQ(grid_.width, 249);
   EXPECT_EQ(grid_.height, 396);
   std::size_t free = 0, occupied = 0, unknown = 0;

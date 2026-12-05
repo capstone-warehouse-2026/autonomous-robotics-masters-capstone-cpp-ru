@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export frozen-map sensor events and SEPARATE evaluation truth from ROS 2 bags."""
+"""Экспортировать сенсорные события с фиксированной картой и ОТДЕЛЬНЫЙ эталон из записей ROS 2."""
 import argparse
 import csv
 import hashlib
@@ -34,7 +34,7 @@ def marked_pilot(bag):
 
 
 def has_sealed_pilot_storage(*inventories):
-    """Identify byte-for-byte copies, including renamed storage and sidecars."""
+    """Обнаружить побайтовые копии, включая переименованные базы и отдельные файлы эталона."""
     contract = json.loads(SEALED_PILOT.read_text())
     storage_hashes = {
         digest
@@ -130,7 +130,7 @@ def main():
             raise ValueError('GT sidecar and sensor bag need overlapping simulated timestamps')
         if any(m.header.frame_id != 'map' or m.child_frame_id != 'base_link' for _, m in gt_messages):
             raise ValueError('GT sidecar requires frames map -> base_link')
-        messages += gt_messages  # Only evaluating ground_truth.csv, never exported to events.txt.
+        messages += gt_messages  # Только для оценки в ground_truth.csv; в events.txt не экспортируется.
     maps = [m for t, m in messages if t == '/map']
     if not maps:
         raise ValueError('No /map: record a frozen SLAM map, not an invented occupancy map')
@@ -145,7 +145,7 @@ def main():
             for tf in msg.transforms:
                 if tf.header.frame_id == 'base_link':
                     transforms[tf.child_frame_id] = tf.transform
-    # Preserve recorded order. Sorting by time would hide /clock rewinds.
+    # Сохранить порядок записи: сортировка по времени скрыла бы откаты /clock.
     args.output.mkdir(parents=True, exist_ok=False)
     imu = None
     last_wheel = None

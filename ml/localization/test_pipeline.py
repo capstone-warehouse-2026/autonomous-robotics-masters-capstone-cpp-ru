@@ -1,14 +1,82 @@
-"""Synthetic unit fixtures only. These are NOT capstone experiment results."""
+"""Только синтетические данные модульных тестов. Это НЕ результаты экспериментов проекта."""
 import json
 import os
 from pathlib import Path
 import tempfile
 import unittest
+from argparse import Namespace
+from unittest import mock
 import numpy as np
 import pipeline as p
 
 
 class PipelineTest(unittest.TestCase):
+    def test_learning_history_records_every_epoch_and_selected_checkpoint(self):
+        rng = np.random.default_rng(9)
+        x = rng.normal(size=(60, 7)); y = np.full((60, 3), .002)
+        params, info = p.fit(x[:40], y[:40], x[40:], y[40:], epochs=12)
+        self.assertIn('learning_history', info)
+        self.assertEqual(info['epochs_budget'], 12)
+        self.assertEqual(info['epochs_completed'], 12)
+        history = info['learning_history']
+        self.assertEqual([row['epoch'] for row in history], list(range(1, 13)))
+        self.assertTrue(all(np.isfinite(row['train_nll']) and
+                            np.isfinite(row['validation_nll']) for row in history))
+        selected = history[info['selected_epoch']-1]
+        self.assertEqual(selected['validation_nll'], min(row['validation_nll'] for row in history))
+        self.assertAlmostEqual(p.loss(x[40:], y[40:], params), selected['validation_nll'])
+        self.assertAlmostEqual(p.loss(x[:40], y[:40], params), selected['train_nll'])
+
+    def test_train_persists_learning_curve_and_measured_cost(self):
+        # Воспроизведение — внешний C++-процесс; в этом небольшом синтетическом тесте
+        # загрузка данных, разметка, обучение, экспорт и запись файлов остаются настоящими.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            datasets = []
+            replay_rows = []
+            for name, split, count in [('train_fixture', 'train', 24),
+                                       ('validation_fixture', 'validation', 12)]:
+                path = root/name; path.mkdir(); datasets.append(path)
+                stamps = np.arange(count)*.1
+                (path/'map.txt').write_text('1 1 1 0 0 0\n0\n')
+                (path/'events.txt').write_text('SYNTHETIC UNIT FIXTURE '+name+'\n')
+                (path/'ground_truth.csv').write_text(
+                    'stamp,x,y,yaw\n'+'\n'.join(f'{t:.17g},0,0,0' for t in stamps)+'\n')
+                import hashlib
+                manifest = dict(schema=1, source='recorded_rosbag', synthetic_fixture=True,
+                                world=name, world_sha256=name, trajectory=name, split=split,
+                                initial=[0, 0, 0], sha256={
+                                    file: hashlib.sha256((path/file).read_bytes()).hexdigest()
+                                    for file in ('map.txt', 'events.txt', 'ground_truth.csv')})
+                (path/'manifest.json').write_text(json.dumps(manifest))
+                names = ['stamp', 'mx', 'my', 'myaw']+[f'f{i}' for i in range(7)]
+                rows = np.zeros(count, dtype=[('kind', 'U1')]+[(key, float) for key in names])
+                rows['kind'] = 'S'; rows['stamp'] = stamps; rows['mx'] = .02
+                replay_rows.append(rows)
+            args = Namespace(datasets=datasets, replay=Path('external-cpp-replay'),
+                             output=root/'output', epochs=5, seed=7, no_history=False)
+            with mock.patch.object(p, 'replay', side_effect=replay_rows), mock.patch('builtins.print'):
+                p.train(args)
+            info = json.loads((args.output/'training.json').read_text())
+            self.assertIn('training_cost', info)
+            cost = info['training_cost']
+            for field in ('data_preparation_wall_seconds', 'fit_wall_seconds', 'total_wall_seconds'):
+                self.assertGreaterEqual(cost[field], 0)
+            self.assertGreaterEqual(cost['total_wall_seconds'], cost['fit_wall_seconds'])
+            self.assertIn('peak_memory_scope', cost)
+            self.assertEqual(info['parameter_count'], 91)
+            self.assertEqual(info['parameter_storage_float64_bytes'], 728)
+            self.assertIn('python', info['training_environment'])
+            self.assertIn('numpy', info['training_environment'])
+            self.assertIn('numpy_build_config', info['training_environment'])
+            self.assertEqual(info['epochs_budget'], 5)
+            import csv
+            with (args.output/'learning_curves.csv').open() as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual(len(rows), 5)
+            self.assertEqual(rows[0]['epoch'], '1')
+            self.assertAlmostEqual(float(rows[0]['train_nll']), info['learning_history'][0]['train_nll'])
+
     def test_old_manifest_with_pilot_sidecar_is_ineligible(self):
         contract = Path(__file__).with_name('train0_sealed_scoring_contract.json')
         captures = json.loads(contract.read_text())
@@ -25,7 +93,7 @@ class PipelineTest(unittest.TestCase):
                 (path/'manifest.json').write_text(json.dumps(manifest))
                 with self.assertRaisesRegex(ValueError, 'pilot storage hashes'):
                     p.load_dataset(path)
-                # The same check applies to datasets embedded in training.json.
+                # Та же проверка применяется к наборам данных, перечисленным в training.json.
                 with self.assertRaisesRegex(ValueError, 'pilot storage hashes'):
                     p.validate_splits([(None, manifest)])
 

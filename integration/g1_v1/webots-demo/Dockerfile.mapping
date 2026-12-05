@@ -1,0 +1,7 @@
+ARG G1_DEMO_IMAGE=g1-webots-demo:validation
+FROM ${G1_DEMO_IMAGE}
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ros-jazzy-slam-toolbox ros-jazzy-nav2-map-server \
+    && rm -rf /var/lib/apt/lists/*
+USER ubuntu

@@ -11,8 +11,8 @@
 
 #include "capstone_localization/runtime_telemetry.hpp"
 
-// A read-only receiver of G1 outputs. Message headers carry simulation time,
-// so source age is reported in that clock, never as wall transport latency.
+// Наблюдатель только принимает выходы G1. В заголовках сообщений указано время симуляции,
+// поэтому возраст источника измеряется по нему, а не выдаётся за задержку передачи по настенным часам.
 class RuntimeObserver : public rclcpp::Node {
  public:
   RuntimeObserver()

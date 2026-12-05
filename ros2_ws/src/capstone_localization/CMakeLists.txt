@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(ament_cmake REQUIRED)
+find_package(ament_index_cpp REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(Eigen3 REQUIRED)
 find_package(nav_msgs REQUIRED)
@@ -13,11 +14,11 @@ find_package(geometry_msgs REQUIRED)
 find_package(diagnostic_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
 
-# Node code lives in a library so that the executable and the tests share it.
+# Код узла вынесен в библиотеку, общую для исполняемого файла и тестов.
 add_library(${PROJECT_NAME}_core STATIC src/localization_node.cpp src/estimator.cpp src/localization.cpp)
 set_target_properties(${PROJECT_NAME}_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(${PROJECT_NAME}_core PUBLIC include ${EIGEN3_INCLUDE_DIRS})
-ament_target_dependencies(${PROJECT_NAME}_core rclcpp nav_msgs sensor_msgs geometry_msgs diagnostic_msgs tf2_ros)
+ament_target_dependencies(${PROJECT_NAME}_core ament_index_cpp rclcpp nav_msgs sensor_msgs geometry_msgs diagnostic_msgs tf2_ros)
 target_compile_options(${PROJECT_NAME}_core PRIVATE -Wall -Wextra -Wpedantic)
 
 add_executable(localization_node src/main.cpp)
@@ -36,20 +37,25 @@ ament_target_dependencies(localization_runtime_observer rclcpp nav_msgs geometry
 target_compile_options(localization_runtime_observer PRIVATE -Wall -Wextra -Wpedantic)
 install(TARGETS localization_replay localization_node localization_metrics
   localization_runtime_metrics localization_runtime_observer DESTINATION lib/${PROJECT_NAME})
-install(DIRECTORY launch maps DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY launch maps models DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   find_package(ament_cmake_ros REQUIRED)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  find_package(rosgraph_msgs REQUIRED)
   add_test(NAME localization_metrics_cli
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/check_metrics.py
     $<TARGET_FILE:localization_metrics>)
   add_test(NAME localization_runtime_metrics_cli
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/check_runtime_metrics.py
     $<TARGET_FILE:localization_runtime_metrics>)
+  add_test(NAME localization_inference_timing_cli
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/check_inference_timing.py
+    $<TARGET_FILE:localization_replay>)
   ament_add_ros_isolated_gtest(test_localization_node test/test_localization_node.cpp)
-  # An inherited Docker domain would disable the runner's automatic isolation.
+  ament_target_dependencies(test_localization_node rosgraph_msgs)
+  # Унаследованный домен Docker отключил бы автоматическую изоляцию тестового запуска.
   set_tests_properties(test_localization_node PROPERTIES
     ENVIRONMENT_MODIFICATION "ROS_DOMAIN_ID=unset:")
   target_link_libraries(test_localization_node ${PROJECT_NAME}_core)

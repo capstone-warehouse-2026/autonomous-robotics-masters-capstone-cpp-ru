@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synthetic G1 inputs and optional mock outputs, for isolated development only."""
+"""Синтетические входы G1 и необязательные фиктивные выходы; только для изолированной разработки."""
 import argparse
 import math
 import os

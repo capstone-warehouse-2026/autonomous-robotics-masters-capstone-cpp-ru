@@ -11,8 +11,8 @@
 
 namespace capstone_localization {
 
-// Header stamps and received_sim_ns use ROS simulation time. steady_ns and
-// duration_us use steady_clock; they must never be subtracted from ROS stamps.
+// Метки заголовков и received_sim_ns используют время симуляции ROS. Поля steady_ns и
+// duration_us используют монотонные часы steady_clock; их нельзя вычитать из меток ROS.
 class RuntimeTelemetry {
  public:
   explicit RuntimeTelemetry(const std::string &path) {
@@ -38,8 +38,8 @@ class RuntimeTelemetry {
     for (char &c : outcome) if (c == ',' || c == '\n' || c == '\r') c = '_';
     Row row{event, stamp, received, steady, duration_us, budget_us,
             std::move(outcome), accepted, fallback};
-    // Output publication events occur inside the wheel callback. Defer their
-    // CSV formatting and disk I/O until its measured interval has finished.
+    // Публикации выходных данных происходят внутри обработчика колёс. Форматирование
+    // CSV и запись на диск откладываются до конца измеряемого интервала обработчика.
     if (in_callback_) pending_.push_back(std::move(row));
     else write(row);
   }
@@ -94,4 +94,4 @@ class RuntimeTelemetry {
   std::size_t rows_ = 0;
 };
 
-}  // namespace capstone_localization
+}  // пространство имён capstone_localization

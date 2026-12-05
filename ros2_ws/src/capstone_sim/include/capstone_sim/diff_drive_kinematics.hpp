@@ -6,17 +6,17 @@
 namespace capstone_sim {
 
 struct WheelSpeeds {
-  double left = 0.0;   // rad/s
-  double right = 0.0;  // rad/s
+  double left = 0.0;   // рад/с
+  double right = 0.0;  // рад/с
 };
 
-// Wheel angular velocities of a differential drive for a body twist in the ROS convention:
-// v forward (m/s), w counterclockwise seen from above (rad/s).
+// Угловые скорости колёс дифференциального привода для скорости корпуса в соглашениях ROS:
+// v направлена вперёд (м/с), w — против часовой стрелки при взгляде сверху (рад/с).
 inline WheelSpeeds diff_drive_wheel_speeds(double v, double w, double wheel_radius, double wheel_separation) {
   return {(v - w * wheel_separation / 2.0) / wheel_radius, (v + w * wheel_separation / 2.0) / wheel_radius};
 }
 
-// Scales both wheels by the same factor so that none exceeds max_speed; keeps the path curvature.
+// Одинаково масштабирует скорости колёс до max_speed, сохраняя кривизну траектории.
 inline WheelSpeeds limit_wheel_speeds(const WheelSpeeds &speeds, double max_speed) {
   const double largest = std::max(std::abs(speeds.left), std::abs(speeds.right));
   if (largest <= max_speed || largest == 0.0) {
@@ -26,4 +26,4 @@ inline WheelSpeeds limit_wheel_speeds(const WheelSpeeds &speeds, double max_spee
   return {speeds.left * scale, speeds.right * scale};
 }
 
-}  // namespace capstone_sim
+}  // пространство имён capstone_sim

@@ -16,9 +16,9 @@
 
 namespace capstone_sim {
 
-// Simulator adapter of a differential-drive base (G1): the only consumer of /cmd_vel in simulation.
-// Motor names and wheel geometry come from the robot URDF (resource/*.urdf). Stops the wheels when
-// commands are stale or not finite, independently of the safety monitor (docs/INTERFACES.md).
+// Адаптер дифференциальной базы симулятора (G1): единственный получатель /cmd_vel в симуляции.
+// Имена моторов и геометрия колёс заданы в URDF робота (resource/*.urdf). Колёса останавливаются, если
+// команды устарели или неконечны, независимо от монитора безопасности (docs/INTERFACES.md).
 class DiffDrive : public webots_ros2_driver::PluginInterface {
  public:
   void init(webots_ros2_driver::WebotsNode *node,
@@ -44,4 +44,4 @@ class DiffDrive : public webots_ros2_driver::PluginInterface {
   bool disturbance_logged_ = false;
 };
 
-}  // namespace capstone_sim
+}  // пространство имён capstone_sim

@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "diagnostic_only": false,
+  "episodes": 100,
+  "case": null,
+  "scenario": null,
+  "matrix": {
+    "imu_dropout": {
+      "test_0": 10,
+      "test_1": 10
+    },
+    "lidar_dropout": {
+      "test_0": 10,
+      "test_1": 10
+    },
+    "low_geometry": {
+      "test_0": 10,
+      "test_1": 10
+    },
+    "nominal": {
+      "test_0": 10,
+      "test_1": 10
+    },
+    "slip": {
+      "test_0": 10,
+      "test_1": 10
+    }
+  },
+  "prediction_support": "exact hash-locked input W/S kind and nanosecond stamps",
+  "scope": "matrix shape, unique primary input hashes and complete saved output support; split/model provenance checked separately"
+}

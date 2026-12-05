@@ -1,0 +1,50 @@
+{
+  "date": "2026-12-04",
+  "cases": 100,
+  "method_variant_runs": 420,
+  "equal_counts": {
+    "samples": 420,
+    "synchronized_fraction": 420,
+    "ate_rmse_m": 420,
+    "yaw_rmse_rad": 420,
+    "position_p95_m": 420,
+    "nees_mean": 420,
+    "nees_outside_95_fraction": 420,
+    "nees_samples": 420,
+    "nis_mean": 390,
+    "nis_outside_95_fraction": 390,
+    "nis_samples": 420,
+    "loss_episodes": 420,
+    "loss_fraction": 420,
+    "scan_acceptance_fraction": 420,
+    "scan_match_failed_fraction": 420,
+    "fallback_fraction": 420,
+    "kernel_over_20ms_fraction": 420,
+    "samples_window": 240,
+    "ate_rmse_window_m": 240,
+    "yaw_rmse_window_deg": 240
+  },
+  "changed_counts": {
+    "rpe_1s_translation_rmse_m": 420,
+    "rpe_1s_yaw_rmse_rad": 420
+  },
+  "largest_changes": {
+    "rpe_1s_translation_rmse_m": {
+      "absolute_difference": 1.0310620545397539e-05,
+      "case": "g1-test_1-slip-09",
+      "variant": "observed",
+      "method": "B",
+      "old": 0.008297255451710762,
+      "new": 0.008286944831165365
+    },
+    "rpe_1s_yaw_rmse_rad": {
+      "absolute_difference": 1.2375996871410739e-05,
+      "case": "g1-test_0-lidar_dropout-09",
+      "variant": "intact",
+      "method": "B",
+      "old": 0.0015737246938148112,
+      "new": 0.0015613486969434005
+    }
+  },
+  "reason": "Exact t+1s RPE and explicit 200ms output-gap censoring; original frozen predictions and thresholds retained."
+}
