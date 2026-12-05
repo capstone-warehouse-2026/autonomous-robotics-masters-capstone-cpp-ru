@@ -8,10 +8,6 @@
 
 namespace capstone_control {
 
-// TODO(G4): the whole file is a template. Each function lists what it must do; the formulation is in
-// mpc_controller.hpp and the expected behaviour in test/test_mpc_controller.cpp. Reuse geometry.hpp:
-// normalize_angle(), to_robot_frame(), Pose2D (yaw), Point2D, Command.
-
 std::string to_string(MpcStatus s) {
   switch (s) {
     case MpcStatus::OK: return "OK";
@@ -26,7 +22,7 @@ std::string to_string(MpcStatus s) {
 MpcController::MpcController(const MpcParams &params) : params_(params) {
   const MpcParams &p = params_;
   const double all_doubles[] = {p.dt, p.v_min, p.v_max, p.w_max, p.accel_max, p.decel_max, p.yaw_accel_max, p.v_ref,
-    p.robot_radius, p.d_safe, p.lookahead, p.path_step, p.goal_zone, p.w_track, p.w_heading, p.w_goal_heading, p.w_speed,
+    p.robot_radius, p.d_safe, p.lookahead, p.path_step, p.goal_position_tolerance, p.goal_zone, p.w_track, p.w_heading, p.w_goal_heading, p.w_speed,
     p.w_turn, p.w_dv, p.w_dw, p.w_obs, p.max_solve_time, p.fd_eps, p.tol};
   for (double x : all_doubles) {
     if (!std::isfinite(x)) throw std::invalid_argument("MpcParams: non-finite parameter");
@@ -42,6 +38,7 @@ MpcController::MpcController(const MpcParams &params) : params_(params) {
   if (!(0 < p.robot_radius && p.robot_radius <= p.d_safe)) throw std::invalid_argument("MpcParams: robot_radius parameter error");
   if (p.lookahead <= 0) throw std::invalid_argument("MpcParams: lookahead parameter error");
   if (p.path_step <= 0) throw std::invalid_argument("MpcParams: path_step parameter error");
+  if (p.goal_position_tolerance <= 0) throw std::invalid_argument("MpcParams: goal position tolerance must be positive");
   if (p.goal_zone < 0) throw std::invalid_argument("MpcParams: goal_zone parameter error");
   if (p.w_dv < 0 || p.w_dw < 0 || p.w_goal_heading < 0 || p.w_heading < 0 ||  p.w_obs < 0 || p.w_speed < 0
     || p.w_track < 0 || p.w_turn < 0) throw std::invalid_argument("MpcParams: weight parameter error");
@@ -62,21 +59,30 @@ LocalProblem MpcController::make_problem(const ControlInput &input, const MpcPar
   const Pose2D &pose = input.pose;
   LocalProblem lp;
   lp.velocity = input.velocity;
-  lp.obstacles = input.obstacles;  // already in base_link
+  // Cells beyond the entire reachable horizon cannot affect either the cost
+  // or the collision check. Allow for the finite-difference velocity probe.
+  const double obstacle_range = (p.v_max + p.fd_eps) * p.dt * p.horizon + p.d_safe;
+  for (const Point2D &obstacle : input.obstacles) {
+    if (!std::isfinite(obstacle.x) || !std::isfinite(obstacle.y) ||
+        std::hypot(obstacle.x, obstacle.y) <= obstacle_range) {
+      lp.obstacles.push_back(obstacle);
+    }
+  }
   lp.goal_yaw = normalize_angle(path.goal().yaw - pose.yaw);
 
-  // Single-pose path: a straight segment from the robot to the goal.
-  if (path.total_length() < 1e-9) {
-    lp.path = {Point2D{0.0, 0.0}, to_robot_frame(pose, path.goal().x, path.goal().y)};
-    lp.path_ends_at_goal = true;
+  const double remaining = path.remaining_length();
+  const Point2D goal = to_robot_frame(pose, path.goal().x, path.goal().y);
+  const double goal_distance = std::hypot(goal.x, goal.y);
+  if (path.total_length() < 1e-9 ||
+      (remaining <= 2.0 * p.goal_zone && goal_distance <= 2.0 * p.goal_zone)) {
+    lp.approach_goal_position = goal_distance > p.goal_position_tolerance;
+    const Point2D segment_start = lp.approach_goal_position ? Point2D{0.0, 0.0} : goal;
+    lp.path = {segment_start, goal};
     return lp;
   }
-
-  const double remaining = path.remaining_length();
   const double cut = std::min(p.lookahead, remaining);
   lp.path_ends_at_goal = remaining <= p.lookahead;
 
-  // Integer step count: summing 0.1 thirty times does not give exactly 3.0.
   const int steps = static_cast<int>(std::floor(cut / p.path_step + 1e-9));
   for (int i = 0; i <= steps; ++i) {
     const Pose2D q = path.point_ahead(i * p.path_step);
@@ -92,7 +98,6 @@ LocalProblem MpcController::make_problem(const ControlInput &input, const MpcPar
 
 
 std::vector<Pose2D> MpcController::rollout(const std::vector<MpcControl> &u, const MpcParams &p) {
-  // TODO: start at (0, 0, 0); for every control return the pose AFTER applying it for dt (u.size() poses).
   std::vector<Pose2D> poses;
   poses.reserve(u.size());
   Pose2D pose;
@@ -114,7 +119,6 @@ std::vector<Pose2D> MpcController::rollout(const std::vector<MpcControl> &u, con
 
 namespace {
 
-// Path length from every point to the end; computed once per cost() instead of once per projection.
 std::vector<double> tail_lengths(const std::vector<Point2D> &path) {
   std::vector<double> tail(path.size(), 0.0);
   for (std::size_t i = path.size() - 1; i-- > 0;) {
@@ -123,8 +127,7 @@ std::vector<double> tail_lengths(const std::vector<Point2D> &path) {
   return tail;
 }
 
-PathProjection project_with_tail(const std::vector<Point2D> &path, const std::vector<double> &tail, double x,
-                                 double y) {
+PathProjection project_with_tail(const std::vector<Point2D> &path, const std::vector<double> &tail, double x, double y) {
   const std::size_t n = path.size();
   PathProjection best;
   best.distance = std::numeric_limits<double>::infinity();
@@ -175,12 +178,13 @@ double MpcController::cost(const std::vector<MpcControl> &u, const LocalProblem 
     const Pose2D &after = poses[k];
     const PathProjection pr = project_with_tail(problem.path, tail, after.x, after.y);
     J += p.w_track * pr.distance * pr.distance;
-    if (problem.path_ends_at_goal && pr.remaining < p.goal_zone) {
+    if (problem.path_ends_at_goal && !problem.approach_goal_position && pr.remaining < p.goal_zone) {
       const double heading_err = normalize_angle(after.yaw - problem.goal_yaw);
       J += p.w_goal_heading * heading_err * heading_err;
     } else {
       const double heading_err = normalize_angle(after.yaw - pr.heading);
-      J += p.w_heading * heading_err * heading_err;
+      const double heading_weight = problem.approach_goal_position ? p.w_goal_heading : p.w_heading;
+      J += heading_weight * heading_err * heading_err;
     }
     for (const Point2D &o : problem.obstacles) {
       const double d = std::hypot(after.x - o.x, after.y - o.y);
@@ -193,6 +197,10 @@ double MpcController::cost(const std::vector<MpcControl> &u, const LocalProblem 
     if (problem.path_ends_at_goal) {
       const double remaining = pr_before.remaining;
       vref = std::min(p.v_ref, std::sqrt(2.0 * p.decel_max * remaining));
+      if (problem.approach_goal_position) {
+        const double yaw_before = k == 0 ? 0.0 : poses[k - 1].yaw;
+        vref *= std::max(0.0, std::cos(pr_before.heading - yaw_before));
+      }
     }
     J += p.w_speed * (u[k].v - vref) * (u[k].v - vref);
     J += p.w_turn * u[k].w * u[k].w;
@@ -206,7 +214,7 @@ double MpcController::cost(const std::vector<MpcControl> &u, const LocalProblem 
 }
 
 void MpcController::project(std::vector<MpcControl> &u, const Command &measured, const MpcParams &p) {
-  // TODO: make u feasible in place, step by step, with (v_prev, w_prev) = measured for k = 0:
+  // make u feasible in place, step by step, with (v_prev, w_prev) = measured for k = 0:
   if (u.empty()) return;
   const std::size_t n = u.size();
   const double lo0 = std::max(p.v_min, measured.v - p.decel_max * p.dt);
@@ -233,7 +241,7 @@ void MpcController::project(std::vector<MpcControl> &u, const Command &measured,
 }
 
 std::optional<Command> MpcController::compute(const ControlInput &input) {
-  // TODO: no path (input.path null or empty) -> clear last_ and return std::nullopt;
+  // no path (input.path null or empty) -> clear last_ and return std::nullopt;
   if (input.path == nullptr || input.path->empty()) {
     last_ = MpcResult{};
     return std::nullopt;

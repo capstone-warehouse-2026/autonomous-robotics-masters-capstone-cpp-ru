@@ -28,3 +28,11 @@ services:
     volumes:
       - /tmp/.X11-unix:/tmp/.X11-unix:ro
       - "${CAPSTONE_XAUTH:?CAPSTONE_XAUTH is set by scripts/gui.sh}:/tmp/.capstone.xauth:ro"
+
+  fleet:
+    environment:
+      DISPLAY: "${DISPLAY:?DISPLAY is not set, run make fleet-demo from a desktop session}"
+      XAUTHORITY: /tmp/.capstone.xauth
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+      - "${CAPSTONE_XAUTH:?CAPSTONE_XAUTH is set by scripts/gui.sh}:/tmp/.capstone.xauth:ro"

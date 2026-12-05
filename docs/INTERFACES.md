@@ -63,3 +63,32 @@ Stopping envelope включает измеренную задержку, `v²/(
 ## Контрактный тест каждой группы
 
 Подать записанный валидный вход, проверить type/frame/stamp/units, частоту и deadline; затем stale, missing и nonfinite input. Сравнить A/B outputs по одной schema; проверить switch только между эпизодами. Команда меняет метод через конфигурацию `method: classical|learned`, не заменой исходников. Зафиксировать доступные fallback modes и их срабатывания в manifest.
+
+## Интерактивные заявки флота G5
+
+| Канал | Тип | Назначение |
+|---|---|---|
+| `/fleet/submit_jobs` | `capstone_fleet_interfaces/srv/SubmitJobs` | Атомарный приём группы заявок с подтверждением и request_id |
+| `/fleet/jobs` | `capstone_fleet_interfaces/msg/FleetJobs` | Снимок заявок, владельцев и состояний; reliable, transient-local, depth 1, до 5 Гц |
+| `/fleet/finish` | `std_srvs/srv/Trigger` | Закрыть приём, выполнить принятую очередь и завершить с остановкой |
+| `/fleet/map` | `nav_msgs/msg/OccupancyGrid` | Статическая карта, frame map, reliable/transient-local/depth 1 |
+| `/fleet/state` | `capstone_fleet_interfaces/msg/FleetState` | Фазы/цели роботов, станции, диспетчер/fallback и состояние миссии, до 5 Гц, reliable/transient-local/depth 1 |
+| `/fleet/assignment` | `capstone_fleet_interfaces/msg/FleetAssignment` | Последнее назначение Hungarian/DQN, маска, стоимости, Q и признаки; reliable/transient-local/depth 1; [ADR 0008](adr/0008-fleet-dqn-assignment.md) |
+| `/fleet/plan` | `capstone_fleet_interfaces/msg/FleetPlan` | Пути до/после CBS/ECBS и конфликты, reliable/transient-local/depth 1 |
+| `/fleet/events` | `capstone_fleet_interfaces/msg/FleetEvent` | События миссии, reliable/transient-local/depth 64 |
+
+Интерактивная сессия не заканчивается при временно пустой очереди. Принятие
+заявки не означает её назначения или доставки. Полный контракт повторов,
+границ планирования, вместимости станций и HTTP-моста —
+[ADR 0006](adr/0006-online-fleet-jobs.md). Подтверждённая отмена всего флота
+по-прежнему выполняется через `/fleet/cancel`.
+
+`JobRequest.kind=navigate` — доехать к `dropoff` без погрузки (`pickup` пустой);
+пустое значение kind или `delivery` — доставка между двумя станциями.
+`requested_robot` пустой для автоматического назначения либо содержит ID робота.
+В `JobStatus` публикуются kind, requested_robot и фактический robot_id;
+завершение навигации обозначается `arrived`, доставки — `delivered`.
+
+Живая панель использует только ROS-телеметрию; файловые источники разрешены
+только в replay. Совпадение plan_id, правила обновления и подключения нового
+подписчика описаны в [ADR 0007](adr/0007-fleet-ros-telemetry.md).

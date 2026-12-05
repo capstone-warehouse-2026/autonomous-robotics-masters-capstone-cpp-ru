@@ -18,7 +18,7 @@ org="${repo_full%%/*}"
 repo="${repo_full#*/}"
 
 # Required status checks: job names from .github/workflows/ci.yml.
-checks=("shellcheck" "make setup (ubuntu-22.04)" "make setup (ubuntu-24.04)")
+checks=("shellcheck" "make test (ubuntu-22.04)" "make test (ubuntu-24.04)")
 teams=(infra g1 g2 g3 g4 g5)
 
 run() {

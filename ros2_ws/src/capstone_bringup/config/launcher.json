@@ -1,0 +1,54 @@
+{
+  "simulator": {"service": "simulator", "startup_s": 25},
+  "launch": "ros2 launch capstone_bringup start.launch.py",
+  "groups": [
+    {
+      "id": "G1",
+      "title": "G1 — локализация",
+      "argument": "g1_method",
+      "options": [
+        {"method": "classical", "label": "классическая (EKF + scan-to-map)", "available": true},
+        {"method": "learned", "label": "нейросетевая (MLP-ковариация)", "available": true}
+      ]
+    },
+    {
+      "id": "G2",
+      "title": "G2 — восприятие",
+      "argument": "g2_method",
+      "options": [
+        {"method": "classical", "label": "геометрия (RANSAC пола, кластеры)", "available": true},
+        {"method": "learned", "label": "CNN-сегментация", "available": true}
+      ]
+    },
+    {
+      "id": "G3",
+      "title": "G3 — планирование",
+      "argument": "g3_method",
+      "options": [
+        {"method": "classical", "label": "A* с фиксированной стоимостью", "available": true},
+        {"method": "learned", "label": "A* + CNN-карта стоимости", "available": true}
+      ]
+    },
+    {
+      "id": "G4",
+      "title": "G4 — управление (safety включён всегда)",
+      "argument": "g4_method",
+      "options": [
+        {"method": "classical", "label": "MPC FollowPath", "available": true},
+        {"method": "learned", "label": "PPO FollowPath", "available": false,
+         "note": "Профиль PPO запускается отдельно от этого меню"}
+      ]
+    },
+    {
+      "id": "G5",
+      "title": "G5 — миссия и диспетчеризация",
+      "argument": "g5_method",
+      "options": [
+        {"method": "classical", "label": "EDD + Behavior Tree", "available": false,
+         "note": "Графическая демонстрация флота: make fleet-demo"},
+        {"method": "learned", "label": "DQN + Behavior Tree", "available": false,
+         "note": "Графическая демонстрация флота: make fleet-demo"}
+      ]
+    }
+  ]
+}

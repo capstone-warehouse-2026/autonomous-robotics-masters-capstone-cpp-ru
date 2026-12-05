@@ -1,0 +1,192 @@
+# Полный складской маршрут G1: карта, заданный путь и измеренная траектория.
+# Оба отображения A/B используются в integration/g1_v1/webots-demo/live.sh.
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+  - Class: rviz_common/Views
+    Name: Views
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid (1 m)
+      Enabled: true
+      Reference Frame: <Fixed Frame>
+      Plane: XY
+      Cell Size: 1
+      Plane Cell Count: 30
+      Color: 120; 130; 145
+      Alpha: 0.25
+    - Class: rviz_default_plugins/Map
+      Name: Map - walls black, free white, unknown gray
+      Enabled: true
+      Color Scheme: map
+      Alpha: 0.85
+      Draw Behind: true
+      Topic:
+        Value: /map
+        Depth: 1
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+    - Class: rviz_default_plugins/LaserScan
+      Name: LiDAR - red measured points
+      Enabled: true
+      Topic:
+        Value: /sensors/scan
+        Depth: 5
+        History Policy: Keep Last
+        Reliability Policy: Best Effort
+        Durability Policy: Volatile
+      Queue Size: 10
+      Style: Flat Squares
+      Size (Pixels): 3
+      Size (m): 0.025
+      Color Transformer: FlatColor
+      Color: 240; 65; 65
+      Alpha: 1
+      Decay Time: 0
+      Use Fixed Frame: true
+    - Class: rviz_default_plugins/PoseWithCovariance
+      Name: B learned - blue pose
+      Enabled: true
+      Topic:
+        Value: /localization/pose
+        Depth: 5
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Durability Policy: Volatile
+      Shape: Arrow
+      Color: 30; 140; 255
+      Alpha: 1
+      Shaft Length: 0.55
+      Shaft Radius: 0.025
+      Head Length: 0.22
+      Head Radius: 0.075
+      Covariance:
+        Value: false
+        Position:
+          Value: true
+          Color: 30; 140; 255
+          Alpha: 0.15
+          Scale: 1
+        Orientation:
+          Value: false
+    - Class: rviz_default_plugins/PoseWithCovariance
+      Name: A classical - orange pose
+      Enabled: true
+      Topic:
+        Value: /g1/a/pose
+        Depth: 5
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Durability Policy: Volatile
+      Shape: Arrow
+      Color: 255; 155; 30
+      Alpha: 0.85
+      Shaft Length: 0.45
+      Shaft Radius: 0.04
+      Head Length: 0.20
+      Head Radius: 0.10
+      Covariance:
+        Value: false
+        Position:
+          Value: true
+          Color: 255; 155; 30
+          Alpha: 0.15
+          Scale: 1
+        Orientation:
+          Value: false
+    - Class: rviz_default_plugins/Path
+      Name: Planned route - cyan
+      Enabled: true
+      Topic:
+        Value: /g1/reference_route
+        Depth: 1
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+      Line Style: Billboards
+      Line Width: 0.06
+      Color: 0; 205; 235
+      Alpha: 0.85
+      Buffer Length: 1
+      Pose Style: None
+      Offset:
+        X: 0
+        Y: 0
+        Z: 0.015
+    - Class: rviz_default_plugins/Path
+      Name: Actual B trajectory - green
+      Enabled: true
+      Topic:
+        Value: /g1/trajectory
+        Depth: 1
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Durability Policy: Volatile
+      Line Style: Billboards
+      Line Width: 0.035
+      Color: 35; 205; 95
+      Alpha: 1
+      Buffer Length: 1
+      Pose Style: None
+      Offset:
+        X: 0
+        Y: 0
+        Z: 0.03
+    - Class: rviz_default_plugins/Odometry
+      Name: Odometry - green recent trail
+      Enabled: true
+      Topic:
+        Value: /state/odom
+        Depth: 5
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Durability Policy: Volatile
+      Position Tolerance: 0.05
+      Angle Tolerance: 0.15
+      Keep: 3000
+      Shape:
+        Value: Arrow
+        Color: 50; 190; 110
+        Alpha: 0.4
+        Shaft Length: 0.08
+        Shaft Radius: 0.01
+        Head Length: 0.04
+        Head Radius: 0.03
+      Covariance:
+        Value: false
+    - Class: rviz_default_plugins/TF
+      Name: TF axes (optional)
+      Enabled: false
+      Show Names: false
+      Show Axes: true
+      Show Arrows: false
+      Marker Scale: 0.25
+  Enabled: true
+  Global Options:
+    Background Color: 35; 40; 50
+    Fixed Frame: map
+    Frame Rate: 30
+  Name: root
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/Measure
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Name: Current View
+      Target Frame: map
+      X: 8
+      Y: 0
+      Angle: 0
+      Scale: 30
+      Near Clip Distance: 0.01
+    Saved: ~
+  Value: true
+Window Geometry:
+  Width: 1300
+  Height: 850

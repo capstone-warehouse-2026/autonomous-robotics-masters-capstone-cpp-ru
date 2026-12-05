@@ -21,11 +21,25 @@ def generate_launch_description():
         DeclareLaunchArgument('autostart', default_value='true',
                               description='configure+activate on start; false: transitions via lifecycle services'),
         DeclareLaunchArgument('params_file', default_value=config, description='safety thresholds'),
+        DeclareLaunchArgument(
+            'scan_input_topic',
+            default_value='/sensors/scan',
+            description='scan topic consumed by the safety monitor',
+        ),
+        DeclareLaunchArgument(
+            'command_input_topic',
+            default_value='/control/cmd_vel_raw',
+            description='raw command topic consumed by the safety monitor',
+        ),
         Node(
             package='capstone_safety',
             executable='safety_monitor_node',
             name='safety_monitor',
             output='screen',
+            remappings=[
+                ('/sensors/scan', LaunchConfiguration('scan_input_topic')),
+                ('/control/cmd_vel_raw', LaunchConfiguration('command_input_topic')),
+            ],
             parameters=[
                 LaunchConfiguration('params_file'),
                 {

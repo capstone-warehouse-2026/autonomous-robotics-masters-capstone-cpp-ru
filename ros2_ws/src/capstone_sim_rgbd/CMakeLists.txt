@@ -25,6 +25,8 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_rgbd_image test/test_rgbd_image.cpp)
   target_include_directories(test_rgbd_image PRIVATE include)
+  ament_add_gtest(test_depth_degradation test/test_depth_degradation.cpp)
+  target_include_directories(test_depth_degradation PRIVATE include)
 endif()
 
 ament_export_libraries(${PROJECT_NAME})

@@ -6,7 +6,7 @@
 
 - Три Docker build targets: `simulator` (Webots R2025a + `webots_ros2_driver`), `dev` (компиляторы, ccache, gdb и все зависимости из `package.xml` через rosdep) и `autonomy` (`dev` + собранный и протестированный workspace C++ ROS (Robot Operating System — программная платформа для робототехники) для CI и сдачи).
 - Заготовки пакетов всех групп в `ros2_ws/src`: узел с параметром `method: classical|learned`, общая библиотека узла и gtest-тесты. Владельцы — в `.github/CODEOWNERS`.
-- Мир `simulation/worlds/warehouse.wbt`: склад 20 × 20 м со стеллажами, ящиками, поддонами, шестью станциями и роботом TIAGo Base — круглой дифференциальной платформой PAL Robotics ([ADR 0002](adr/0002-tiago-base-warehouse.md)). RGB-D камера есть (G2); LiDAR и ground truth adapter пока нет.
+- Мир `simulation/worlds/warehouse.wbt`: склад 20 × 20 м со стеллажами, ящиками, поддонами, шестью станциями и роботом TIAGo Base — круглой дифференциальной платформой PAL Robotics ([ADR 0002](adr/0002-tiago-base-warehouse.md)). Симулятор публикует RGB-D, данные лидара, энкодеров и IMU. Эталонная поза публикуется в отдельный топик оценки.
 - `ros2_ws/src/capstone_sim`: C++ плагин `webots_ros2_driver` `DiffDrive`, который переводит `/cmd_vel` (`TwistStamped`) в скорости двух колёс робота и останавливает их без свежей команды 300 мс. Моторы и геометрия колёс задаются в `resource/tiago_base.urdf`. Собирается в этапе `simulator-build` и копируется в образ симулятора.
 - `ros2_ws/src/capstone_sim_rgbd` (G2): плагин RGB-D камеры Orbbec Astra — `/sensors/rgb` (`rgb8`), `/sensors/depth` (`32FC1`, пересчитана в цветную камеру, `NaN` без измерения), `/sensors/camera_info` и TF камеры, 10 Гц ([ADR 0003](adr/0003-g2-rgbd-camera.md)).
 - `simulation/launch/warehouse.launch.py`: запускает Webots, `Ros2Supervisor` (публикует `/clock`) и драйвер робота. Любая строка `ERROR:` в выводе Webots (ошибка разбора мира, неизвестный узел, ненайденный PROTO или текстура), остановка Webots или драйвера завершают симулятор с ненулевым кодом. `SIM_WORLD=другой.wbt` выбирает другой мир из `simulation/worlds`.
@@ -30,6 +30,16 @@
 | `make rqt-graph`, `make rqt`, `make rviz` | окна ROS-инструментов из образа `gui`: граф узлов и топиков; rqt (Image View, TF Tree, Topic Monitor, Console и другие плагины в меню Plugins); RViz с [rviz/capstone.rviz](../rviz/capstone.rviz) |
 | `make images` | принудительно пересобрать все образы |
 | `make down`, `make clean` | остановить контейнеры; удалить `ros2_ws/build`, `install`, `log` |
+
+ROS-тесты запускаются через `ament_add_ros_isolated_gtest` из тестовой зависимости
+`ament_cmake_ros`: каждому одновременно работающему тестовому процессу выделяется
+отдельный `ROS_DOMAIN_ID`. CTest перед запуском очищает унаследованный из Docker
+домен с помощью `ENVIRONMENT_MODIFICATION` (требует CMake 3.22 или новее; в Jazzy
+он уже есть). Это сохраняет изоляцию при `make test`, сборке образа `autonomy`
+и прямом запуске `ctest`; TF и сообщения разных тестов не смешиваются.
+Новые тесты, создающие ROS-узлы, регистрируйте тем же способом и очищайте
+`ROS_DOMAIN_ID` в их свойствах CTest. Для тестов чистых C++ алгоритмов достаточно
+`ament_add_gtest`.
 
 Ожидаемый итог `make smoke` — `PASS: simulation clock advanced`. Сломанная сцена даёт в логе симулятора `FAIL: simulation did not start cleanly: ...`, exit code 1 симулятора и ненулевой итог всей команды.
 

@@ -1,0 +1,125 @@
+# Общая растущая карта SLAM; окно сравнивает локализацию, а не алгоритмы построения карты.
+Panels:
+- Class: rviz_common/Displays
+  Name: Displays
+- Class: rviz_common/Views
+  Name: Views
+Visualization Manager:
+  Class: ''
+  Displays:
+  - Class: rviz_default_plugins/Grid
+    Name: Grid (1 m)
+    Enabled: true
+    Reference Frame: <Fixed Frame>
+    Plane: XY
+    Cell Size: 1
+    Plane Cell Count: 30
+    Color: 120; 130; 145
+    Alpha: 0.25
+  - Class: rviz_default_plugins/Map
+    Name: LIVE shared SLAM map - B
+    Enabled: true
+    Color Scheme: map
+    Alpha: 0.9
+    Draw Behind: true
+    Topic:
+      Value: /mapping/map
+      Depth: 1
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+  - Class: rviz_default_plugins/LaserScan
+    Name: LiDAR - red measured points
+    Enabled: true
+    Topic:
+      Value: /sensors/scan
+      Depth: 5
+      History Policy: Keep Last
+      Reliability Policy: Best Effort
+      Durability Policy: Volatile
+    Queue Size: 10
+    Style: Flat Squares
+    Size (Pixels): 3
+    Size (m): 0.025
+    Color Transformer: FlatColor
+    Color: 240; 65; 65
+    Alpha: 1
+    Decay Time: 0
+    Use Fixed Frame: true
+  - Class: rviz_default_plugins/PoseWithCovariance
+    Name: B learned covariance - blue pose
+    Enabled: true
+    Topic:
+      Value: /localization/pose
+      Depth: 5
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Durability Policy: Volatile
+    Shape: Arrow
+    Color: 30; 140; 255
+    Alpha: 1
+    Shaft Length: 0.55
+    Shaft Radius: 0.025
+    Head Length: 0.22
+    Head Radius: 0.075
+    Covariance:
+      Value: false
+      Position:
+        Value: true
+        Color: 30; 140; 255
+        Alpha: 0.15
+        Scale: 1
+      Orientation:
+        Value: false
+  - Class: rviz_default_plugins/Path
+    Name: Planned mapping loop - cyan (optional)
+    Enabled: false
+    Topic:
+      Value: /g1/reference_route
+      Depth: 1
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+    Line Style: Billboards
+    Line Width: 0.06
+    Color: 0; 205; 235
+    Alpha: 0.85
+    Buffer Length: 1
+    Pose Style: None
+    Offset:
+      X: 0
+      Y: 0
+      Z: 0.015
+  - Class: rviz_default_plugins/TF
+    Name: TF axes (optional)
+    Enabled: false
+    Show Names: false
+    Show Axes: true
+    Show Arrows: false
+    Marker Scale: 0.25
+  Enabled: true
+  Global Options:
+    Background Color: 35; 40; 50
+    Fixed Frame: map
+    Frame Rate: 30
+  Name: G1 mapping B
+  Tools:
+  - Class: rviz_default_plugins/Interact
+  - Class: rviz_default_plugins/MoveCamera
+  - Class: rviz_default_plugins/Select
+  - Class: rviz_default_plugins/Measure
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Name: Current View
+      Target Frame: map
+      X: 3
+      Y: -3
+      Angle: 0
+      Scale: 45
+      Near Clip Distance: 0.01
+    Saved: null
+  Value: true
+Window Geometry:
+  Width: 1100
+  Height: 800

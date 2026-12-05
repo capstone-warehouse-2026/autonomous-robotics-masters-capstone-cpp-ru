@@ -1,6 +1,7 @@
 #include "capstone_sim/diff_drive.hpp"
 
 #include <cmath>
+#include <cstdlib>
 #include <stdexcept>
 
 #include <pluginlib/class_list_macros.hpp>
@@ -33,12 +34,12 @@ WbDeviceTag velocity_motor(const std::string &name) {
   if (motor == 0) {
     throw std::runtime_error("DiffDrive: motor '" + name + "' not found in the Webots world");
   }
-  wb_motor_set_position(motor, INFINITY);  // velocity control
+  wb_motor_set_position(motor, INFINITY);  // управление скоростью
   wb_motor_set_velocity(motor, 0.0);
   return motor;
 }
 
-}  // namespace
+}  // пространство имён
 
 void DiffDrive::init(webots_ros2_driver::WebotsNode *node,
                      std::unordered_map<std::string, std::string> &parameters) {
@@ -50,6 +51,11 @@ void DiffDrive::init(webots_ros2_driver::WebotsNode *node,
   timeout_ = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
       std::chrono::duration<double>(positive(parameters, "cmdVelTimeout")));
   max_wheel_speed_ = std::min(wb_motor_get_max_velocity(left_motor_), wb_motor_get_max_velocity(right_motor_));
+  disturbance_ = parse_motion_disturbance(std::getenv("CAPSTONE_S4_MOTION"));
+  if (disturbance_) {
+    RCLCPP_INFO(node_->get_logger(), "S4 motion disturbance armed: %.1f-%.1f s, wheel ratios L %.3f R %.3f",
+                disturbance_->start_s, disturbance_->end_s, disturbance_->left_ratio, disturbance_->right_ratio);
+  }
 
   subscription_ = node_->create_subscription<geometry_msgs::msg::TwistStamped>(
       "/cmd_vel", rclcpp::QoS(1).reliable(),
@@ -70,7 +76,7 @@ void DiffDrive::on_cmd_vel(const geometry_msgs::msg::TwistStamped &message) {
 }
 
 void DiffDrive::step() {
-  // Callbacks and step() run in the same executor thread of WebotsNode, so no locking is needed.
+  // Обработчики и step() выполняются в одном потоке исполнителя WebotsNode; блокировки не нужны.
   const bool fresh = command_time_ && std::chrono::steady_clock::now() - *command_time_ <= timeout_;
   if (!fresh) {
     if (!stopped_) {
@@ -81,9 +87,19 @@ void DiffDrive::step() {
     return;
   }
   stopped_ = false;
-  set_wheel_speeds(limit_wheel_speeds(
+  const auto commanded = limit_wheel_speeds(
       diff_drive_wheel_speeds(command_.linear.x, command_.angular.z, wheel_radius_, wheel_separation_),
-      max_wheel_speed_));
+      max_wheel_speed_);
+  if (!disturbance_) {
+    set_wheel_speeds(commanded);
+    return;
+  }
+  const double now = wb_robot_get_time();
+  if (disturbance_->active(now) && !disturbance_logged_) {
+    RCLCPP_INFO(node_->get_logger(), "S4 motion disturbance active at %.2f s", now);
+    disturbance_logged_ = true;
+  }
+  set_wheel_speeds(disturbance_->actuate(commanded, now, max_wheel_speed_));
 }
 
 void DiffDrive::set_wheel_speeds(const WheelSpeeds &speeds) {
@@ -91,6 +107,6 @@ void DiffDrive::set_wheel_speeds(const WheelSpeeds &speeds) {
   wb_motor_set_velocity(right_motor_, speeds.right);
 }
 
-}  // namespace capstone_sim
+}  // пространство имён capstone_sim
 
 PLUGINLIB_EXPORT_CLASS(capstone_sim::DiffDrive, webots_ros2_driver::PluginInterface)

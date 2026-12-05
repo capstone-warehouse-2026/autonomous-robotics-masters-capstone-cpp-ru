@@ -16,8 +16,9 @@ RUN mkdir -p /tmp/manifests \
 # Development environment: compilers, tools and every rosdep dependency declared in package.xml.
 # `make shell/build/test` run this image with the repository mounted at /workspace.
 FROM common AS dev
+ENV CMAKE_BUILD_PARALLEL_LEVEL=2 MAKEFLAGS="-j2"
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential cmake ccache gdb python3-colcon-common-extensions \
+    build-essential cmake ccache gdb python3-colcon-common-extensions python3-scipy \
     && rm -rf /var/lib/apt/lists/*
 # ONNX Runtime for method B of G2 (CnnClassifier); not packaged in Ubuntu 24.04 and not a rosdep key.
 # The version matches onnxruntime in ml/perception/requirements.txt, which exports and checks the model.
@@ -34,7 +35,9 @@ RUN echo "2bd39b28a2708bb7e37f5cc83ecd7089dcb0a90f9a030c9fa0ece0fe8be26ea1  /tmp
 ENV onnxruntime_ROOT=/opt/onnxruntime
 COPY --from=manifests /tmp/manifests /tmp/manifests
 RUN apt-get update \
-    && rosdep update --rosdistro "$ROS_DISTRO" \
+    && (for attempt in 1 2 3; do \
+          rosdep update --rosdistro "$ROS_DISTRO" && exit 0; \
+        done; exit 1) \
     && rosdep install --from-paths /tmp/manifests --ignore-src --rosdistro "$ROS_DISTRO" -y \
     && rm -rf /var/lib/apt/lists/* /tmp/manifests
 COPY docker/dev_env.sh /etc/capstone_dev.sh
@@ -113,12 +116,47 @@ FROM python:3.12-slim AS train
 COPY ml/perception/requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm /tmp/requirements.txt
 
+# Offline training of the G4 learned controller (`make g4-train`): PPO on CPU, no ROS, no GPU.
+FROM python:3.12-slim AS train-control
+COPY ml/control/requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm /tmp/requirements.txt
+
 # Submission/CI image: the same environment with the workspace built and tested inside.
 FROM dev AS autonomy
 WORKDIR /ws
+# capstone_webots_bridge installs these resources alongside its ROS package.
+COPY simulation/integration /simulation/integration
+COPY simulation/fleet /simulation/fleet
 COPY ros2_ws/src /ws/src
 RUN source /opt/ros/jazzy/setup.bash \
     && colcon build --cmake-args -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+    && source install/setup.bash \
     && colcon test --event-handlers console_direct+ \
     && colcon test-result --verbose
 CMD ["bash", "-c", "source /ws/install/setup.bash && exec ros2 run capstone_bringup clock_probe"]
+
+# G5: небольшая offline DQN-среда; исполняемый контур миссии остаётся на C++.
+FROM python:3.12-slim AS train-g5
+RUN apt-get update && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
+COPY ml/mission/requirements.txt /tmp/g5-requirements.txt
+RUN pip install --no-cache-dir -r /tmp/g5-requirements.txt
+WORKDIR /workspace
+
+FROM dev AS fleet
+COPY --from=webots /usr/local/webots /usr/local/webots
+ENV WEBOTS_HOME=/usr/local/webots QT_QPA_PLATFORM=xcb G5_INSTALL_DIR=/opt/fleet/ros2_ws/install
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ros-jazzy-rmw-fastrtps-cpp ros-jazzy-rviz2 ros-jazzy-tf2-geometry-msgs python3-pil xvfb xauth libgl1-mesa-dri libglu1-mesa libegl1 \
+    libxkbcommon-x11-0 libxcb-cursor0 libxcb-keysyms1 libxcb-image0 libxcb-icccm4 libxcb-randr0 \
+    libxcb-render-util0 libxcb-xinerama0 libxcb-shape0 libxcomposite1 libxtst6 libnss3 libsndio7.0 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /opt/fleet/ros2_ws
+COPY simulation/integration /opt/fleet/simulation/integration
+COPY simulation/fleet /opt/fleet/simulation/fleet
+COPY ros2_ws/src src
+RUN source /opt/ros/jazzy/setup.bash \
+    && colcon build --parallel-workers 2 --packages-up-to capstone_webots_bridge capstone_nav2 \
+      capstone_system_test capstone_benchmark capstone_safety capstone_fleet_runtime \
+      --cmake-args -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+    && test -x install/capstone_webots_bridge/lib/capstone_webots_bridge/webots_bridge

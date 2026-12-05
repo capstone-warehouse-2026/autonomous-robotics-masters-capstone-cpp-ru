@@ -1,5 +1,6 @@
 #include "capstone_safety/safety_monitor_node.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <stdexcept>
@@ -60,6 +61,8 @@ Params SafetyMonitorNode::declare_core_params() {
   p.cmd_timeout_steady = declare_parameter<double>("cmd_timeout_steady", d.cmd_timeout_steady);
   p.sensor_timeout_sim = declare_parameter<double>("sensor_timeout_sim", d.sensor_timeout_sim);
   p.time_jump_tol = declare_parameter<double>("time_jump_tol", d.time_jump_tol);
+  p.blind_memory_sim = declare_parameter<double>("blind_memory_sim", d.blind_memory_sim);
+  p.blind_memory_radius = declare_parameter<double>("blind_memory_radius", d.blind_memory_radius);
   return p;  // the SafetyCore constructor validates the values
 }
 
@@ -78,6 +81,8 @@ Params SafetyMonitorNode::read_core_params() {
   p.cmd_timeout_steady = get_parameter("cmd_timeout_steady").as_double();
   p.sensor_timeout_sim = get_parameter("sensor_timeout_sim").as_double();
   p.time_jump_tol = get_parameter("time_jump_tol").as_double();
+  p.blind_memory_sim = get_parameter("blind_memory_sim").as_double();
+  p.blind_memory_radius = get_parameter("blind_memory_radius").as_double();
   return p;
 }
 
@@ -105,7 +110,7 @@ SafetyMonitorNode::CallbackReturn SafetyMonitorNode::on_configure(const rclcpp_l
       "/control/cmd_vel_raw", rclcpp::QoS(1).reliable().durability_volatile(),
       [this](const geometry_msgs::msg::TwistStamped &msg) { on_cmd(msg); });
   odom_sub_ = create_subscription<nav_msgs::msg::Odometry>(
-      "/state/odom", rclcpp::QoS(5).reliable().durability_volatile(),
+      "/state/odom", rclcpp::SensorDataQoS(),
       [this](const nav_msgs::msg::Odometry &msg) { on_odom(msg); });
   scan_sub_ = create_subscription<sensor_msgs::msg::LaserScan>(
       "/sensors/scan", rclcpp::SensorDataQoS(),
@@ -214,6 +219,15 @@ void SafetyMonitorNode::on_odom(const nav_msgs::msg::Odometry &msg) {
   o.t_sim = rclcpp::Time(msg.header.stamp).seconds();
   o.t_steady = steady_now();
   o.v = msg.twist.twist.linear.x;
+  const auto &pos = msg.pose.pose.position;
+  const auto &q = msg.pose.pose.orientation;
+  const double norm = std::sqrt(q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z);
+  if (std::isfinite(pos.x) && std::isfinite(pos.y) && std::isfinite(norm) && norm > 1e-6) {
+    o.has_pose = true;
+    o.x = pos.x;
+    o.y = pos.y;
+    o.yaw = std::atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z));
+  }
   core_.on_odom(o);
 }
 
@@ -226,6 +240,17 @@ void SafetyMonitorNode::on_scan(const sensor_msgs::msg::LaserScan &msg) {
   s.t_sim = rclcpp::Time(msg.header.stamp).seconds();
   s.t_steady = steady_now();
   s.points = scan_to_points(msg, pose);
+  const double last = msg.angle_min + msg.angle_increment * static_cast<double>(
+                                          msg.ranges.empty() ? 0 : msg.ranges.size() - 1);
+  if (std::isfinite(msg.range_min) && std::isfinite(last)) {
+    s.view.known = true;
+    s.view.x = pose.x;
+    s.view.y = pose.y;
+    s.view.yaw = pose.yaw;
+    s.view.range_min = std::max(0.0, static_cast<double>(msg.range_min));
+    s.view.angle_min = std::min(static_cast<double>(msg.angle_min), last);
+    s.view.angle_max = std::max(static_cast<double>(msg.angle_min), last);
+  }
   core_.on_scan(s);
 }
 

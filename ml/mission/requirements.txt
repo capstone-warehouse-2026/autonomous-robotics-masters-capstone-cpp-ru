@@ -1,0 +1,4 @@
+# NumPy нужен только для offline обучения. В ROS runtime Python не используется.
+numpy==1.26.4
+# Joint fleet matching in offline DQN training; no SciPy dependency in C++ runtime.
+scipy==1.11.4

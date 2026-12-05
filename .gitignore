@@ -10,11 +10,19 @@ __pycache__/
 *.onnx
 # The trained model of G2 method B is part of the package (ml/perception/release_model.py).
 !ros2_ws/src/capstone_perception/models/*.onnx
+# The trained policy of G4 method B (ml/control/export_onnx.py).
+!ros2_ws/src/capstone_control/models/*.onnx
+# The trained model of G3 method B (ml/planning/release_model.py).
+!ros2_ws/src/capstone_planning/models/*.onnx
 *.pt
 *.pth
 *.zip
 results/
 .DS_Store
 .cache/
+# Local copy of the replay dataset distributed as a release asset.
+/docs/g1_hw1_replay.tar.zst
 simulation/worlds/.*.wbproj
+simulation/integration/.*.wbproj
+simulation/fleet/.*.wbproj
 /data/

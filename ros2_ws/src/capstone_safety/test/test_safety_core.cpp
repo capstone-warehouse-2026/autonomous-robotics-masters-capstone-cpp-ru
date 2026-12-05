@@ -362,4 +362,119 @@ TEST_F(FreshCore, SensorDataDoesNotReleaseLatch) {
   expect_halt(step(0.02, 0.37), Reason::STALE_CMD);
 }
 
+// ------------------------------------------------------------------ blind-zone memory
+
+// The LiDAR of the course robot: 0.40 m ahead of the centre, range_min 0.12 m, 270 degrees.
+capstone_safety::SensorView course_lidar() {
+  capstone_safety::SensorView view;
+  view.known = true;
+  view.x = 0.40;
+  view.range_min = 0.12;
+  view.angle_min = -2.356;
+  view.angle_max = 2.356;
+  return view;
+}
+
+Odom odom_at(double x, double t_sim, double v = 0.0) {
+  Odom o = make_odom(v, t_sim, kS0 + (t_sim - kT0));
+  o.has_pose = true;
+  o.x = x;
+  return o;
+}
+
+// Scan as the node builds it: only the points the LiDAR can see survive.
+Scan lidar_scan(const std::vector<Point> &world_wall, double robot_x, double t_sim) {
+  Scan s = make_scan({}, t_sim, kS0 + (t_sim - kT0));
+  s.view = course_lidar();
+  for (const Point &w : world_wall) {
+    const Point b{w.x - robot_x, w.y};
+    if (s.view.sees(b)) s.points.push_back(b);
+  }
+  return s;
+}
+
+// A narrow obstacle across the heading at x, 10 cm wide. The real S3 barrier is wider, but once the
+// LiDAR (which has no collision shape) is inside it, the scan shows nothing of it at all.
+std::vector<Point> post_ahead(double x) { return {{x, -0.05}, {x, 0.0}, {x, 0.05}}; }
+
+// Robot drives from x = 0 to x = 0.4 towards an obstacle at x = 0.7, then is commanded 0.13 m/s.
+Decision approach(const Params &p, bool odom_pose = true, double second_scan_t = kT0 + 1.0) {
+  SafetyCore core(p);
+  const auto wall = post_ahead(0.7);
+  Odom start = odom_at(0.0, kT0);
+  start.has_pose = odom_pose;
+  core.on_odom(start);
+  core.on_scan(lidar_scan(wall, 0.0, kT0));
+  Odom near = odom_at(0.4, second_scan_t, 0.13);
+  near.has_pose = odom_pose;
+  core.on_odom(near);
+  core.on_scan(lidar_scan(wall, 0.4, second_scan_t));
+  core.on_cmd(make_cmd(0.13, 0.0, second_scan_t, kS0 + (second_scan_t - kT0)));
+  return core.step(second_scan_t, kS0 + (second_scan_t - kT0));
+}
+
+TEST(SensorView, RangeMinAndFieldOfView) {
+  const auto view = course_lidar();
+  EXPECT_TRUE(view.sees({0.6, 0.0}));
+  EXPECT_FALSE(view.sees({0.45, 0.0}));  // 0.05 m from the sensor
+  EXPECT_FALSE(view.sees({0.3, 0.0}));   // behind the sensor
+  EXPECT_TRUE(view.sees({0.4, 0.5}));    // beside it, at 90 degrees
+}
+
+// S3 regression: the wall in front of the bumper is no longer in the scan, but it is still there.
+TEST(BlindMemory, ObstacleInFrontOfBumperStopsTheRobot) {
+  // The scan at x = 0.4 has no point of it: it is 0.3 m ahead of the centre, behind the LiDAR.
+  ASSERT_TRUE(lidar_scan(post_ahead(0.7), 0.4, kT0 + 1.0).points.empty());
+  expect_halt(approach(Params()), Reason::COLLISION_RISK);
+  Params off;
+  off.blind_memory_sim = 0.0;
+  EXPECT_EQ(approach(off).reason, Reason::OK);  // without memory the monitor is blind here
+}
+
+TEST(BlindMemory, NotUsedWithoutOdomPose) {
+  EXPECT_EQ(approach(Params(), false).reason, Reason::OK);
+}
+
+TEST(BlindMemory, ForgetsAfterTheMemoryTime) {
+  Params p;
+  EXPECT_EQ(approach(p, true, kT0 + p.blind_memory_sim + 0.1).reason, Reason::OK);
+}
+
+// A point the LiDAR can see again but does not report has gone away (a moving obstacle).
+TEST(BlindMemory, VisiblePointThatIsGoneIsForgotten) {
+  SafetyCore core;
+  core.on_odom(odom_at(0.0, kT0, 0.5));
+  Scan first = lidar_scan(wall_ahead(0.53), 0.0, kT0);
+  ASSERT_FALSE(first.points.empty());
+  core.on_scan(first);
+  core.on_cmd(make_cmd(0.5, 0.0));
+  expect_halt(core.step(kT0, kS0), Reason::COLLISION_RISK);
+
+  core.on_odom(odom_at(0.0, kT0 + 0.05, 0.5));
+  core.on_scan(lidar_scan({}, 0.0, kT0 + 0.05));
+  core.on_cmd(make_cmd(0.5, 0.0, kT0 + 0.05, kS0 + 0.05));
+  EXPECT_TRUE(core.remembered_points().empty());
+  EXPECT_EQ(core.step(kT0 + 0.05, kS0 + 0.05).reason, Reason::OK);
+}
+
+TEST(BlindMemory, ResetClearsMemory) {
+  SafetyCore core;
+  core.on_odom(odom_at(0.0, kT0));
+  core.on_scan(lidar_scan(post_ahead(0.7), 0.0, kT0));
+  core.on_odom(odom_at(0.4, kT0 + 1.0));
+  core.on_scan(lidar_scan(post_ahead(0.7), 0.4, kT0 + 1.0));
+  ASSERT_FALSE(core.remembered_points().empty());
+  core.reset();
+  EXPECT_TRUE(core.remembered_points().empty());
+}
+
+TEST(BlindMemory, RejectsInvalidParameters) {
+  Params p;
+  p.blind_memory_sim = -1.0;
+  EXPECT_THROW(SafetyCore{p}, std::invalid_argument);
+  p = Params();
+  p.blind_memory_radius = kNan;
+  EXPECT_THROW(SafetyCore{p}, std::invalid_argument);
+}
+
 }  // namespace

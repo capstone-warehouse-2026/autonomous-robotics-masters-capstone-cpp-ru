@@ -1,0 +1,60 @@
+{
+  "scope": "offline_surrogate_not_physics",
+  "selected_model": "fleet_dqn_seed_1.json",
+  "selected_sha256": "893e41bcbc30a07cfa79c8edc84f8fac1922507bf2e244ccf09a574e63c6d023",
+  "selection_validation_return": -52.993,
+  "training_source_sha256": {
+    "train_fleet.py": "125573eef7e27a864583f06f672dd2f414777c10ffbdec4e75ba92d39b32160f",
+    "fleet_dqn.py": "f39a7ddc2c132ba673fe3feddbf8a158b822fda7024d1213b417dda3dd025c04",
+    "dqn.py": "2a2c21b7c5db6d1ceed551379034b10e57f4bb40b873c18455335e50ec192f7b",
+    "spec.py": "26408b23fa06f566eb8b5edd34a32d0b44c127e623d4da23bb123e15d64633e3"
+  },
+  "episodes_per_seed": 600,
+  "git_commit": "1e3750b5829448aa7f3a423b1d0fa95562e26aef",
+  "test": {
+    "hungarian": {
+      "return": -59.33779166666667,
+      "completed": 14.495833333333334,
+      "total": 14.666666666666666,
+      "unfinished": 0.17083333333333334,
+      "on_time": 3.675,
+      "tardiness": 3143.7541666666666,
+      "distance": 178.0875,
+      "makespan": 899.3625,
+      "throughput_per_hour": 60.53163790837614
+    },
+    "fleet_dqn_seed_0": {
+      "return": -63.68245833333332,
+      "completed": 14.429166666666667,
+      "total": 14.666666666666666,
+      "unfinished": 0.2375,
+      "on_time": 3.6416666666666666,
+      "tardiness": 3235.6291666666666,
+      "distance": 181.40416666666667,
+      "makespan": 912.2,
+      "throughput_per_hour": 59.40602358675527
+    },
+    "fleet_dqn_seed_1": {
+      "return": -62.00079166666667,
+      "completed": 14.475,
+      "total": 14.666666666666666,
+      "unfinished": 0.19166666666666668,
+      "on_time": 3.6458333333333335,
+      "tardiness": 3209.1541666666667,
+      "distance": 179.87916666666666,
+      "makespan": 909.8291666666667,
+      "throughput_per_hour": 59.75929818667948
+    },
+    "fleet_dqn_seed_2": {
+      "return": -61.63820833333333,
+      "completed": 14.495833333333334,
+      "total": 14.666666666666666,
+      "unfinished": 0.17083333333333334,
+      "on_time": 3.658333333333333,
+      "tardiness": 3209.1458333333335,
+      "distance": 179.50416666666666,
+      "makespan": 909.2125,
+      "throughput_per_hour": 59.79220861102785
+    }
+  }
+}

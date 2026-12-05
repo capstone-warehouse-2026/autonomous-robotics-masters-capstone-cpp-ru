@@ -1,0 +1,251 @@
+{
+  "schema": 1,
+  "status": "qualified_G1_mapping_artifact_with_recorded_controller_interruption",
+  "created_utc": "2026-11-29T22:53:41.043388+00:00",
+  "source_session": ".cache/g1-mapping-ab/20261130-012259-fast-2x-strict",
+  "controller_used_commit": "a14ab58bd756e36d05dd9034bd00ed89a2432ba7",
+  "final_code_commit": "7c0095e5000f780e5aa89b7932e686b052feead5",
+  "map_only_release": true,
+  "uninterrupted_mission_pass": false,
+  "live_slam_started_empty": true,
+  "same_slam_process_across_segments": true,
+  "motion_segments": {
+    "phase1_reached_goals": 22,
+    "continuation_reached_goals": 21,
+    "original_goals": 43,
+    "planned_route_length_m": 168.4553214481534,
+    "interruption": "G4 stopped for one FOV edge LiDAR return; manual continuation after 50 fresh clear scans, thresholds unchanged",
+    "returned_to_start_xy": [
+      0.04867784238135277,
+      0.010751198212662932
+    ],
+    "returned_to_start_distance_m": 0.04985098396132007
+  },
+  "actual_live_loop_events": {
+    "count": 4,
+    "pid": "190",
+    "events": [
+      {
+        "unix_wall_s": "1795992101.546614",
+        "pid": "190",
+        "event_count": "1",
+        "event": "Mapper::FireEndLoopClosure"
+      },
+      {
+        "unix_wall_s": "1795992202.329084",
+        "pid": "190",
+        "event_count": "2",
+        "event": "Mapper::FireEndLoopClosure"
+      },
+      {
+        "unix_wall_s": "1795992276.848194",
+        "pid": "190",
+        "event_count": "3",
+        "event": "Mapper::FireEndLoopClosure"
+      },
+      {
+        "unix_wall_s": "1795992364.507557",
+        "pid": "190",
+        "event_count": "4",
+        "event": "Mapper::FireEndLoopClosure"
+      }
+    ],
+    "evidence": "actual Karto FireEndLoopClosure hook in same live SLAM process; excludes synthetic/offline events"
+  },
+  "cpp_map_io": {
+    "implementation": "Nav2 Jazzy nav2_map_server::loadMapFromFile",
+    "free_thresh": 0.196,
+    "width": 434,
+    "height": 403,
+    "free": 144666,
+    "occupied": 6916,
+    "unknown": 23320,
+    "other": 0
+  },
+  "stations_consumer_contract": [
+    {
+      "id": 1,
+      "world_xy": [
+        -8.8,
+        7.5
+      ],
+      "map_xy": [
+        -0.8000000000000007,
+        7.5
+      ],
+      "cell_value": 0,
+      "reachable_unknown_blocked": true
+    },
+    {
+      "id": 2,
+      "world_xy": [
+        -8.8,
+        -7.5
+      ],
+      "map_xy": [
+        -0.8000000000000007,
+        -7.5
+      ],
+      "cell_value": 0,
+      "reachable_unknown_blocked": true
+    },
+    {
+      "id": 3,
+      "world_xy": [
+        8.8,
+        7.5
+      ],
+      "map_xy": [
+        16.8,
+        7.5
+      ],
+      "cell_value": 0,
+      "reachable_unknown_blocked": true
+    },
+    {
+      "id": 4,
+      "world_xy": [
+        8.8,
+        -7.5
+      ],
+      "map_xy": [
+        16.8,
+        -7.5
+      ],
+      "cell_value": 0,
+      "reachable_unknown_blocked": true
+    },
+    {
+      "id": 5,
+      "world_xy": [
+        -1.0,
+        8.8
+      ],
+      "map_xy": [
+        7.0,
+        8.8
+      ],
+      "cell_value": 0,
+      "reachable_unknown_blocked": true
+    },
+    {
+      "id": 6,
+      "world_xy": [
+        -1.0,
+        -8.8
+      ],
+      "map_xy": [
+        7.0,
+        -8.8
+      ],
+      "cell_value": 0,
+      "reachable_unknown_blocked": true
+    }
+  ],
+  "cpp_primary_reference_artifact_agreement": {
+    "implementation": "C++17 localization_metrics --map",
+    "result": {
+      "occupied_iou": 0.6866392162430782,
+      "jointly_known_fraction": 0.919392494805036,
+      "evaluated_cells": 150431
+    },
+    "reference": "earlier frozen SLAM map, not independent world truth",
+    "conversion": "nearest containing cell on fixed reference lattice; no fitted alignment; provenance JSON retained"
+  },
+  "auxiliary_developer_python_diagnostics": {
+    "coverage": {
+      "denominator": "warehouse geometry center positions connected to spawn after radius+margin inflation; 0.05m samples; independent of observed map",
+      "accessible_center_cells": 92172,
+      "accessible_center_area_m2": 230.43000000000004,
+      "known_at_accessible_centers": 92172,
+      "free_at_accessible_centers": 92172,
+      "known_fraction": 1.0,
+      "free_fraction": 1.0,
+      "caveat": "Conservative 2D object bounding rectangles; shelves/boxes represented by full XY projections. This is practical reachable-center coverage, not proof every visible wall or occluded surface was mapped."
+    },
+    "geometry": {
+      "median": 0.03700000000000081,
+      "p90": 0.08700000000000152,
+      "p95": 0.10200000000000031,
+      "fraction_above_0_20m": 0.014459224985540775,
+      "fraction_above_0_50m": 0.0
+    },
+    "occupied_outside_world_more_than_0_20m": 1,
+    "limits": "Python development diagnostics, not primary course metrics. Geometry uses conservative XY projections and explicit spawn transform. 100% accessible centers does not imply every occluded surface observed."
+  },
+  "reference_frames": {
+    "map_from_world_xy_yaw": [
+      8,
+      0,
+      0
+    ],
+    "map_tf_owner": "SLAM Toolbox",
+    "odom_base_owner": "G1 B",
+    "body_frames_changed": false,
+    "runtime": "Webots fast with20ms basic step and paced simulation; runtime world/source hashes recorded separately in session and bag validation"
+  },
+  "provenance": {
+    "type": "historical measured mapping artifact, not a synthetic fixture or current live run",
+    "source_index": ".cache/g1-submission/release-7c0095e/mapping/index.json",
+    "source_index_sha256": "1c4b8f58bcf33f48a859541e5509d9e10264d9b29ae5bee1dcf877f3febf25da",
+    "retained_small_artifacts": [
+      {
+        "path": "qualified-final-map.yaml",
+        "sha256": "58db2f465525507ade3b48d8d526a36850064964c1d644493ff69558c3a5862c",
+        "size_bytes": 142,
+        "origin": ".cache/g1-mapping-ab/20261130-012259-fast-2x-strict/qualified-final-map.yaml",
+        "source_sha256": "58db2f465525507ade3b48d8d526a36850064964c1d644493ff69558c3a5862c",
+        "source_size_bytes": 142,
+        "packaging_transform": "none"
+      },
+      {
+        "path": "qualified-final-map.pgm",
+        "sha256": "ce69c563235afa5da9cf509a22109a16c002bf7d4b18757a76fd48e4eb0158bc",
+        "size_bytes": 174917,
+        "origin": ".cache/g1-mapping-ab/20261130-012259-fast-2x-strict/qualified-final-map.pgm",
+        "source_sha256": "ce69c563235afa5da9cf509a22109a16c002bf7d4b18757a76fd48e4eb0158bc",
+        "source_size_bytes": 174917,
+        "packaging_transform": "none"
+      },
+      {
+        "path": "slam.yaml",
+        "sha256": "196548ac398dfd84c6d465422388f680fdc7a122c3baa3677bf994a45f6cd03d",
+        "size_bytes": 1867,
+        "origin": ".cache/g1-mapping-ab/20261130-012259-fast-2x-strict/slam.yaml",
+        "source_sha256": "d8b89038257d655136e11748e09c787669613ae2bdef1a5f02979400a055de25",
+        "source_size_bytes": 1924,
+        "packaging_transform": "CRLF to LF only"
+      },
+      {
+        "path": "route.json",
+        "sha256": "3622e566812a4e4a5c68090f5460be92f60cdc5a5d2af038f70c74f9f3e4d85e",
+        "size_bytes": 11413,
+        "origin": ".cache/g1-mapping-ab/20261130-012259-fast-2x-strict/route.json",
+        "source_sha256": "15ade005446e44eeffdc0556e4eff79b1b7ae48c38cb29c5bc1be206a9a77ba9",
+        "source_size_bytes": 12206,
+        "packaging_transform": "CRLF to LF only"
+      },
+      {
+        "path": "route-continuation.json",
+        "sha256": "7037cd6a550447fe55da15b32424efaf551fbf527f4ebd6f30327569a66ce5e9",
+        "size_bytes": 1507,
+        "origin": ".cache/g1-mapping-ab/20261130-012259-fast-2x-strict/route-continuation.json",
+        "source_sha256": "d5aed2db408ef2885935c4700355326f150bc3d238816af1c86ce162d3818754",
+        "source_size_bytes": 1609,
+        "packaging_transform": "CRLF to LF only"
+      }
+    ],
+    "large_graphs_outside_git": [
+      {
+        "path": ".cache/g1-mapping-ab/20261130-012259-fast-2x-strict/qualified-final-graph.posegraph",
+        "bytes": 31225642,
+        "sha256": "e0a94e9cfdf6c60d21cffb0694b61702e5ddbb0006b4788d39a1b983de454567"
+      },
+      {
+        "path": ".cache/g1-mapping-ab/20261130-012259-fast-2x-strict/qualified-final-graph.data",
+        "bytes": 25891856,
+        "sha256": "1c9fec6ad2483324d943d7a0e00ff0ea7d38acb20ebb4a76bdb8f67c5b9716be"
+      }
+    ]
+  }
+}

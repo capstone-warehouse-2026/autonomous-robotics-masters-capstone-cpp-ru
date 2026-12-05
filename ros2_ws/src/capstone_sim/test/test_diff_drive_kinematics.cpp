@@ -7,7 +7,7 @@ namespace {
 using capstone_sim::diff_drive_wheel_speeds;
 using capstone_sim::limit_wheel_speeds;
 
-// TIAGo Base geometry (simulation/worlds/warehouse.wbt, resource/tiago_base.urdf).
+// Геометрия TIAGo Base (simulation/worlds/warehouse.wbt, resource/tiago_base.urdf).
 constexpr double kRadius = 0.0985;
 constexpr double kSeparation = 0.4044;
 
@@ -41,4 +41,4 @@ TEST(DiffDriveKinematics, LimitLeavesFeasibleSpeedsUnchanged) {
   EXPECT_DOUBLE_EQ(limited.right, 5.0);
 }
 
-}  // namespace
+}  // пространство имён
