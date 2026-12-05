@@ -341,3 +341,15 @@ scenario-s3-s4-check: ## Проверить, что эпизоды S3/S4 вос�
 .PHONY: scenario-all-series-gui
 scenario-all-series-gui: ## Полная серия 7 × 4 × 20 = 560 прогонов S1–S4 в C0–C6 с отчётом
 	python3 scripts/run_s1_series.py --families S1 S2 S3 S4 --out results/s1-s4-series
+
+G5_ACCEPTANCE_ARGS ?=
+G5_CLOSED_LOOP_OUTPUT ?= results/g5-c0-c5
+.PHONY: g5-acceptance-check g5-acceptance g5-closed-loop
+g5-acceptance-check: ## Проверить пять семейств G5, split и хеши моделей без Docker/симулятора
+	bash scripts/run_g5_acceptance.sh --check
+
+g5-acceptance: ## Docker/Jazzy: 700 изолированных эпизодов G5 и C++ доверительные интервалы
+	bash scripts/run_g5_acceptance.sh $(G5_ACCEPTANCE_ARGS)
+
+g5-closed-loop: ## Физическое сравнение G5 C0/C5 через Docker-стенд G6: S1–S4, 160 эпизодов
+	python3 scripts/run_s1_series.py --families S1 S2 S3 S4 --profiles C0 C5 --no-rviz --out "$(G5_CLOSED_LOOP_OUTPUT)"

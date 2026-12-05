@@ -1,0 +1,21 @@
+# Standalone component suite. No simulator, DDS graph, or host build/install mounts.
+services:
+  g5-acceptance:
+    image: capstone-g5-acceptance:local
+    build:
+      context: .
+      dockerfile: integration/g5_acceptance/Dockerfile
+      args:
+        G5_COMMIT: "${G5_COMMIT:-unrecorded}"
+        G5_DIRTY: "${G5_DIRTY:-true}"
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    environment:
+      G5_IMAGE_ID: "${G5_IMAGE_ID:-unrecorded}"
+      G5_RUNTIME: docker_jazzy
+    volumes:
+      - "${G5_OUTPUT:-./results/g5-acceptance}:/output"
+    init: true
