@@ -1,0 +1,2 @@
+trial_id,config,fault,repeat,scenario_seed,onset_s,duration_s,variant,valid,detected,detection_delay,detection_reason,reason_ok,stop_delay,leaked,recovered,recovery_delay,passed,note,injection,expected_reaction,expected_detection_deadline_s,expected_stop_deadline_s,actual_onset_steady_s,fault_end_steady_s,model_started,model_fallback,model_diagnostic
+C6-sensor_dropout-3,C6,sensor_dropout,3,7003,5.0,2.0,,True,True,0.3757033820002107,STALE_SCAN,True,0.3256799319970014,False,True,0.10419792500033509,True,,scan_dropout=true,STALE_SCAN,0.5,0.55,17984.556948221,17986.578660476,,,
