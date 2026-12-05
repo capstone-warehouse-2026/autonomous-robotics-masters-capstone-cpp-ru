@@ -10,9 +10,9 @@ mode=${2:-all}
 if (( $# >= 2 )); then shift 2; else shift; fi
 case "$mode" in all|matrix|system) ;; *) echo "Unknown mode: $mode" >&2; exit 2 ;; esac
 if [[ "$mode" != matrix ]]; then
-  test -f ros2_ws/install/setup.bash && test -x ros2_ws/build/capstone_mission/mission_node || {
+  if [[ ! -f ros2_ws/install/setup.bash || ! -x ros2_ws/build/capstone_mission/mission_node ]]; then
     echo "Сначала make build" >&2; exit 2;
-  }
+  fi
 fi
 if [[ "$mode" != system ]]; then
 
