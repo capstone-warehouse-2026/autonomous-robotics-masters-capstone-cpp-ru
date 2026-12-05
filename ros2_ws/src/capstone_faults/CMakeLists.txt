@@ -44,6 +44,7 @@ install(PROGRAMS
 
 install(FILES
   tools/plan.py
+  tools/managed_runtime.py
   tools/reaction.py
   tools/braking.py
   tools/faults_manifest.csv

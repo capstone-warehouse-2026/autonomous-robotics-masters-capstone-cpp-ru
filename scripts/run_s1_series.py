@@ -179,6 +179,10 @@ def main():
     parser.add_argument("--headless", action="store_true",
                         help="run without windows using the prebuilt simulator and dev images")
     args = parser.parse_args()
+    recovery = os.environ.get("PPO_RECOVERY", "0")
+    if recovery not in ("0", "1"):
+        parser.error("PPO_RECOVERY must be 0 or 1")
+    os.environ["PPO_RECOVERY"] = recovery
     if args.no_rviz:
         os.environ["RVIZ"] = "0"
     if len(set(args.profiles)) != len(args.profiles):
@@ -223,6 +227,7 @@ def main():
         **{f"{family.lower()}_catalog_sha256": hashlib.sha256(path.read_bytes()).hexdigest()
            for family, path in family_catalogs.items() if family in args.families and family != "S2"},
         "g1_model_sha256": model_hash,
+        "ppo_recovery_enabled": recovery == "1",
         "runs": pairs,
     }
     if "s1-demo" in selected:

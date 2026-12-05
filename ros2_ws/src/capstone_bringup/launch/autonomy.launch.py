@@ -39,15 +39,23 @@ def launch_components(context):
             launch_arguments={'method': methods[2]}.items()),
         Node(package='capstone_control', executable='control_node',
              parameters=[{'use_sim_time': True, 'method': methods[3],
+                          'model_path': ParameterValue(LaunchConfiguration('control_model'), value_type=str),
+                          'ppo_recovery_enabled': ParameterValue(
+                              LaunchConfiguration('ppo_recovery_enabled'), value_type=bool),
                           'performance_output': ParameterValue(
                               LaunchConfiguration('control_performance_output'), value_type=str)}],
              output='screen'),
         IncludeLaunchDescription(PythonLaunchDescriptionSource(os.path.join(
-            safety, 'launch', 'safety.launch.py'))),
+            safety, 'launch', 'safety.launch.py')),
+            launch_arguments={
+                'scan_input_topic': LaunchConfiguration('safety_scan_topic'),
+                'command_input_topic': LaunchConfiguration('safety_command_topic'),
+            }.items()),
         Node(package='capstone_mission', executable='mission_node', output='screen',
              parameters=[os.path.join(mission, 'config', 'mission.yaml'), {
                  'use_sim_time': True,
                  'method': methods[4],
+                 'autostart': ParameterValue(LaunchConfiguration('mission_autostart'), value_type=bool),
                  'manifest_path': LaunchConfiguration('manifest').perform(context),
                  'event_log': LaunchConfiguration('event_log').perform(context),
                  'require_safety': True,
@@ -60,6 +68,13 @@ def generate_launch_description():
         DeclareLaunchArgument('profile', default_value='C0',
                               choices=['C0', 'C1', 'C2', 'C3', 'C4', 'C5', 'C6']),
         DeclareLaunchArgument('localization_model', default_value=''),
+        DeclareLaunchArgument('control_model', default_value=os.path.join(
+            get_package_share_directory('capstone_control'), 'models', 'ppo_policy.onnx')),
+        DeclareLaunchArgument('safety_scan_topic', default_value='/sensors/scan'),
+        DeclareLaunchArgument('safety_command_topic', default_value='/control/cmd_vel_raw'),
+        DeclareLaunchArgument('mission_autostart', default_value='true'),
+        DeclareLaunchArgument('ppo_recovery_enabled', default_value='false',
+                              choices=['true', 'false']),
         DeclareLaunchArgument('localization_performance_output', default_value=''),
         DeclareLaunchArgument('control_performance_output', default_value=''),
         DeclareLaunchArgument('map_yaml', default_value=os.path.join(

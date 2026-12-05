@@ -67,6 +67,8 @@ ControlNode::ControlNode(const rclcpp::NodeOptions &options)
     throw std::invalid_argument("invalid capstone_control parameter");
   }
 
+  ppo_recovery_enabled_ = declare_parameter<bool>("ppo_recovery_enabled", false);
+
   const auto performance_path = declare_parameter<std::string>("performance_output", "");
   if (!performance_path.empty()) {
     performance_output_.open(performance_path);
@@ -218,6 +220,7 @@ void ControlNode::handle_accepted(const std::shared_ptr<GoalHandleFollowPath> go
   invalid_control_count_ = 0;
   tf_missing_active_ = false;
   progress_initialized_ = false;
+  ppo_recovery_.reset();
   // Preserve the limiter's previous output across preemption. The previous goal is
   // not stopped by the FollowPath contract, so resetting this state would create
   // an artificial acceleration discontinuity.
@@ -397,6 +400,7 @@ void ControlNode::finish_goal(uint16_t error_code, const std::string &message, b
   controller_->reset();
   invalid_control_count_ = 0;
   progress_initialized_ = false;
+  ppo_recovery_.reset();
   if (canceled) {
     handle->canceled(result);
   } else if (success) {
@@ -534,7 +538,7 @@ void ControlNode::control_tick() {
     progress_checker_.reset(robot_pose, ros_now);
     progress_initialized_ = true;
   }
-  if (!progress_checker_.check(robot_pose, ros_now)) {
+  if (!ppo_recovery_.active() && !progress_checker_.check(robot_pose, ros_now)) {
     RCLCPP_WARN(get_logger(),
                 "FollowPath stalled: pose=(%.3f, %.3f, %.3f), goal=(%.3f, %.3f, %.3f), speed=%.3f",
                 robot_pose.x, robot_pose.y, robot_pose.yaw, goal_pose_.x, goal_pose_.y,
@@ -585,6 +589,38 @@ void ControlNode::control_tick() {
     return;
   }
   invalid_control_count_ = 0;
+  bool recovering = false;
+  if (method_ == "learned" && ppo_recovery_enabled_) {
+    const auto target = path_tracker_->point_ahead(0.5);
+    const double heading = distance(robot_pose, goal_pose_) <= goal_checker_.tolerance().xy
+        ? goal_pose_.yaw : std::atan2(target.y - robot_pose.y, target.x - robot_pose.x);
+    const bool was_active = ppo_recovery_.active();
+    const auto recovery = ppo_recovery_.step(robot_pose, measured, *desired, heading,
+        input.obstacles, latest_obstacles_->info.resolution * std::sqrt(0.5) * obstacle_stride_, ros_now,
+        path_tracker_->progress());
+    if (recovery.state == PpoRecovery::State::FAILED) {
+      RCLCPP_WARN(get_logger(), "PPO recovery exhausted or timed out");
+      finish_goal(FollowPath::Result::FAILED_TO_MAKE_PROGRESS, "PPO_RECOVERY_FAILED");
+      return;
+    }
+    if (!was_active && ppo_recovery_.active()) {
+      RCLCPP_WARN(get_logger(), "PPO recovery started: attempt %d", ppo_recovery_.attempts());
+    } else if (was_active && !ppo_recovery_.active()) {
+      RCLCPP_INFO(get_logger(), "PPO recovery completed; resuming policy");
+    }
+    recovering = recovery.state != PpoRecovery::State::NORMAL;
+    if (recovering) {
+      progress_checker_.reset(robot_pose, ros_now);
+      if (recovery.state == PpoRecovery::State::STOP) {
+        publish_hard_stop();
+        diagnostic_reason_ = "PPO_RECOVERY_STOP";
+        return;
+      }
+      desired = recovery.command;
+    } else {
+      desired = ppo_recovery_.policy_target(*desired, heading - robot_pose.yaw);
+    }
+  }
   const Command limited = limiter_.limit(*desired, last_command_, dt);
   if (!is_finite(limited)) {
     publish_hard_stop();
@@ -593,7 +629,7 @@ void ControlNode::control_tick() {
     return;
   }
   publish_command(limited);
-  diagnostic_reason_ = "OK";
+  diagnostic_reason_ = recovering ? "PPO_RECOVERY_TURN" : "OK";
 
   auto feedback = std::make_shared<FollowPath::Feedback>();
   feedback->distance_to_goal = static_cast<float>(path_tracker_->remaining_length());

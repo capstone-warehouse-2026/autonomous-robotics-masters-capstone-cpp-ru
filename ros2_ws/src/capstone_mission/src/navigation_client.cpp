@@ -21,10 +21,14 @@ double elapsed(std::chrono::steady_clock::time_point start) {
 NavigationClient::NavigationClient(rclcpp::Node &node, Limits limits, Event event)
     : node_(node), limits_(limits), event_(std::move(event)) {
   for (double value : {limits.planning_timeout, limits.navigation_timeout,
-                       limits.stop_timeout, limits.stop_confirmation_time, limits.input_timeout}) {
+                       limits.stop_timeout, limits.stop_confirmation_time, limits.input_timeout,
+                       limits.stop_frozen_clock_timeout.value_or(limits.stop_timeout)}) {
     if (!std::isfinite(value) || value <= 0.0) {
       throw std::invalid_argument("navigation timeouts must be finite and positive");
     }
+  }
+  if (limits.stop_frozen_clock_timeout && *limits.stop_frozen_clock_timeout < limits.stop_timeout) {
+    throw std::invalid_argument("frozen clock stop timeout must not be below stop timeout");
   }
   if (limits.stop_confirmation_time >= limits.stop_timeout) {
     throw std::invalid_argument("stop confirmation interval must be below stop timeout");
@@ -299,12 +303,17 @@ void NavigationClient::poll() {
       stamp - quiet_interval_->stamp >= limits_.stop_confirmation_time &&
       std::chrono::duration<double>(odom_received_at_ - quiet_interval_->received_at).count() >=
           limits_.stop_confirmation_time;
+  // При подтверждённом результате action физика может быть временно заморожена.
+  // Не продлеваем ожидание неизвестного результата action и не ослабляем
+  // проверку свежей одометрии или таймаут по симуляционному времени.
+  const double frozen_timeout = terminal ?
+      limits_.stop_frozen_clock_timeout.value_or(limits_.stop_timeout) : limits_.stop_timeout;
   if (confirmed) {
     stop_confirmed_ = true;
     state_ = success_requested_ ? State::Succeeded : State::Failed;
     event_(success_requested_ ? "navigation_succeeded" : "navigation_failed", reason_);
   } else if (node_.now().seconds() - stop_started_sim_ > limits_.stop_timeout ||
-             elapsed(std::max(stop_started_, clock_progress_at_)) > limits_.stop_timeout) {
+             elapsed(std::max(stop_started_, clock_progress_at_)) > frozen_timeout) {
     // Второе условие срабатывает, только если время узла не растёт (замёрзшие /clock).
     state_ = State::Failed;
     reason_ = terminal ? "failure_to_stop" : "action_result_unknown";

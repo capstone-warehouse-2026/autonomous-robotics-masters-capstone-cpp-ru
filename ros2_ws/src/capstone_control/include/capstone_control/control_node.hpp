@@ -22,6 +22,7 @@
 #include "capstone_control/command_limiter.hpp"
 #include "capstone_control/controller.hpp"
 #include "capstone_control/path_tracker.hpp"
+#include "capstone_control/ppo_recovery.hpp"
 
 namespace capstone_control {
 
@@ -82,6 +83,8 @@ class ControlNode : public rclcpp::Node {
   GoalChecker goal_checker_;
   ProgressChecker progress_checker_;
   Command last_command_{};
+  PpoRecovery ppo_recovery_;
+  bool ppo_recovery_enabled_{false};
   std::ofstream performance_output_;
 
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;

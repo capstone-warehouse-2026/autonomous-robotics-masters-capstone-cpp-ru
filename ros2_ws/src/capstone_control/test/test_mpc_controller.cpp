@@ -274,6 +274,38 @@ TEST(Solve, AvoidsObstacleOnPath) {
   EXPECT_GE(min_d, mpc.params().robot_radius) << "predicted trajectory must not hit the obstacle";
 }
 
+// Two parallel walls sampled in the robot frame, with the path centred between them.
+TEST(Solve, NarrowPassageAllowsForwardProgress) {
+  MpcController mpc(no_timeout());
+  auto lp = problem(straight_points(0.0, 3.0), 0.3);
+  constexpr double half_width = 0.4;
+  for (int i = -10; i <= 30; ++i) {
+    lp.obstacles.push_back({0.1 * i, half_width});
+    lp.obstacles.push_back({0.1 * i, -half_width});
+  }
+  const auto r = mpc.solve(lp);
+  ASSERT_TRUE(r.command.has_value());
+  EXPECT_GT(r.command->v, 0.0);
+  EXPECT_LE(r.command->v, mpc.params().v_max);
+  EXPECT_LE(std::fabs(r.command->w), mpc.params().w_max);
+  ASSERT_FALSE(r.predicted.empty());
+  for (const auto &pose : r.predicted) {
+    EXPECT_GE(half_width - std::fabs(pose.y), mpc.params().robot_radius);
+  }
+}
+
+TEST(Solve, NarrowPassageBelowRobotDiameterIsInfeasible) {
+  MpcController mpc(no_timeout());
+  auto lp = problem(straight_points(0.0, 3.0), 0.3);
+  for (int i = -10; i <= 30; ++i) {
+    lp.obstacles.push_back({0.1 * i, 0.2});
+    lp.obstacles.push_back({0.1 * i, -0.2});
+  }
+  const auto r = mpc.solve(lp);
+  EXPECT_EQ(r.status, MpcStatus::INFEASIBLE);
+  EXPECT_FALSE(r.command.has_value());
+}
+
 TEST(Solve, UnavoidableCollisionHasNoValidCommand) {
   MpcController mpc(no_timeout());
   auto lp = problem(straight_points(0.0, 5.0), 0.5);
