@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Developer map audit. Geometry is evaluator-only and is never estimator input."""
+"""Аудит карты для разработчика. Геометрия доступна только оценщику и не подаётся локализатору."""
 from collections import deque
 from pathlib import Path
 import argparse
@@ -92,7 +92,7 @@ def main():
     height, width = pixels.shape
     assert float(meta['origin'][2]) == 0., 'Rotated grid origins need explicit implementation'
     assert meta.get('mode', 'trinary') == 'trinary' and int(meta['negate']) == 0
-    # Explicit saved-map encoding contract, independent of Nav2 implementation.
+    # Явный контракт кодирования сохранённой карты, независимый от реализации Nav2.
     assert set(np.unique(pixels)).issubset({0,205,254})
     expected = np.full(pixels.shape, -1, np.int8)
     expected[pixels == 254] = 0
@@ -123,8 +123,8 @@ def main():
         stations.append({'id':int(sid),'world_xy':xy,'map_xy':mapped.tolist(),
                          'cell_value':int(grid[y,x]) if inside else None,
                          'reachable_unknown_blocked':bool(reachable[y,x]) if inside else False})
-    # Coverage denominator: center positions in world geometry connected to spawn
-    # after the same radius+margin inflation. Unknown map area cannot shrink it.
+    # Знаменатель покрытия — позиции центра робота в геометрии мира, связанные со стартом
+    # после того же расширения на радиус и запас. Неизвестная область карты его не уменьшает.
     count = round(20/resolution)
     yy,xx = np.indices((count,count))
     wx,wy = -10+(xx+.5)*resolution,-10+(yy+.5)*resolution

@@ -1,4 +1,4 @@
-"""Prepare a bounded, unselected runtime window; C++ computes all metrics."""
+"""Готовим ограниченное окно времени выполнения без отбора удачных строк; все метрики считает C++."""
 import argparse
 from collections import Counter
 import hashlib
@@ -69,7 +69,7 @@ def capture(live, output, executable, completion_ns, postroll_ns, context=None,
     manifest['binary_sha256_before'] = {str(path): sha(path.read_bytes()) for path in binaries}
     captures = {}
     try:
-        # Bound each read to the pre-read size, preserving an append-only prefix.
+        # Ограничиваем чтение предварительно измеренным размером, сохраняя исходный префикс дописываемого файла.
         for name in FILES:
             path = live/name
             size_before = path.stat().st_size

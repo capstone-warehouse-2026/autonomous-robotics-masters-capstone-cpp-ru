@@ -1,4 +1,4 @@
-# Independent live SLAM map. No frozen /map layer and no identity TF shortcut.
+# Новая карта SLAM: без слоя сохранённой /map и без подстановки единичного TF.
 Panels:
   - Class: rviz_common/Displays
     Name: Displays

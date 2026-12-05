@@ -7,4 +7,5 @@ results
 *.mcap
 *.db3
 .cache
+docs/g1_hw1_replay.tar.zst
 data

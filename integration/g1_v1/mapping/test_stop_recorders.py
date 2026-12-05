@@ -1,4 +1,4 @@
-"""Exact argv matching for the narrowly scoped recorder cleanup helper."""
+"""Проверяем точное сопоставление argv в инструменте завершения только заданных процессов записи."""
 import unittest
 
 from stop_recorders import counts_match_metadata, is_expected_recorder

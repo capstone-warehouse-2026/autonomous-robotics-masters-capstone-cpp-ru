@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Consumer regression: actual Nav2 decoding, unknown policy and station connectivity.
+# Регрессия потребителя: настоящее чтение Nav2, политика неизвестных клеток и связность станций.
 set -eo pipefail
 source /opt/ros/jazzy/setup.bash
 set -u

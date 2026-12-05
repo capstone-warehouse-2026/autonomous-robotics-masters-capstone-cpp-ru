@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# From the course checkout, use the same Ubuntu 24.04 / Jazzy dev image as CI.
+# Из рабочей копии курса используем тот же образ разработки Ubuntu 24.04 / Jazzy, что и в CI.
 set -eo pipefail
 here="$(cd -- "$(dirname -- "$0")" && pwd)"
 cd -- "$here/../.."
@@ -21,8 +21,8 @@ fi
 HOST_UID="$(id -u)"
 HOST_GID="$(id -g)"
 export HOST_UID HOST_GID
-# Keep this one-off container until its terminal state has been checked.
-# Match cleanup by a per-run label so unrelated Compose jobs are never removed.
+# Сохраняем разовый контейнер до проверки его конечного состояния.
+# Очищаем по уникальной метке запуска, чтобы не удалить чужие задачи Compose.
 printf -v run_id 'g1-course-%s-%s-%s%s' "$mode" "$$" "$RANDOM" "$RANDOM"
 label="capstone.g1.course-run=$run_id"
 cleanup() {
@@ -57,8 +57,8 @@ if ((build_status != 0)); then
   exit "$build_status"
 fi
 run_status=0
-# Remain attached to stdout and stderr, with no stdin stream or TTY.
-# Container variables intentionally expand in its shell.
+# Оставляем подключёнными stdout и stderr, не создавая поток stdin и терминал TTY.
+# Переменные контейнера намеренно раскрываются в его собственной оболочке.
 # shellcheck disable=SC2016
 timeout -k 8s "$run_limit" docker compose --profile dev run \
   --no-deps --interactive=false -T --name "$run_id" --label "$label" -w /workspace \
@@ -68,7 +68,7 @@ timeout -k 8s "$run_limit" docker compose --profile dev run \
     source /etc/os-release
     test "$ID" = ubuntu && test "$VERSION_ID" = 24.04 || exit 2
     source /opt/ros/jazzy/setup.bash
-    # The container user may not own the bind-mounted workspace in rootless Docker.
+    # В пользовательском Docker каталог рабочей копии может принадлежать другому пользователю.
     stage="$(mktemp -d /tmp/g1-course.XXXXXXXX)"
     export ROS_LOG_DIR="$stage/ros-log" COLCON_HOME="$stage/colcon"
     dir=/workspace/integration/g1_v1

@@ -14,7 +14,7 @@ find_package(sensor_msgs REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(tf2_ros REQUIRED)
 
-# webots_ros2_driver loads this library as a plugin named in resource/tiago_base.urdf.
+# webots_ros2_driver загружает библиотеку как плагин, указанный в resource/tiago_base.urdf.
 pluginlib_export_plugin_description_file(webots_ros2_driver diff_drive.xml)
 add_library(${PROJECT_NAME} SHARED src/diff_drive.cpp src/localization_sensors.cpp)
 target_include_directories(${PROJECT_NAME} PRIVATE include)

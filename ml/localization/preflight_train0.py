@@ -1,4 +1,4 @@
-"""Static candidate-route geometry only. Does not launch Webots or authorize movement."""
+"""Только статическая геометрическая проверка маршрута-кандидата; Webots не запускается, движение не разрешается."""
 import hashlib
 import json
 import math

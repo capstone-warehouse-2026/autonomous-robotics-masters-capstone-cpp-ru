@@ -1,4 +1,4 @@
-"""Reproduce the G1 coursework evaluation using the two C++ executables."""
+"""Воспроизвести оценку G1 двумя исполняемыми файлами C++."""
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -32,8 +32,8 @@ def selected_cases(inputs, scenario, case):
     manifest = json.loads((inputs / "index.json").read_text())
     if not isinstance(manifest,dict) or manifest.get("schema") != 1:
         raise ValueError("Unsupported course dataset schema")
-    # Validate the whole planned matrix before applying a diagnostic filter;
-    # otherwise a selected case could hide duplicate IDs elsewhere in index.
+    # Проверить всю запланированную матрицу до диагностического отбора;
+    # иначе выбранный случай может скрыть повторные ID в другой части реестра.
     cases=manifest.get("cases")
     if not isinstance(cases,list) or not cases:
         raise ValueError("Course index needs a nonempty case matrix")
@@ -80,7 +80,7 @@ def selected_cases(inputs, scenario, case):
 
 
 def stamp_ns(value):
-    """Recover ROS nanoseconds from C++'s round-trip decimal second stamps."""
+    """Восстановить наносекунды ROS из десятичных секунд, записанных C++ без потери точности."""
     try:
         stamp=Decimal(value)
         if not stamp.is_finite() or stamp<0 or stamp*10**9>2**63-1:
@@ -91,12 +91,13 @@ def stamp_ns(value):
 
 
 def expected_support(path):
-    """Expected replay rows, without estimating any poses or metrics in Python.
+    """Ожидаемые строки воспроизведения без оценки поз или метрик средствами Python.
 
-    Course exports contain one monotonic episode. Replay emits every accepted
-    wheel and every scan after the first wheel, even when scan matching fails.
-    Comparing the entire input sequence avoids inferring completeness from a
-    sparse output or assuming the nominal 50 Hz wheel rate was attained.
+    Экспорт содержит один эпизод с монотонным временем. Воспроизведение
+    выдаёт каждое принятое колёсное измерение и каждый скан после первого
+    колёсного измерения, даже при неуспешном совмещении. Сравнение всей
+    входной последовательности проверяет полноту без догадок по редким
+    выходам и без предположения, что достигнуты номинальные 50 Гц.
     """
     rows=[]
     previous={}
@@ -178,8 +179,8 @@ def score(entry, args):
         gt = args.truth / case / variant / "ground_truth.csv"
         verify(gt, item["hashes"]["ground_truth.csv"])
         output = args.predictions / case / variant
-        # All methods must cover the exact same hash-locked W/S input sequence
-        # before the C++ evaluator is allowed to score any member of this pair.
+        # Все методы должны покрывать одну и ту же входную последовательность W/S с проверенными хешами
+        # до того, как C++-оценщик сможет посчитать метрики любого метода этой пары.
         for method in METHODS:
             validate_prediction_support(output/f"{method}.csv",support)
         outcomes[variant] = {
@@ -221,9 +222,9 @@ def summarize(scores, args):
             raise ValueError("Use a fresh result directory for diagnostic case selection")
         (args.results/"evaluation-context.json").write_text(json.dumps(context,indent=2)+"\n")
         return
-    # The low-level C++ paired CLI cannot establish episode independence or
-    # matrix completeness from its layout/value CSV. Check matrix shape and
-    # repeated primary inputs here before asking C++ to calculate intervals.
+    # Низкоуровневая парная C++-оценка не устанавливает независимость эпизодов
+    # и полноту матрицы по CSV с планировкой и значением. Проверить состав матрицы
+    # и повторяющиеся исходные входы здесь, до расчёта интервалов средствами C++.
     requested=getattr(args,"scenario",None)
     expected_scenarios={requested} if requested is not None else SCENARIOS
     if set(groups)!=expected_scenarios:

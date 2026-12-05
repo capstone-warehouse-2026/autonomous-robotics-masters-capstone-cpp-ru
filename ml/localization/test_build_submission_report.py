@@ -1,4 +1,4 @@
-"""Protect submission provenance from missing evidence, tampering and path escapes."""
+"""Проверить происхождение поставки: отсутствие доказательств, подмену файлов и выход путей за границы каталога."""
 import copy
 import hashlib
 import json

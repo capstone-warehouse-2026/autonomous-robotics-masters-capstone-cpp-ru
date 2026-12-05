@@ -1,4 +1,4 @@
-"""Course manifest/support guards, using stdlib fixtures and a fake C++ CLI."""
+"""Проверить манифест и полноту временного покрытия с тестовыми данными стандартной библиотеки и заменителем C++-программы."""
 import copy
 import csv
 import hashlib
@@ -177,7 +177,7 @@ else:
 
     def test_infer_requests_independent_timing_sidecar_for_every_method(self):
         entry=self.entry()
-        # infer creates a new prediction directory and never replaces outputs.
+        # infer создаёт новый каталог оценок и не заменяет прежние результаты.
         self.args.predictions=self.root/'fresh-predictions'
         self.args.model=self.root/'models'
         course.infer(entry,self.args,self.index([entry]))

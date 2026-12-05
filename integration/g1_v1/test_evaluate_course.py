@@ -1,7 +1,7 @@
-"""Filesystem-boundary regressions for the evaluation wrapper (stdlib only).
+"""Регрессионные проверки границ файловой системы скрипта оценки; только стандартная библиотека.
 
-The Docker double observes real bind sources and models their visibility; it
-does not replace wrapper execution. A separate opt-in probe uses real Docker.
+Подмена Docker наблюдает настоящие источники подключений и моделирует видимость
+файлов; сам скрипт выполняется. Отдельная проверка по запросу использует настоящий Docker.
 """
 import json
 import os
@@ -16,8 +16,8 @@ import unittest
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-# Tests must also run against a read-only source export. Persist optional
-# Docker evidence only when explicitly requested; fixtures default to tmp.
+# Тесты должны работать и с экспортом исходников только для чтения. Доказательства Docker
+# сохраняем лишь по явному запросу; тестовые каталоги по умолчанию создаём во временной папке.
 OUTPUT = Path(os.environ['G1_TEST_EVIDENCE_DIR']) if os.environ.get('G1_TEST_EVIDENCE_DIR') else None
 
 DOCKER_DOUBLE = r'''import json, os, pathlib, re, sys
@@ -112,11 +112,12 @@ class EvaluationBoundaryTests(unittest.TestCase):
         self.wrapper.parent.mkdir(parents=True)
         shutil.copyfile(HERE / 'evaluate_course.sh', self.wrapper)
         package = self.repo / 'ros2_ws/src/capstone_localization'
-        for name in ('src', 'include', 'launch', 'maps'):
+        for name in ('src', 'include', 'launch', 'maps', 'models'):
             (package / name).mkdir(parents=True)
         (package / 'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.22)\n', encoding='utf-8')
         (package / 'package.xml').write_text('<package format="3"/>\n', encoding='utf-8')
         (package / 'src/current.cpp').write_text('// current source\n', encoding='utf-8')
+        (package / 'models/covariance_mlp.txt').write_text('packaged model\n', encoding='utf-8')
         driver = self.repo / 'ml/localization/course_evaluate.py'
         driver.parent.mkdir(parents=True)
         driver.write_text('# driver snapshot\n', encoding='utf-8')
@@ -233,6 +234,8 @@ class EvaluationBoundaryTests(unittest.TestCase):
         exported = next((Path(m['source']) for m in build['mounts'] if m['target'] == '/source'), None)
         self.assertIsNotNone(exported, 'build must receive a minimal source export')
         self.assertTrue((exported / 'capstone_localization/src/current.cpp').exists())
+        self.assertEqual((exported / 'capstone_localization/models/covariance_mlp.txt').read_text(),
+                         'packaged model\n')
         self.assertFalse(any(p.name in ('.git', '.cache') for p in exported.rglob('*')))
 
     def test_all_phases_use_the_inspected_immutable_image_id(self):
@@ -288,7 +291,7 @@ install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/tool"
   DESTINATION lib/${PROJECT_NAME} RENAME localization_metrics)
 ''' + install_replay + '\nament_package()\n', encoding='utf-8')
         env = os.environ.copy()
-        # Deliberately remove inherited workarounds: the wrapper owns MSYS paths.
+        # Намеренно удаляем унаследованные обходы: преобразованием путей MSYS управляет сам скрипт.
         env.pop('MSYS_NO_PATHCONV', None)
         env.pop('MSYS2_ARG_CONV_EXCL', None)
         env['G1_EVALUATION_MODE'] = 'replay'

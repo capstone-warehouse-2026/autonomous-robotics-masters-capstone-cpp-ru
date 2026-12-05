@@ -61,12 +61,12 @@ TEST_F(RuntimeTelemetryTest, RecordsAcceptedAndRejectedCallbacksWithoutInventing
     wheel.child_frame_id = "base_link";
     wheels->publish(wheel);
     ASSERT_TRUE(spin_until([&] { return outputs == 1; }));
-    wheels->publish(wheel);  // Duplicate stamp must be logged as rejected.
+    wheels->publish(wheel);  // Повторная метка должна попасть в журнал как отклонённая.
     sensor_msgs::msg::LaserScan scan;
     scan.header.stamp = wheel.header.stamp;
     scan.angle_increment = 0.;
     scans->publish(scan);
-    // Flush pending callbacks before node destruction closes its buffered CSV.
+    // Обрабатываем ожидающие вызовы до удаления узла, которое закроет буферизованный CSV.
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
     while (std::chrono::steady_clock::now() < deadline) {
       executor.spin_some();
@@ -104,4 +104,4 @@ TEST_F(RuntimeTelemetryTest, RecordsAcceptedAndRejectedCallbacksWithoutInventing
   EXPECT_EQ(outcomes["invalid_or_duplicate_wheel"], 1u);
   EXPECT_EQ(outcomes["invalid_scan"], 1u);
 }
-}  // namespace
+}  // пространство имён

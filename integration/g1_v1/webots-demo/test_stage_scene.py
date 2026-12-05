@@ -1,4 +1,4 @@
-"""Check frozen-scene calibration and launcher failure without ROS or Docker."""
+"""Проверяем калибровку замороженной сцены и отказы программы запуска без ROS и Docker."""
 import hashlib
 import importlib.util
 import json

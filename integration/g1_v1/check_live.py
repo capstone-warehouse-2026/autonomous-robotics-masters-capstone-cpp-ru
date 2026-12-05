@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Read-only contract check of G1 with the real warehouse simulator running.
+"""Читающая проверка контрактов G1 при работающем симуляторе настоящей складской сцены.
 
-Run after the fixed-map launch in the same isolated ROS_DOMAIN_ID. This is an
-integration check, not an accuracy benchmark or a motion/safety experiment.
+Запускается после старта с фиксированной картой в том же изолированном ROS_DOMAIN_ID.
+Это интеграционная проверка; точность, движение и безопасность оцениваются отдельно.
 """
 import argparse
 from collections import Counter, defaultdict, deque
@@ -33,10 +33,10 @@ def timestamp(stamp):
 
 
 def publisher_gid(info):
-    """Jazzy releases expose callback metadata as either a dict or an object."""
+    """В выпусках Jazzy метаданные обратного вызова представлены словарём либо объектом."""
     value = info.get('publisher_gid') if isinstance(info, dict) else getattr(info, 'publisher_gid', None)
     if value is None:
-        return None  # Some Jazzy rclpy builds expose only timestamps/sequences.
+        return None  # Некоторые сборки rclpy для Jazzy передают только временные метки и номера последовательности.
     try:
         gid = bytes(value)
     except (TypeError, ValueError) as error:
@@ -46,7 +46,7 @@ def publisher_gid(info):
 
 
 def consistent_static_transform(previous, current):
-    """A latched TF may repeat, but its geometry must not change between publishers."""
+    """Сохранённый TF может повторяться, но разные издатели не должны задавать разную геометрию."""
     same_translation = all(math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-9)
                            for a, b in zip(previous[:3], current[:3]))
     same_rotation = any(all(math.isclose(a, sign * b, rel_tol=1e-9, abs_tol=1e-9)
@@ -55,13 +55,13 @@ def consistent_static_transform(previous, current):
 
 
 def covariance(values):
-    """Check the planar covariance, without requiring uncertainty in unused axes."""
+    """Проверяем ковариацию на плоскости, не требуя неопределённости по неиспользуемым осям."""
     require(len(values) == 36 and all(map(math.isfinite, values)), 'invalid covariance values')
     indices = (0, 1, 5)
     matrix = [[values[i * 6 + j] for j in indices] for i in indices]
     require(all(math.isclose(matrix[i][j], matrix[j][i], rel_tol=1e-6, abs_tol=1e-12)
                 for i in range(3) for j in range(3)), 'asymmetric planar covariance')
-    # Cholesky detects a positive diagonal with a hidden indefinite direction.
+    # Разложение Холецкого выявляет неположительно определённую матрицу даже при положительной диагонали.
     lower = [[0.0] * 3 for _ in range(3)]
     for i in range(3):
         for j in range(i + 1):
@@ -92,7 +92,7 @@ def validate_scan(message):
     expected_end = message.angle_min + (len(message.ranges) - 1) * message.angle_increment
     require(math.isclose(expected_end, message.angle_max, rel_tol=1e-5, abs_tol=1e-5),
             'scan angles do not match ray count')
-    # Inf/NaN denote missing returns. They must not be interpreted as obstacles.
+    # Inf/NaN означают отсутствие отражения; их нельзя считать препятствиями.
     valid = [value for value in message.ranges if math.isfinite(value)]
     require(valid and all(message.range_min <= value <= message.range_max for value in valid),
             'scan has no usable returns or finite values outside its range')
@@ -129,8 +129,8 @@ def main():
     node = Node('g1_live_contract_check')
     retained = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL,
                           reliability=ReliabilityPolicy.RELIABLE)
-    # The two sensor plugins have independent retained writers. The map's depth
-    # of one is insufficient for their queued TF messages during late discovery.
+    # У двух плагинов датчиков независимые издатели, сохраняющие сообщения. Глубины очереди карты
+    # в одно сообщение недостаточно для накопленных TF при позднем обнаружении.
     static_retained = QoSProfile(depth=100, durability=DurabilityPolicy.TRANSIENT_LOCAL,
                                  reliability=ReliabilityPolicy.RELIABLE)
     topics = [(Clock, '/clock', qos_profile_sensor_data),
@@ -208,7 +208,7 @@ def main():
                 errors.add(f'unexpected TF edge {edge}')
             if gid is None:
                 edges_without_gid.add(edge)
-                edges[edge]  # Record the edge even when rclpy omits publisher identity.
+                edges[edge]  # Записываем связь, даже если rclpy не передал идентификатор издателя.
             else:
                 edges[edge].add(gid)
             if len(edges[edge]) > 1:
@@ -267,8 +267,8 @@ def main():
         owners['/tf'] = endpoint.node_namespace.rstrip('/') + '/' + endpoint.node_name
         static_publishers = node.get_publishers_info_by_topic('/tf_static')
         publisher_counts['/tf_static'] = len(static_publishers)
-        # This warehouse has one static broadcaster for G1 sensors and one for
-        # RGB-D. Both belong to the robot driver, not to the localization node.
+        # В этой сцене один статический издатель обслуживает датчики G1, а другой —
+        # RGB-D. Оба относятся к драйверу робота, а не к узлу локализации.
         if len(static_publishers) != 2:
             return False
         static_owners = {endpoint.node_namespace.rstrip('/') + '/' + endpoint.node_name
@@ -300,7 +300,7 @@ def main():
                     passed = True
                     break
     except Exception as error:
-        # Preserve a bounded failure report for graph or callback API failures.
+        # При ошибке графа или API обратного вызова сохраняем отчёт об отказе ограниченного объёма.
         errors.add(f'{type(error).__name__}: {error}')
     finally:
         report = {'passed': passed, 'wall_seconds': time.monotonic() - started,

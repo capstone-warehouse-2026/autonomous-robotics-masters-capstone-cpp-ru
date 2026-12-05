@@ -1,8 +1,8 @@
-"""Exercise the real fixture run/freshness methods with a deterministic clock.
+"""Проверяем настоящие методы выполнения фикстуры и свежести данных с управляемыми часами.
 
-Only ROS plumbing is replaced. The control loop, freshness decisions, waypoint
-setpoints and recovery deadline are compiled directly from drive.py unchanged.
-No simulator, ROS graph or real command publisher is started by these tests.
+Подменяется только связующий код ROS. Цикл управления, проверки свежести, цели
+маршрута и срок восстановления берутся прямо из drive.py без изменений.
+Тесты не запускают симулятор, ROS-граф или настоящего издателя команд.
 """
 import ast
 import math
@@ -127,11 +127,11 @@ class InputRecoveryTest(unittest.TestCase):
             def hazard_tick():
                 tick()
                 node.pose = (0. if node.elapsed < .2 else .1 if node.elapsed < 1.3 else 1., 0., 0.)
-                # The close return clears first, but G4 still forbids movement.
+                # Близкое отражение уже исчезло, но G4 ещё запрещает движение.
                 node.ranges = (.3, .4) if .3 <= node.elapsed < .7 else (1., 2.)
                 node.safety = 'COLLISION_RISK' if .3 <= node.elapsed < .9 else 'OK'
                 if .7 <= node.elapsed < 1.:
-                    # Neither an old clear scan nor G4 OK alone is sufficient.
+                    # Ни старого свободного скана, ни одного статуса G4 OK недостаточно.
                     node.latest['scan'] = (100.3, .3)
 
             node.spin_tick = hazard_tick
@@ -199,8 +199,8 @@ class InputRecoveryTest(unittest.TestCase):
             node = harness(module, recover_at=2.2, timeout=10.)
             now, sim = 101., 20.
             node.latest = {name: (now, sim) for name in ('clock', 'odom', 'imu', 'scan', 'applied')}
-            # At high real-time factor, a one-wall-second heartbeat can be many
-            # simulation seconds old. Its actual receipt is still recent.
+            # При большом ускорении симуляции сигнал с периодом в секунду реального времени может
+            # отставать на много секунд симуляции, хотя фактически получен недавно.
             node.latest['safety'] = (100., 0.)
             self.assertTrue(node.ready(now, sim))
             for name in ('odom', 'imu', 'scan', 'applied'):
@@ -237,7 +237,7 @@ class InputRecoveryTest(unittest.TestCase):
             self.assertAlmostEqual(node.pose[1], 21.)
             self.assertAlmostEqual(node.pose[2], math.pi/2)
             original_pose = node.pose
-            node.on_pose(None)  # A G1 global estimate is deliberately ignored.
+            node.on_pose(None)  # Глобальная оценка G1 намеренно игнорируется.
             self.assertEqual(node.pose, original_pose)
             receipt = node.latest['odom']
             node.elapsed = 1.

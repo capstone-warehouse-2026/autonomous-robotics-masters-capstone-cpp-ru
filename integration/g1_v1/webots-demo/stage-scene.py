@@ -1,4 +1,4 @@
-"""Copy the selected held-out world and its verified map and model."""
+"""Копируем выбранный отложенный мир и его проверенные карту и модель."""
 import hashlib
 import json
 import math
@@ -17,7 +17,7 @@ def verified(source, expected):
 
 
 def translation(node, description):
-    """Read the translation-only mounting used by this frozen TIAGo scene."""
+    """Читаем сдвиг датчика в замороженной сцене TIAGo, где крепление не задаёт поворота."""
     rotation = re.search(r'^\s*rotation\s+([^\n]+)', node, re.MULTILINE)
     if rotation and float(rotation[1].split('#')[0].split()[-1]) != 0:
         raise ValueError(f'Unsupported rotated {description}')
@@ -65,8 +65,8 @@ def main(bundle, destination, urdf, proto):
     robot, count = re.subn(r'    <plugin type="capstone_sim_rgbd::RgbdCamera">[\s\S]*?</plugin>\n', '', urdf.read_text(), count=1)
     if count != 1:
         raise ValueError('Expected the RGB-D plugin in the stock robot description')
-    # The archived scene can use a different LiDAR mount than today's warehouse.
-    # Preserve its geometry and map; adapt only this demo's generated description.
+    # В сохранённой сцене положение LiDAR может отличаться от текущей складской сцены.
+    # Сохраняем её геометрию и карту; адаптируем только описание, создаваемое для этой демонстрации.
     sensor_translation = lidar_translation(world, proto.read_text())
     robot, count = re.subn(r'<lidarTranslation>[^<]*</lidarTranslation>',
                           f'<lidarTranslation>{sensor_translation}</lidarTranslation>', robot)

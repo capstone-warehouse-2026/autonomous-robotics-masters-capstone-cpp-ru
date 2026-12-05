@@ -1,4 +1,4 @@
-"""End-to-end exporter test with a deliberately labeled SYNTHETIC ROS bag."""
+"""Сквозная проверка экспорта на явно помеченной СИНТЕТИЧЕСКОЙ записи ROS."""
 import importlib.util
 import json
 from pathlib import Path

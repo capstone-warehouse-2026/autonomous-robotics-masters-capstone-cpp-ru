@@ -1,4 +1,4 @@
-"""Synthetic preparation-contract checks; never mix these rows with live metrics."""
+"""Синтетические проверки подготовки данных; эти строки нельзя смешивать с метриками живого запуска."""
 import csv
 import json
 from pathlib import Path

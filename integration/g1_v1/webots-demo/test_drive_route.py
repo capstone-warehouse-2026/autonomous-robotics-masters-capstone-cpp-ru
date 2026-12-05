@@ -1,4 +1,4 @@
-"""Validate route manifests and bounds without ROS or simulator inputs."""
+"""Проверяем манифесты маршрута и ограничения без ROS и входов симулятора."""
 import ast
 import json
 import math
@@ -33,8 +33,8 @@ class RouteTest(unittest.TestCase):
         bearing, distance = transform([(0, .5)], 0, 0, math.pi/2)[0]
         self.assertAlmostEqual(bearing, math.pi/2)
         self.assertAlmostEqual(distance, .5)
-        # A backward return from a forward-mounted sensor can be close to the
-        # robot despite a longer raw range; it must still trigger the guard.
+        # Обратный луч датчика, установленного впереди, может оказаться близко к
+        # роботу даже при большей исходной дальности; защита всё равно должна сработать.
         _, close = transform([(math.pi, .7)], .4, 0, 0)[0]
         self.assertAlmostEqual(close, .3)
         self.assertLess(close, .45)
@@ -70,7 +70,7 @@ class RouteTest(unittest.TestCase):
             route_limits([(0, 0), (1, 0)], .3)
 
     def test_diagonal_corridor_uses_segment_distance_not_bounding_box(self):
-        # Load just this pure function; the controller module requires ROS.
+        # Загружаем только эту чистую функцию: весь модуль контроллера требует ROS.
         distance = load_geometry('route_distance')
         self.assertAlmostEqual(distance(0, 1, [(0, 0), (1, 1)]), math.sqrt(.5))
         self.assertEqual(distance(.5, .5, [(0, 0), (1, 1)]), 0)

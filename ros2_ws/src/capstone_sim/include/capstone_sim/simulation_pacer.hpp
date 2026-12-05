@@ -8,10 +8,10 @@
 
 namespace capstone_sim {
 
-// Developer-only wall pacing for Webots fast mode. Simulation sensor periods
-// remain unchanged. A zero factor disables this helper; robot algorithms never
-// see or use its wall clock. Every completed step starts the next wall deadline,
-// so a slow step cannot create a later catch-up burst. A rewind reanchors pacing.
+// Ограничение темпа по настенным часам для разработчика в быстром режиме Webots. Периоды
+// датчиков в симуляции не меняются. Нулевой коэффициент отключает ограничитель; алгоритмы робота
+// не используют его настенные часы. Каждый завершённый шаг задаёт следующий срок ожидания,
+// поэтому медленный шаг не вызывает последующего рывка. Обратный скачок заново задаёт отсчёт темпа.
 class SimulationPacer {
  public:
   explicit SimulationPacer(double factor = 0.) : factor_(factor) {
@@ -45,4 +45,4 @@ class SimulationPacer {
   Clock::time_point last_wall_;
 };
 
-}  // namespace capstone_sim
+}  // пространство имён capstone_sim

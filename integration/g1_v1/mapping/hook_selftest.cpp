@@ -1,4 +1,4 @@
-// Explicit synthetic instrumentation check; never loop-closure evidence.
+// Явно синтетическая проверка инструмента; не является доказательством замыкания контура.
 #include <karto_sdk/Mapper.h>
 int main() {
   karto::Mapper mapper;

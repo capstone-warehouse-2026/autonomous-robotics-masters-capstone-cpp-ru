@@ -1,4 +1,4 @@
-// Replays exported sensor-only events. Ground truth is deliberately not an input.
+// Воспроизводит экспортированные события датчиков. Эталонная поза намеренно не входит во входы.
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -22,7 +22,7 @@ int main(int argc, char **argv) {
             throw std::runtime_error("invalid method");
         LocalizationConfig config;
         config.initial = Pose(std::stod(argv[6]), std::stod(argv[7]), std::stod(argv[8]));
-        // Last argument freezes scalar covariance multiplier, selected on validation.
+        // Последний аргумент фиксирует множитель ковариации, выбранный на валидационной выборке.
         double scale = std::stod(argv[9]);
         if (!std::isfinite(scale) || scale <= 0)
             throw std::runtime_error("invalid covariance scale");

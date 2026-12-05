@@ -1,8 +1,9 @@
-"""Verify G1 evidence and append a two-page supplement to the original report.
+"""Проверить доказательства G1 и добавить две страницы к исходному отчёту.
 
-This offline packaging tool does not calculate robot metrics or infer authorship.
-All reported results come from an explicit evidence manifest. Large output files
-belong outside Git, for example under .cache/g1-submission/release.
+Этот инструмент подготовки поставки не вычисляет метрики робота и не
+устанавливает авторство. Все результаты берутся из явно заданного манифеста
+доказательств. Большие выходные файлы хранятся вне Git, например в
+.cache/g1-submission/release.
 """
 import argparse
 import hashlib
@@ -18,7 +19,7 @@ SOURCE_RELEASE = 'https://github.com/maximiliankazakov/Mobile-robot/releases/tag
 
 
 def artifact_path(root, value):
-    """Resolve a declared portable relative path without allowing an escape."""
+    """Разрешить переносимый относительный путь, не позволяя выйти за границы каталога."""
     if not isinstance(value, str) or not value or '\\' in value:
         raise ValueError(f'Use a nonempty relative POSIX artifact path: {value!r}')
     path = Path(value)
@@ -40,7 +41,7 @@ def sha256(path):
 
 
 def verify_manifest(manifest, root, allow_draft=False):
-    """Validate evidence needed for this report, including every declared hash."""
+    """Проверить доказательства для отчёта, включая все заявленные контрольные суммы."""
     if manifest.get('schema_version') != 1:
         raise ValueError('Expected schema_version 1')
     status = manifest.get('status')
@@ -103,7 +104,7 @@ def verify_manifest(manifest, root, allow_draft=False):
 
 
 def verify_clean_build(manifest, artifacts, artifact_roles):
-    """Tie the clean build to this revision, rather than an earlier dirty build."""
+    """Связать чистую сборку с этой ревизией, а не с прежней изменённой рабочей копией."""
     evidence = manifest['checks']['clean_build']['evidence']
     proofs = [name for name in evidence
               if artifact_roles[name] == 'clean_build_provenance']
@@ -236,14 +237,14 @@ def supplement(manifest, original_pages, font_dir=None):
                    'bash integration/g1_v1/course_smoke.sh real; '
                    'bash integration/g1_v1/evaluate_course.sh DATASET NEW_WORK_DIR --jobs 4. '
                    'Полные команды Windows/Linux, доступ к данным и контрольные суммы приведены '
-                   'в ml/localization/g1_course_submission.md и manifest.json.', small),
+                   'в docs/G1_METHOD_B.md и manifest.json.', small),
               text('Ограничения и личный вклад', subheading)]
     for item in manifest['limitations']:
         story.append(text('• '+str(item), small))
     people = manifest.get('contributors', [])
     if not people or any(not item.get('name') or not item.get('role') for item in people):
         story.append(text('ФИО, учебная группа и распределение работ указываются '
-                          'в CONTRIBUTION.md.', small))
+                          'по templates/CONTRIBUTION.md.', small))
     else:
         for person in people:
             story.append(text(f'{person["name"]}; {person.get("group") or "группа не указана"}; '

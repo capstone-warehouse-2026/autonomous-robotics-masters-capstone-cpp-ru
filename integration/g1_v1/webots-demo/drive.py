@@ -1,4 +1,4 @@
-"""Waypoint fixture driven by the live G1 map pose in Webots. The G4 monitor owns /cmd_vel."""
+"""Тестовый контроллер точек маршрута по текущей позе G1 в Webots. Только монитор G4 публикует /cmd_vel."""
 import json
 import math
 import os
@@ -48,10 +48,10 @@ def route_distance(x, y, route):
 
 
 def transform_scan_guard(rays, x, y, yaw):
-    """Express valid planar LiDAR returns as (bearing, distance) in base_link.
+    """Преобразуем допустимые отражения LiDAR на плоскости в (угол, расстояние) в base_link.
 
-    Guard distances refer to the robot centre, rather than the sensor origin.
-    The sensor translation and yaw must come from the timestamped TF.
+    Защитные расстояния отсчитываются от центра робота, а не от начала датчика.
+    Сдвиг и угол датчика должны браться из TF с соответствующей временной меткой.
     """
     if not all(map(math.isfinite, (x, y, yaw))):
         raise ValueError('nonfinite LiDAR transform')
@@ -175,7 +175,7 @@ class Drive(Node):
         heading = math.atan2(2*(q.w*q.z+q.x*q.y), 1-2*(q.y*q.y+q.z*q.z))
         c, s = math.cos(rotation), math.sin(rotation)
         self.pose = (t.x+c*p.x-s*p.y, t.y+s*p.x+c*p.y, angle(rotation+heading))
-        # Buffer retries must never refresh the receipt time of old odometry.
+        # Повторные обращения к буферу не должны обновлять время получения старой одометрии.
         self.latest['odom'] = self.latest['control_odom']
         self.localized = True
 
@@ -198,8 +198,8 @@ class Drive(Node):
             yaw = math.atan2(2*(q.w*q.z+q.x*q.y), 1-2*(q.y*q.y+q.z*q.z))
             base_rays = transform_scan_guard(rays, position.x, position.y, yaw)
         except (TransformException, ValueError):
-            # An old scan must not keep the controller ready while its actual
-            # extrinsics are missing. The run loop holds zero for stale inputs.
+            # Старый скан не должен сохранять готовность контроллера, если отсутствует
+            # его актуальное преобразование датчика. При устаревших входах цикл удерживает нулевую команду.
             self.latest.pop('scan', None)
             self.ranges = None
             return
@@ -256,8 +256,8 @@ class Drive(Node):
             wall, source_sim = self.latest.get(key, (0, -1e9))
             if now-wall > age or abs(sim-source_sim) > age:
                 return False
-        # G4 publishes this diagnostic heartbeat once per wall second, even in
-        # fast simulation. Applied commands above retain both clock checks.
+        # G4 публикует диагностический сигнал работоспособности раз в секунду реального времени даже
+        # при ускоренной симуляции. Для применённых команд выше сохраняются проверки обоих часов.
         if now-self.latest.get('safety', (0, 0))[0] > 2.5:
             return False
         safety_consumers = [endpoint for endpoint in
@@ -289,7 +289,7 @@ class Drive(Node):
         return min(self.max_v, .95*distance), max(-.12, min(.12, 1.3*delta)), False
 
     def progress(self, sim, start):
-        """Optional display hook; the short recorded-scene fixture needs none."""
+        """Необязательный обработчик отображения; короткой фикстуре сохранённой сцены он не нужен."""
 
     def hold_obstacle(self, now, reason):
         if self.obstacle_hold is None:

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Save the explicit remapped SLAM topic; create no simulator or motion commands.
+# Сохраняем явно переназначенный топик SLAM; не запускаем симулятор и не создаём команды движения.
 set -eo pipefail
 source /opt/ros/jazzy/setup.bash
 set -u

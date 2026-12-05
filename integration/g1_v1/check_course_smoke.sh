@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the public attached command and check its output and project cleanup.
+# Запускаем штатную команду с подключённым выводом, проверяем результат и очистку проекта.
 set -euo pipefail
 here="$(cd -- "$(dirname -- "$0")" && pwd)"
 cd -- "$here/../.."

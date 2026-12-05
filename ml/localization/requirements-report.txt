@@ -1,5 +1,5 @@
-# Offline report packaging only; robot/runtime dependencies are unchanged.
-# The rendering manifest also records fonts and exact installed versions.
+# Только подготовка отчёта вне контура робота; его рабочие зависимости не меняются.
+# Манифест формирования отчёта также фиксирует шрифты и точные версии зависимостей.
 reportlab==4.5.1
 python-docx==1.2.0
 pypdf==6.21.4

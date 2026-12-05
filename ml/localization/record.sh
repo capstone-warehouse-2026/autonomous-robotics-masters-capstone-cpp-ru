@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Record an already-running, authorized G1 session. Does NOT launch Webots.
+# Записать уже запущенную и разрешённую сессию G1. Webots НЕ запускается.
 set -euo pipefail
 if [[ $# != 2 ]]; then echo 'usage: record.sh OUTPUT_BAG DURATION_SECONDS' >&2; exit 2; fi
 [[ ! -e "$1" ]] || { echo 'Output exists; refusing overwrite' >&2; exit 2; }
 [[ "$2" =~ ^[1-9][0-9]*$ ]] || { echo 'Duration must be a positive integer' >&2; exit 2; }
-# Sensor best-effort and transient-local map/static TF are declared explicitly.
+# Датчики: доставка best-effort; карта и статические TF: хранение последнего сообщения transient-local.
 qos=$(mktemp)
 trap 'rm -f "$qos"' EXIT
 cat > "$qos" <<'YAML'

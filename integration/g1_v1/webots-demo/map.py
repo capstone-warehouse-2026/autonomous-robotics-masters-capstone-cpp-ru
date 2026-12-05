@@ -1,4 +1,4 @@
-"""Publish the frozen map of the demonstration as a transient-local ROS map."""
+"""Публикуем замороженную карту демонстрации с ROS QoS transient-local."""
 from pathlib import Path
 import math
 

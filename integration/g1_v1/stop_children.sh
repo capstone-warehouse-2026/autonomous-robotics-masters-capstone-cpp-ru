@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Source only; receives only PIDs started directly by the caller.
+# Файл только подключают через source; передают PID процессов, запущенных самим вызывающим кодом.
 g1_stop_children() {
   local p _round any rc=0
   local -a children=()

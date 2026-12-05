@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Version-locked developer instrumentation; no algorithm/configuration changes.
+# Инструмент разработчика для фиксированной версии; алгоритм и настройки не меняются.
 set -euo pipefail
 if (( $# == 0 )); then
   echo 'Usage: G1_LOOP_EVENT_CSV=/output/loops.csv slam_with_loop_events.sh COMMAND [ARGS...]' >&2
@@ -20,6 +20,6 @@ if [[ -e "$G1_LOOP_EVENT_CSV" ]]; then
 fi
 hook=${G1_LOOP_HOOK_SO:-"$repo_root/.cache/g1-mapping-tools/build/libg1_loop_event_hook.so"}
 test -r "$hook"
-# Load only in the SLAM process. The original exported method is always forwarded.
+# Загружаем только в процесс SLAM. Вызов исходного экспортируемого метода всегда сохраняется.
 export LD_PRELOAD="$hook${LD_PRELOAD:+:$LD_PRELOAD}"
 exec "$@"

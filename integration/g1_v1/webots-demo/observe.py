@@ -1,4 +1,4 @@
-"""Independent monitor of live ROS estimates and Webots reference. No publishers."""
+"""Независимый наблюдатель текущих оценок ROS и эталона Webots; ничего не публикует."""
 from collections import Counter
 from functools import partial
 import json
@@ -73,8 +73,8 @@ class Observe(Node):
             }
         temporary = OUT / '.status.next'
         temporary.write_text(json.dumps(result), encoding='utf-8')
-        # A Windows viewer can briefly hold the destination open on a bind mount.
-        # A missed panel refresh must not terminate the ROS observer.
+        # Окно просмотра Windows может ненадолго удерживать файл назначения открытым.
+        # Пропуск обновления панели не должен завершать наблюдатель ROS.
         for _ in range(10):
             try:
                 temporary.replace(OUT / 'status.json')

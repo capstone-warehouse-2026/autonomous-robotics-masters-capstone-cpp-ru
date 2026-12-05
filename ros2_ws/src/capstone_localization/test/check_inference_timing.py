@@ -1,4 +1,4 @@
-"""Measure only attempted MLP inference; fixed/missing-model paths are explicit."""
+"""Измерять только выполненные вызовы MLP; отдельно проверять режимы без вызова модели."""
 import csv
 import math
 import os

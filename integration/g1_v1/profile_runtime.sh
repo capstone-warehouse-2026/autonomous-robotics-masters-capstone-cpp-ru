@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Measure the actual ROS nodes on synthetic inputs, without Webots or GT.
+# Измеряем работу настоящих ROS-узлов на синтетических входах, без Webots и GT.
 set -eo pipefail
 if (( $# < 2 || $# > 3 )); then
   echo "Usage: $0 NEW_OUTPUT_DIR FROZEN_MODEL [WALL_SECONDS]" >&2
@@ -57,9 +57,9 @@ sleep "$seconds"
 for pid in "${pids[@]}"; do
   if ! kill -0 "$pid" 2>/dev/null; then echo 'A profiling process exited early' >&2; exit 1; fi
 done
-# Linux reports each live node's resident-memory high-water mark directly.
-# Keep the raw process status; VmHWM is whole-node RSS, not MLP weights or
-# an isolated inference allocation. Capture it before orderly shutdown.
+# Linux напрямую сообщает максимальный объём резидентной памяти каждого живого узла.
+# Сохраняем исходное состояние процесса: VmHWM относится ко всей памяти узла, а не к весам MLP
+# или отдельному выделению памяти для вывода модели. Снимаем данные до штатного завершения.
 for index in 0 1; do
   method=A
   if ((index == 1)); then method=B; fi

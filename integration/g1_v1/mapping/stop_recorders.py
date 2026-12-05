@@ -1,4 +1,4 @@
-"""Close only the two mapping rosbag writers via their native Stop services."""
+"""Закрываем только два процесса записи rosbag для карты через их штатные сервисы Stop."""
 import argparse
 from collections import Counter
 import hashlib
@@ -22,15 +22,15 @@ MCAP_MAGIC = b'\x89MCAP0\r\n'
 
 
 def is_expected_recorder(command):
-    """Match full /proc argv tokens, including ROS's __node:= remap form."""
+    """Сопоставляем целые аргументы argv из /proc, включая переназначение ROS вида __node:=."""
     names = {name.encode() for name in NODES}
     node_tokens = names | {b'__node:='+name for name in names}
     return b'bag' in command and b'record' in command and any(arg in node_tokens for arg in command)
 
 
 def counts_match_metadata(observed, expected):
-    # ROS may register an optional evaluation topic without receiving a sample.
-    # Preserve its zero in metadata while rejecting any unregistered read topic.
+    # ROS может зарегистрировать необязательный топик оценки, не получив ни одного сообщения.
+    # Сохраняем его нулевой счётчик в метаданных, но отвергаем прочитанный незарегистрированный топик.
     return not (set(observed)-set(expected)) and all(
         observed.get(topic, 0) == count for topic, count in expected.items())
 
@@ -72,7 +72,7 @@ def validate_bag(path, inputs):
             if stream.read(8) != MCAP_MAGIC:
                 raise ValueError('MCAP footer was not finalized')
         artifacts.append(artifact(file))
-    # A complete read verifies message records as well as mere metadata existence.
+    # Полное чтение проверяет записи сообщений, а не только наличие метаданных.
     reader = rosbag2_py.SequentialReader()
     reader.open(rosbag2_py.StorageOptions(uri=str(path), storage_id='mcap'),
                 rosbag2_py.ConverterOptions('', ''))
@@ -127,8 +127,8 @@ def run(session, wait, expected_domain):
             raise RuntimeError('native Stop service did not finish within 30 seconds')
         result['services_stopped'] = list(NODES)
         result['services_completed_wall_ns'] = time.time_ns()
-        # Service return occurs after Recorder::stop() closes the writer. Some
-        # CLI versions keep their executor alive; do not rely on ignored SIGINT.
+        # Сервис возвращает ответ после закрытия записи в Recorder::stop(). В некоторых
+        # версиях CLI исполнитель продолжает работать; нельзя полагаться на игнорируемый SIGINT.
         result['bags'] = {
             'inputs': validate_bag(session/'bags/inputs', True),
             'evaluation': validate_bag(session/'bags/evaluation', False),

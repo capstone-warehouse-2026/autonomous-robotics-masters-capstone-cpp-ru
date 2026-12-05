@@ -66,7 +66,7 @@ chmod 0755 "$work"
 install -d -m 0755 -o nobody -g nogroup "$work/predictions"
 
 printf 'G1 %s. Running C++ localization A, B and the ablation.\n' "$mode"
-# The unprivileged inference process cannot traverse the ground-truth directory.
+# Непривилегированный процесс вывода модели не может войти в каталог эталонных поз.
 runuser -u nobody -- python3 "$root/course_evaluate.py" infer \
     --inputs "$dataset/inputs" --model "$dataset/models" \
     --predictions "$work/predictions" --executable "$bin/localization_replay" \

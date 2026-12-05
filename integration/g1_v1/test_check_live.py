@@ -1,4 +1,4 @@
-"""Exercise checks that distinguish a real scan/map/covariance from a mock."""
+"""Проверяем признаки, отличающие настоящие скан, карту и ковариацию от фиктивных данных."""
 import math
 from types import SimpleNamespace as Object
 import unittest

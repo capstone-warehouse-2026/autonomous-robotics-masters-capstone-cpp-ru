@@ -8,7 +8,7 @@
 
 namespace capstone_localization {
 
-using Pose = Eigen::Vector3d;  // (x, y, yaw), metres and radians.
+using Pose = Eigen::Vector3d;  // (x, y, yaw): координаты в метрах, угол в радианах.
 using Covariance = Eigen::Matrix3d;
 using Points = std::vector<Eigen::Vector2d>;
 
@@ -17,11 +17,11 @@ Pose compose(const Pose &parent_from_frame, const Pose &frame_from_child);
 Pose between(const Pose &world_from_parent, const Pose &world_from_child);
 
 struct Filter {
-  // Фильтр состояния, который отслеживает положение и ориентацию робота в 2D пространстве.
+  // Фильтр состояния, который отслеживает положение и ориентацию робота на плоскости.
   Pose pose = Pose::Zero();
   Covariance covariance = Covariance::Zero();
 
-  // Предсказывает новое состояние фильтра на основе инкремента движения и шума процесса.
+  // Предсказывает новое состояние фильтра по приращению движения и шуму процесса.
   void predict(const Pose &increment, const Covariance &process_noise);
   double nis(const Pose &measurement, const Covariance &measurement_noise) const;
   void correct(const Pose &measurement, const Covariance &measurement_noise);
@@ -31,7 +31,7 @@ struct Match {
   // Результат сопоставления сканирования с картой.
   Pose pose = Pose::Zero();
   double rms = 0.0; // Среднеквадратичная ошибка между сканированием и картой.
-  double inlier_fraction = 0.0; // Доля внутренних точек.
+  double inlier_fraction = 0.0; // Доля точек скана, согласованных с картой.
   double inlier_count = 0.0;
   double geometry_ratio = 0.0;
 };
@@ -58,4 +58,4 @@ class ScanMatcher {
   std::vector<std::vector<Surface>> surfaces_;
 };
 
-}  // namespace capstone_localization
+}  // пространство имён capstone_localization

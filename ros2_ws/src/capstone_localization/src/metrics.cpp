@@ -24,11 +24,11 @@ using capstone_localization::between;
 using capstone_localization::wrap_angle;
 
 constexpr double kPi = 3.14159265358979323846;
-// Preserve this legacy evaluator's original truth interpolation contract.
-// Output continuity is separate: 10 Hz poses allow one missing sample.
+// Сохраняем исходные правила интерполяции эталона в прежнем оценщике.
+// Непрерывность выходного ряда проверяется отдельно: при 10 Гц допустим один пропуск.
 constexpr double kTruthMaxGap = .2;
 constexpr double kOutputMaxGap = .2;
-constexpr double kStampTolerance = 1e-9; // Floating second stamps: one ns.
+constexpr double kStampTolerance = 1e-9; // Допуск для вещественных меток в секундах: одна наносекунда.
 
 class Csv {
  public:
@@ -288,8 +288,8 @@ class Evaluation {
     std::optional<double> previous;
     const auto finish=[&](double last_bad,std::optional<double> recovery) {
       const double duration=last_bad-*start;
-      // Strictly >1 s of observed bad samples; gaps and the first good
-      // sample cannot extend the known bad interval.
+      // Нужно строго больше секунды наблюдаемых плохих оценок; пропуски и первая хорошая
+      // оценка не продлевают подтверждённый интервал ошибки.
       if(duration>1.0+kStampTolerance) {
         ++result.episodes;
         result.seconds+=duration;
@@ -416,9 +416,9 @@ void paired(const char *path) {
   }
   std::sort(bootstrap.begin(), bootstrap.end());
   std::cout << std::setprecision(17) << "{\n";
-  // This legacy CSV contains values and layout names, not episode/input IDs.
-  // Keep numeric keys compatible with course_evaluate, but never imply that
-  // this helper validated independent episodes or a complete test matrix.
+  // В прежнем CSV есть значения и названия планировок, но нет идентификаторов эпизодов и входов.
+  // Сохраняем числовые ключи для совместимости с course_evaluate, но не утверждаем,
+  // что эта функция проверила независимость эпизодов или полноту матрицы эксперимента.
   std::cout << "  \"diagnostic_only\": true,\n";
   number("pairs", pairs);
   number("A_mean_m", mean_a);
@@ -482,7 +482,7 @@ std::int64_t nanoseconds(const std::string &value) {
   return parsed;
 }
 
-}  // namespace
+}  // пространство имён
 
 int main(int argc, char **argv) {
   try {

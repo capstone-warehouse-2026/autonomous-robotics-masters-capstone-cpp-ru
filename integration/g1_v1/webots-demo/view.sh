@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Keep the G1 A/B visual session alive; movement starts only on a viewer request.
+# Поддерживаем сеанс просмотра G1 A/B; движение начинается только по запросу из окна просмотра.
 set -eo pipefail
 source /opt/ros/jazzy/setup.bash
 source /opt/g1/install/local_setup.bash
@@ -41,8 +41,8 @@ cleanup() {
     trap - EXIT
     if [[ -n "$drive_pid" ]]; then kill -TERM "$drive_pid" 2>/dev/null || true; fi
     for pid in "${pids[@]}"; do kill -TERM "$pid" 2>/dev/null || true; done
-    # ROS launch propagates TERM to Webots and the controller. Bound shutdown
-    # so closing a window cannot leave the session waiting on a child forever.
+    # ROS launch передаёт TERM процессам Webots и контроллера. Ограничиваем время завершения,
+    # чтобы закрытие окна не оставляло сеанс в бесконечном ожидании дочернего процесса.
     for ((attempt=0; attempt<40; ++attempt)); do
         local alive=0
         for pid in "$drive_pid" "${pids[@]}"; do
@@ -83,8 +83,8 @@ pids+=("$!")
     -p v_max:=0.15 -p w_max:=0.35 > "$viewer/safety.log" 2>&1 &
 pids+=("$!")
 
-# The existing evaluator is read-only. Give it a separate directory without a
-# finished marker, so the panel keeps receiving poses after the route stops.
+# Существующий оценщик только читает данные. Выделяем ему отдельный каталог без
+# отметки завершения, чтобы панель продолжала получать позы после остановки маршрута.
 (
     export G1_RUN_DIR="$viewer/monitor"
     while :; do

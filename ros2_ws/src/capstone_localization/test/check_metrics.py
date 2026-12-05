@@ -1,4 +1,4 @@
-"""Exercise the evaluator's CSV arithmetic and its input rejection."""
+"""Проверить расчёты оценщика по CSV и отклонение некорректных входов."""
 import csv
 import json
 import math
@@ -51,8 +51,8 @@ def main(executable):
         out = json.loads(subprocess.check_output([executable,"--map",estimate,reference],text=True))
         assert math.isclose(out["occupied_iou"],1/3) and out["evaluated_cells"]==3
 
-        # A 120 ms output cadence requires interpolation to exactly t+1 s.
-        # Constant 10% velocity error gives exactly 0.1 m one-second RPE.
+        # При шаге выхода 120 мс нужна интерполяция точно на момент t+1 с.
+        # Постоянная ошибка скорости 10% даёт относительную ошибку траектории (RPE) 0,1 м за секунду.
         dense = [i/50 for i in range(151)]
         write(truth,["stamp","x","y","yaw"],[(t,t,0,0) for t in dense])
         stamps = [i*.12 for i in range(11)]
@@ -62,14 +62,14 @@ def main(executable):
         if rpe is None or not math.isclose(rpe,.1,abs_tol=1e-12):
             regressions.append("one-second RPE must interpolate exact target time at 120 ms cadence")
 
-        # Sparse bad endpoints never establish a continuously observed loss.
+        # Редкие плохие оценки на концах интервала не доказывают непрерывную потерю локализации.
         stamps = [0,.1,.2,2.,2.1]
         write(predicted,names,[["W",t,t+.6,0,0,*diagonal,1000] for t in stamps])
         out = json.loads(subprocess.check_output([executable,truth,predicted],text=True))
         if out["loss_episodes"] != 0 or out["loss_fraction"] != 0 or out["recovery_seconds"]:
             regressions.append("sparse bad endpoints must not create continuous localization loss")
 
-        # A qualified bad run cut off by a gap is right-censored, not recovered.
+        # Подтверждённая потеря, оборванная пропуском, цензурируется справа, а не считается восстановлением.
         stamps = [i/10 for i in range(13)]+[2.,2.1]
         rows = [["W",t,t+.6,0,0,*diagonal,1000] for t in stamps]
         rows[-1][2] = 2.1
@@ -83,7 +83,7 @@ def main(executable):
         write(predicted,names,[["W",t,1.1*t,0,0,*diagonal,1000] for t in stamps])
         out = json.loads(subprocess.check_output([executable,truth,predicted],text=True))
         assert out["rpe_1s_translation_rmse_m"] is None
-        # Exactly one second of bad observations does not exceed the threshold.
+        # Ровно одна секунда плохих оценок не превышает заданный порог.
         stamps = [i/10 for i in range(11)]+[1.1]
         rows = [["W",t,t+.6,0,0,*diagonal,1000] for t in stamps]
         rows[-1][2] = 1.1

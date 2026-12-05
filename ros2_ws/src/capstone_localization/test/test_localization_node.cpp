@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -14,6 +15,7 @@
 #include <vector>
 
 #include "capstone_localization/localization_node.hpp"
+#include "capstone_localization/localization.hpp"
 
 namespace {
 
@@ -35,8 +37,8 @@ class LocalizationNodeTest : public ::testing::Test {
             "/sensors/wheel_odom", rclcpp::SensorDataQoS());
         nav_msgs::msg::Odometry result;
         bool received = false;
-        // Global covariance is initialized from the same fixed noise used by
-        // classical scan corrections and the learned method's fallback.
+        // Начальная глобальная ковариация задаётся тем же фиксированным шумом, который используется
+        // при классической коррекции по скану и в резервном режиме обучаемого метода.
         auto sub = io->create_subscription<geometry_msgs::msg::PoseWithCovarianceStamped>(
             "/localization/pose", 10,
             [&](geometry_msgs::msg::PoseWithCovarianceStamped::ConstSharedPtr message) {
@@ -92,11 +94,55 @@ TEST_F(LocalizationNodeTest, RejectsInvalidCovarianceScale) {
     }
 }
 
-TEST_F(LocalizationNodeTest, AcceptsLearnedMethod) {
+TEST_F(LocalizationNodeTest, LoadsPackagedModelForDefaultAndEmptyPaths) {
+    for (const bool explicit_empty : {false, true}) {
+        SCOPED_TRACE(explicit_empty);
+        rclcpp::NodeOptions options;
+        std::vector<rclcpp::Parameter> parameters{{"method", "learned"}};
+        if (explicit_empty) parameters.emplace_back("model_path", "");
+        options.parameter_overrides(parameters);
+        capstone_localization::LocalizationNode node(options);
+        EXPECT_EQ(node.method(), "learned");
+        const auto path = node.get_parameter("model_path").as_string();
+        ASSERT_FALSE(path.empty());
+
+        // Проверяем настоящий инференс поставляемых весов на геометрической фикстуре.
+        capstone_localization::LocalizationConfig config;
+        config.initial = capstone_localization::Pose(1.54, 1.03, .02);
+        capstone_localization::Localization filter(config, true, path);
+        ASSERT_TRUE(filter.model_error().empty()) << filter.model_error();
+        std::vector<std::int8_t> map(600, 0);
+        for (int y = 0; y < 20; ++y)
+            for (int x = 0; x < 30; ++x)
+                if (x == 0 || x == 29 || y == 0 || y == 19) map[y * 30 + x] = 100;
+        filter.set_map(30, 20, .1, capstone_localization::Pose::Zero(), map);
+        capstone_localization::Points points;
+        for (int i = 0; i < 360; ++i) {
+            const double a = i * 6.283185307179586 / 360, c = std::cos(a), s = std::sin(a);
+            const double distance = std::min(std::abs(c) > 1e-8 ? 1.4 / std::abs(c) : 1e9,
+                                             std::abs(s) > 1e-8 ? .9 / std::abs(s) : 1e9);
+            points.emplace_back(distance * c, distance * s);
+        }
+        ASSERT_TRUE(filter.wheel(0, 0, 0, {}));
+        const auto update = filter.scan(0, points);
+        EXPECT_TRUE(update.accepted) << update.reason;
+        EXPECT_FALSE(update.fallback);
+        EXPECT_TRUE(update.inference_us.has_value());
+        EXPECT_TRUE(update.measurement_variance.allFinite());
+        EXPECT_TRUE((update.measurement_variance.array() > 0).all());
+    }
+}
+
+TEST_F(LocalizationNodeTest, PreservesExplicitModelOverrideAndMissingModelFallback) {
     rclcpp::NodeOptions options;
-    options.parameter_overrides({{"method", "learned"}});
+    options.parameter_overrides({{"method", "learned"}, {"model_path", "/nonexistent/g1.model"}});
     capstone_localization::LocalizationNode node(options);
-    EXPECT_EQ(node.method(), "learned");
+    const auto path = node.get_parameter("model_path").as_string();
+    EXPECT_EQ(path, "/nonexistent/g1.model");
+    capstone_localization::Localization filter({}, true, path);
+    EXPECT_FALSE(filter.model_error().empty());
+    ASSERT_TRUE(filter.wheel(0, 0, 0, {}));
+    EXPECT_TRUE(filter.scan(0, {}).fallback);
 }
 
 TEST_F(LocalizationNodeTest, RejectsUnknownMethod) {
@@ -137,7 +183,7 @@ TEST_F(LocalizationNodeTest, PublishesPoseAtTenHertzAndImmediatelyAfterTimeReset
     }));
     nav_msgs::msg::Odometry wheel;
     wheel.child_frame_id = "base_link";
-    // Fifty wheel samples spanning one simulation second at 20 ms intervals.
+    // Пятьдесят колёсных измерений за секунду симуляции с шагом 20 мс.
     for (std::int64_t tick = 0; tick < 50; ++tick) {
         wheel.header.stamp = rclcpp::Time(1000000000LL + tick * 20000000LL);
         wheels->publish(wheel);
@@ -315,10 +361,10 @@ TEST_F(LocalizationNodeTest, SmallClockRewindResetsBeforeAnotherWheelMessage) {
         ASSERT_TRUE(wait_for([&]() { return odometry.size() == 2 && poses.size() == 2; }));
         EXPECT_GT(odometry.back().pose.pose.position.x, 0.09);
 
-        // This 200 ms rewind is smaller than the historical wheel-only 500 ms heuristic.
-        // A previous-episode wheel sample can already be in the DDS queue when
-        // the TimeSource thread observes the rewind. It must not initialize the
-        // new filter. Wait for ROS time here without spinning the sensor executor.
+        // Скачок назад на 200 мс меньше прежнего порога 500 мс, основанного только на колёсных метках.
+        // Колёсное измерение прошлого эпизода уже может стоять в очереди DDS, когда
+        // поток TimeSource замечает скачок назад. Это измерение не должно инициализировать
+        // новый фильтр. Здесь ждём ROS-времени, не запуская исполнитель датчиков.
         wheel.header.stamp = rclcpp::Time(10120000000LL);
         wheels->publish(wheel);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -342,4 +388,4 @@ TEST_F(LocalizationNodeTest, SmallClockRewindResetsBeforeAnotherWheelMessage) {
     }
     }
 }
-}  // namespace
+}  // пространство имён

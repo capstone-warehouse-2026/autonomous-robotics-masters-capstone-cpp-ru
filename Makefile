@@ -274,8 +274,9 @@ fleet-dashboard-live: ## Три TIAGo и панель с текущими коо
 	@scripts/run_fleet_system.sh --world warehouse-tiago --method $(FLEET_METHOD) --dispatcher $(FLEET_DISPATCHER) --manifest ros2_ws/src/capstone_fleet_runtime/scenarios/warehouse_three.yaml --interactive --dashboard --dashboard-port $(DASHBOARD_PORT) $(FLEET_ARGS)
 
 .PHONY: g1-localization
-g1-localization: dev-image ## Запустить классическую локализацию G1 с фиксированной картой склада
-	$(COMPOSE) run --rm dev bash -c '$(DEV_ENV) && exec ros2 launch capstone_localization warehouse_localization.launch.py'
+G1_METHOD ?= classical
+g1-localization: dev-image ## Запустить G1 с картой склада (G1_METHOD=classical|learned; веса включены в пакет)
+	$(COMPOSE) run --rm dev bash -c '$(DEV_ENV) && exec ros2 launch capstone_localization warehouse_localization.launch.py method:=$(G1_METHOD)'
 
 .PHONY: g2-classic g2-learned
 g2-classic: G2_METHOD := classical

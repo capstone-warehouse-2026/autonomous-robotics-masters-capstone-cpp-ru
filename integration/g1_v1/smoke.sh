@@ -32,12 +32,12 @@ if [[ ! -r "$setup" ]]; then
   echo "$setup not found. For course Jazzy use bash integration/g1_v1/course_smoke.sh mock." >&2
   exit 2
 fi
-# This path is selected from the requested ROS distro at runtime.
+# Путь выбирается при запуске по запрошенному дистрибутиву ROS.
 # shellcheck disable=SC1090
 source "$setup"
 pids=()
 source "$here/stop_children.sh"
-# Invoked by the EXIT trap installed below.
+# Вызывается обработчиком EXIT, установленным ниже.
 # shellcheck disable=SC2329
 cleanup() {
   local status=$?

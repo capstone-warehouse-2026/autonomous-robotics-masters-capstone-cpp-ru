@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline G1 training/evaluation. GT is only read here, never by C++ localization."""
+"""Обучение и оценка G1 вне контура робота. Эталон GT читается только здесь, не C++-локализатором."""
 import argparse
 import contextlib
 import csv
@@ -138,7 +138,7 @@ def fit(x, y, vx, vy, epochs=500, seed=7, no_history=False):
             best = [p.copy() for p in params]
     if best is None:
         raise ValueError('Training produced no finite validation loss')
-    # Absorb preprocessing into first-layer weights for exact C++ raw-feature inference.
+    # Включить предобработку в веса первого слоя для точного C++-вычисления по сырым признакам.
     best[0] /= scale[:, None]
     best[1] -= mean@best[0]
     return best, dict(validation_nll=best_loss, selected_epoch=best_epoch, seed=seed,
@@ -233,7 +233,7 @@ def metrics(dataset, rows):
     keep = np.abs(t[idx]-t[origin]-1) < .05; origin, idx = origin[keep], idx[keep]
     delta = relative(estimated[origin], estimated[idx])-relative(gt[origin], gt[idx]); delta[:, 2] = wrap(delta[:, 2])
     bad = (distance > .5) | (np.abs(error[:, 2]) > np.deg2rad(15))
-    # Qualified loss intervals must last >1 s; final unrecovered interval is censored.
+    # Потеря должна длиться >1 с; последний интервал без восстановления цензурируется.
     intervals, recovered = [], []; start = None
     for i, b in enumerate(bad):
         if b and start is None: start = i

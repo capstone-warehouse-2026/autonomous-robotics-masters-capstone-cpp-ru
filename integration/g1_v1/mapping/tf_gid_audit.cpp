@@ -72,7 +72,7 @@ void endpoints_json(std::ostream &out, const EndpointMap &endpoints) {
   }
   out << ']';
 }
-}  // namespace
+}  // пространство имён
 
 int main(int argc, char **argv) {
   try {
@@ -81,9 +81,9 @@ int main(int argc, char **argv) {
     rclcpp::NodeOptions options;
     options.parameter_overrides({{"use_sim_time", true}});
     auto node = std::make_shared<rclcpp::Node>("g1_tf_gid_auditor", options);
-    // Cyclone RMW 2.2.4 stores the publication instance handle in MessageInfo,
-    // while graph endpoint_gid contains the DDS GUID. Translate with the public
-    // DCPSPublication builtin reader, without accessing private RMW structures.
+    // Cyclone RMW 2.2.4 сохраняет дескриптор экземпляра публикации в MessageInfo,
+    // а endpoint_gid графа содержит DDS GUID. Сопоставляем их через публичный встроенный
+    // считыватель DCPSPublication, не обращаясь к внутренним структурам RMW.
     const auto domain = std::getenv("ROS_DOMAIN_ID") ? std::stoi(std::getenv("ROS_DOMAIN_ID")) : 0;
     const auto participant = dds_create_participant(domain, nullptr, nullptr);
     if (participant < 0) throw std::runtime_error("cannot create DDS audit participant");

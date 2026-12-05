@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build, inference and scoring receive separate, minimal filesystem mounts.
+# Сборка, вывод модели и оценка получают отдельные минимальные наборы подключённых файлов.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 if (( $# < 2 )); then
@@ -15,7 +15,7 @@ if [[ "$mode" != replay && "$mode" != archived ]]; then
   echo "G1_EVALUATION_MODE must be replay or archived" >&2
   exit 2
 fi
-# Git Bash must preserve container paths. Only bind sources become Windows paths.
+# Git Bash сохраняет пути контейнера; в пути Windows преобразуются только источники подключений.
 windows_host=no
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*)
@@ -34,11 +34,11 @@ mount_arg() {
 }
 
 image="${G1_COURSE_IMAGE:-capstone-dev:local}"
-# Resolve the mutable tag once, so all three phases use the same local image.
+# Разрешаем изменяемый тег один раз: все три этапа используют один и тот же локальный образ.
 image_id="$(docker image inspect --format '{{.Id}}' "$image")"
 for directory in inputs truth; do test -d "$dataset/$directory"; done
-# A bind source resolves root symlinks in Docker. A public tree must stay a
-# distinct, link-free tree even when DATASET itself was supplied via a symlink.
+# Docker разрешает символьную ссылку в корне подключаемого каталога. Дерево общих входов
+# должно быть отдельным и не содержать ссылок, даже если сам DATASET указан через ссылку.
 public_trees=(inputs)
 if [[ "$mode" == replay ]]; then public_trees+=(models); fi
 for directory in "${public_trees[@]}"; do
@@ -77,8 +77,8 @@ mkdir -p "$work/builds"
 build="$(mktemp -d "$work/builds/current.XXXXXXXX")"
 mkdir -p "$build/source/capstone_localization" "$build/driver"
 package="$root/ros2_ws/src/capstone_localization"
-paths=(CMakeLists.txt package.xml src include launch maps)
-# Reject links before exporting: they could escape the package into local data.
+paths=(CMakeLists.txt package.xml src include launch maps models)
+# До экспорта отвергаем ссылки: они могут вывести за пределы пакета к локальным данным.
 if [[ -n "$(find "${paths[@]/#/$package/}" -type l -print -quit)" ]]; then
   echo "Source export must not contain symlinks" >&2
   exit 2
@@ -94,10 +94,10 @@ sha256sum "$build/driver/course_evaluate.py" > "$build/driver.sha256"
 base=(docker run --rm --network none --cap-drop ALL
       --security-opt no-new-privileges --entrypoint /bin/bash
       -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONNOUSERSITE=1 -e HOME=/tmp)
-# Linux mktemp directories belong to the invoking user and have mode 0700.
-# Keep that identity after dropping DAC capabilities, and avoid root-owned output.
+# В Linux каталоги mktemp принадлежат вызвавшему пользователю и имеют права 0700.
+# После сброса прав DAC сохраняем этого пользователя, чтобы результаты не принадлежали root.
 if [[ "$windows_host" == no ]]; then base+=(--user "$(id -u):$(id -g)"); fi
-# Always build current source in a new directory; no cached install is trusted.
+# Всегда собираем текущий код в новом каталоге; готовый install из кэша не используем.
 "${base[@]}" --mount "$(mount_arg "$build/source" /source)" \
   --mount "$(mount_arg "$build" /build '')" "$image_id" -ec '
     source /opt/ros/jazzy/setup.bash
@@ -130,7 +130,7 @@ else
   predictions="$dataset/archived-estimates"
 fi
 mkdir "$work/results"
-# Only this process receives the truth directory, alongside read-only estimates.
+# Только этот процесс получает каталог truth вместе с оценками, доступными лишь для чтения.
 "${base[@]}" "${common[@]}" --mount "$(mount_arg "$predictions" /predictions)" \
   --mount "$(mount_arg "$dataset/truth" /truth)" \
   --mount "$(mount_arg "$work/results" /results '')" "$image_id" -ec '

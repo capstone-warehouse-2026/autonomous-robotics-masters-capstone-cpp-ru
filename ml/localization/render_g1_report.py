@@ -1,8 +1,9 @@
-"""Render local G1 Markdown as an A4 PDF and an editable DOCX.
+"""Преобразовать локальный Markdown-отчёт G1 в PDF формата A4 и редактируемый DOCX.
 
-Install requirements-report.txt separately from robot dependencies. The input
-uses explicit <!-- pagebreak --> markers, and every logical page must fit one
-physical PDF page. Images must be local files below the source directory.
+Зависимости requirements-report.txt устанавливаются отдельно от зависимостей
+робота. Во входе используются явные разделители <!-- pagebreak -->; каждая
+логическая страница должна помещаться на одну страницу PDF. Изображения
+должны быть локальными файлами внутри каталога исходника.
 """
 import argparse
 from dataclasses import dataclass, field, replace
@@ -45,7 +46,7 @@ def table_cells(line):
 
 
 def parse_markdown(text, source_dir):
-    """Parse the small report dialect, preserving explicit logical pages."""
+    """Разобрать ограниченную разметку отчёта, сохраняя явные границы страниц."""
     pages = []
     for page in re.split(r'^\s*<!--\s*pagebreak\s*-->\s*$', text, flags=re.MULTILINE):
         if not page.strip():
@@ -118,7 +119,7 @@ def font_files(font_dir=None):
 
 
 def inline_runs(text):
-    """Yield literal text and emphasis; Markdown links display their labels."""
+    """Выдать текст и выделения; для Markdown-ссылок показать их подписи."""
     pattern = r'(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)|\*[^*]+\*)'
     for part in re.split(pattern, text):
         if part.startswith('**') and part.endswith('**'):

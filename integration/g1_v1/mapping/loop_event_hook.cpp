@@ -1,5 +1,5 @@
-// Developer instrumentation: observe the real Karto event, then forward unchanged.
-// This must be loaded before libkartoSlamToolbox.so using LD_PRELOAD.
+// Инструмент разработчика: наблюдаем настоящее событие Karto и передаём вызов без изменений.
+// Библиотеку нужно загрузить до libkartoSlamToolbox.so через LD_PRELOAD.
 #include <string>
 #include <atomic>
 #include <chrono>
@@ -10,9 +10,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-// Export the exact nonvirtual C++ member symbol using its Linux x86_64 ABI:
-// the implicit `this` pointer is the first argument. Avoid Karto headers/RTTI
-// because ros2 run initially preloads this library into its Python launcher.
+// Экспортируем точное имя невиртуального метода C++ по ABI Linux x86_64:
+// неявный указатель `this` передаётся первым аргументом. Не используем заголовки и RTTI Karto,
+// поскольку ros2 run сначала загружает эту библиотеку в свою программу запуска на Python.
 extern "C" void g1_karto_end_loop(const void *, const std::string &)
   asm("_ZNK5karto6Mapper18FireEndLoopClosureERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE");
 

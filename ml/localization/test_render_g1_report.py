@@ -1,4 +1,4 @@
-"""Report rendering contracts; parser tests use only the Python standard library."""
+"""Проверки формирования отчёта; тесты разбора используют только стандартную библиотеку Python."""
 import hashlib
 import importlib.util
 import json

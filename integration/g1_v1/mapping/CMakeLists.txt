@@ -19,8 +19,8 @@ target_include_directories(hook_selftest PRIVATE /opt/ros/jazzy/include /usr/inc
 target_link_libraries(hook_selftest /opt/ros/jazzy/lib/libkartoSlamToolbox.so boost_serialization boost_thread)
 ament_target_dependencies(hook_selftest rclcpp_lifecycle)
 
-# The normal offline map tools do not need a Cyclone DDS development library.
-# Enable this read-only live audit explicitly on the supported Cyclone graph.
+# Обычным офлайн-инструментам карты не нужна библиотека разработки Cyclone DDS.
+# Этот читающий аудит работающего графа Cyclone включается явно.
 option(G1_BUILD_TF_GID_AUDIT "Build the live C++ TF publisher GID auditor" OFF)
 if(G1_BUILD_TF_GID_AUDIT)
   find_package(rclcpp REQUIRED)

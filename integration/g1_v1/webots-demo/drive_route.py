@@ -1,7 +1,7 @@
-"""Follow an explicit map-frame route with the existing guarded G1 fixture.
+"""Следуем заданному маршруту в системе map с имеющейся защищённой фикстурой G1.
 
-This is a visualization/test controller, not the G3/G4 mission implementation.
-Only the independent G4 safety monitor publishes /cmd_vel.
+Это контроллер для показа и тестирования, а не реализация миссии G3/G4.
+Только независимый монитор безопасности G4 публикует /cmd_vel.
 """
 import argparse
 import json
@@ -46,8 +46,8 @@ def route_limits(route, max_v, initial_yaw=0.):
         next_heading = math.atan2(dy, dx)
         turning += abs(math.atan2(math.sin(next_heading-heading), math.cos(next_heading-heading)))
         heading = next_heading
-    # Include bounded turning, approach/stop time at each waypoint and margin.
-    # Wall time allows software rendering to run slower than simulation time.
+    # Учитываем ограниченную скорость поворота, подход и остановку у каждой точки, а также запас.
+    # Лимит реального времени допускает, что программный рендеринг медленнее времени симуляции.
     simulation = max(35., 2.5*length/max_v + 1.5*turning/.35 + 3*len(route) + 30.)
     return length, simulation, 3*simulation + 60.
 
@@ -55,7 +55,7 @@ def route_limits(route, max_v, initial_yaw=0.):
 def atomic_json(path, value):
     temporary = path.with_name('.' + path.name + '.next')
     temporary.write_text(json.dumps(value, allow_nan=False) + '\n')
-    # Windows GUI readers may briefly retain a file handle on the bind mount.
+    # Программы просмотра Windows могут ненадолго удерживать файл подключённого каталога открытым.
     for _ in range(8):
         try:
             temporary.replace(path)
@@ -65,7 +65,7 @@ def atomic_json(path, value):
 
 
 def validate_slam_publishers(publishers):
-    """The mapping fixture accepts one declared SLAM source, never GT."""
+    """Картографическая фикстура принимает один объявленный источник SLAM; GT не допускается."""
     owners = [(endpoint.node_namespace.rstrip('/') + '/' + endpoint.node_name)
               for endpoint in publishers]
     if owners != ['/slam_toolbox']:
@@ -91,8 +91,8 @@ def main(argv=None):
     args.output.mkdir(parents=True, exist_ok=True)
     os.environ['G1_RUN_DIR'] = str(args.output)
 
-    # ROS imports are delayed so route geometry and manifest validation can be
-    # checked without a ROS installation; the running controller is unchanged.
+    # Откладываем импорт ROS, чтобы геометрию маршрута и манифест можно было проверить
+    # без установленной ROS; выполнение самого контроллера от этого не меняется.
     import rclpy
     from drive import Drive
 
@@ -115,8 +115,8 @@ def main(argv=None):
         def on_diagnostics(self, message):
             super().on_diagnostics(message)
             if args.pose_source == 'slam':
-                # G1 predictions remain useful for odometry, but readiness of
-                # this mapping controller comes only from a valid SLAM pose.
+                # Прогноз G1 по-прежнему полезен для одометрии, но готовность
+                # этого картографического контроллера определяется только корректной позой SLAM.
                 self.localized = self.slam_pose_seen
 
         def ready(self, now, sim):

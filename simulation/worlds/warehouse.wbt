@@ -1,8 +1,8 @@
 #VRML_SIM R2025a utf8
-# Capstone warehouse, 20 x 20 m: four rows of racks with 2.1 m aisles, a staging area in the east,
-# six delivery stations (yellow floor markers) and the TIAGo Base (PAL Robotics PMB2) controlled from ROS 2.
-# x points east, y north; the robot starts in the west zone facing +x.
-# Standard assets are pinned to R2025a and stored in simulation/webots_assets (scripts/update_webots_assets.sh).
+# Склад 20 x 20 м: четыре ряда стеллажей с проходами 2.1 м, зона подготовки грузов на востоке,
+# шесть станций доставки с жёлтыми метками и робот TIAGo Base (PAL Robotics PMB2) под управлением ROS 2.
+# Ось x направлена на восток, y — на север; робот стартует на западе, лицом к +x.
+# Ресурсы версии R2025a хранятся в simulation/webots_assets; обновление — scripts/update_webots_assets.sh.
 
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackground.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
@@ -23,7 +23,7 @@ WorldInfo {
     "Capstone warehouse with the TIAGo Base differential-drive robot."
   ]
   title "Capstone warehouse"
-  # 4 ms divides the 20 ms (50 Hz) and 100 ms (10 Hz) sensor periods of docs/INTERFACES.md.
+  # Шаг 4 мс делит без остатка периоды датчиков 20 мс (50 Гц) и 100 мс (10 Гц) из docs/INTERFACES.md.
   basicTimeStep 4
   randomSeed 0
   optimalThreadCount 1
@@ -51,7 +51,7 @@ RectangleArena {
   }
 }
 
-# Rack rows (y = 5, 2, -1, -4), each split by a 2 m cross aisle at x = -1.
+# Ряды стеллажей при y = 5, 2, -1, -4 разделены поперечным проходом шириной 2 м при x = -1.
 WarehouseRack {
   translation -4 5 0
   name "rack 1"
@@ -85,7 +85,7 @@ WarehouseRack {
   name "rack 8"
 }
 
-# Goods on the shelves: lower shelf top at z = 0.17 m, middle shelf top at z = 1.145 m.
+# Грузы на полках: верх нижней полки при z = 0.17 м, средней — при z = 1.145 м.
 CardboardBox {
   translation -5.2 5 0.37
   name "shelf box 1"
@@ -157,7 +157,7 @@ CardboardBox {
   size 0.4 0.4 0.4
 }
 
-# Staging area in the east: pallet stacks, a loaded pallet and wooden boxes on the floor.
+# Зона подготовки грузов на востоке: стопки поддонов, загруженный поддон и деревянные ящики.
 WoodenPalletStack {
   translation 7.8 4 0
   name "pallet stack 1"
@@ -200,7 +200,7 @@ WoodenBox {
   name "floor box 3"
 }
 
-# Loose obstacles in the perimeter corridors.
+# Отдельные препятствия в проходах по периметру.
 CardboardBox {
   translation -3.5 -7 0.3
   name "corridor box 1"
@@ -211,7 +211,7 @@ CardboardBox {
   size 0.5 0.5 0.5
 }
 
-# Plastic crates next to the stations.
+# Пластиковые ящики возле станций.
 PlasticCrate {
   translation -9.3 5.8 0
   name "crate 1"
@@ -235,7 +235,7 @@ PlasticCrate {
   color 0.2 0.3 0.8
 }
 
-# Delivery stations: 1.2 x 1.2 m floor markers without collision geometry.
+# Станции доставки: напольные метки 1.2 x 1.2 м, не участвующие в столкновениях.
 DEF STATION_1 Solid {
   translation -8.8 7.5 0.002
   children [
@@ -288,8 +288,8 @@ DEF STATION_6 Solid {
   name "station 6"
 }
 
-# The robot: round differential-drive base, radius 0.272 m; driven by capstone_sim (resource/tiago_base.urdf).
-# The IMU and encoders are inside TiagoBase. The LiDAR plane intersects the lower shelf plank at about 0.15 m above the floor.
+# Робот: круглая дифференциальная база радиусом 0.272 м; управление через capstone_sim (resource/tiago_base.urdf).
+# IMU и энкодеры встроены в TiagoBase. Плоскость LiDAR пересекает нижнюю полку примерно в 0.15 м от пола.
 TiagoBase {
   translation -8 0 0.095
   name "tiago_base"
@@ -310,8 +310,8 @@ TiagoBase {
     }
   ]
   bodySlot [
-    # G2 RGB-D camera (Orbbec Astra, 640x480, depth 0.6-8 m) on a mast, about 0.93 m above the floor,
-    # tilted 0.4 rad down. The same pose is set in capstone_sim/resource/tiago_base.urdf.
+    # Камера RGB-D группы G2 (Orbbec Astra, 640x480, глубина 0.6-8 м) на мачте примерно в 0.93 м от пола,
+    # наклонена вниз на 0.4 рад. Такое же положение задано в capstone_sim/resource/tiago_base.urdf.
     Pose {
       translation 0.1 0 0.47
       children [

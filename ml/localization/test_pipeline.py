@@ -1,4 +1,4 @@
-"""Synthetic unit fixtures only. These are NOT capstone experiment results."""
+"""Только синтетические данные модульных тестов. Это НЕ результаты экспериментов проекта."""
 import json
 import os
 from pathlib import Path
@@ -28,8 +28,8 @@ class PipelineTest(unittest.TestCase):
         self.assertAlmostEqual(p.loss(x[:40], y[:40], params), selected['train_nll'])
 
     def test_train_persists_learning_curve_and_measured_cost(self):
-        # Replay is an external C++ process; keep data loading, labels, fitting,
-        # model export and artifact writes real in this small synthetic fixture.
+        # Воспроизведение — внешний C++-процесс; в этом небольшом синтетическом тесте
+        # загрузка данных, разметка, обучение, экспорт и запись файлов остаются настоящими.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             datasets = []
@@ -93,7 +93,7 @@ class PipelineTest(unittest.TestCase):
                 (path/'manifest.json').write_text(json.dumps(manifest))
                 with self.assertRaisesRegex(ValueError, 'pilot storage hashes'):
                     p.load_dataset(path)
-                # The same check applies to datasets embedded in training.json.
+                # Та же проверка применяется к наборам данных, перечисленным в training.json.
                 with self.assertRaisesRegex(ValueError, 'pilot storage hashes'):
                     p.validate_splits([(None, manifest)])
 

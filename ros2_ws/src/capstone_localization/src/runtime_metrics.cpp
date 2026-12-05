@@ -76,7 +76,7 @@ void quoted(const std::string &value) {
   }
   std::cout << '"';
 }
-}  // namespace
+}  // пространство имён
 
 int main(int argc, char **argv) {
   try {
@@ -93,7 +93,7 @@ int main(int argc, char **argv) {
       if (!std::getline(input, line)) throw std::runtime_error("empty telemetry file");
       if (!line.empty() && line.back() == '\r') line.pop_back();
       if (line != header) throw std::runtime_error("unsupported telemetry header");
-      // File boundaries represent distinct processes/runs, never a time gap.
+      // Границы файлов разделяют процессы или прогоны, а не обозначают временной пропуск.
       for (auto &[name, value] : series) value.seen = false;
       while (std::getline(input, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
@@ -144,8 +144,8 @@ int main(int argc, char **argv) {
       }
     }
     if (series.empty()) throw std::runtime_error("no telemetry samples");
-    // A/B node and observer streams must be aggregated separately against the
-    // same source capture; combining them would create meaningless latencies.
+    // Потоки узла и наблюдателя A/B нужно сопоставлять по отдельности с одной и той же
+    // записью источника; их смешивание даёт бессмысленные значения задержки.
     if (!sources.empty() && (source_files.size() != 1 || callback_files.size() > 1 ||
                              observer_files.size() > 1))
       throw std::runtime_error("one-host paths require one source file, one method callback file and one observer file");

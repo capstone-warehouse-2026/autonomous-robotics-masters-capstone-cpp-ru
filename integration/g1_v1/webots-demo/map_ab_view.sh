@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build one new SLAM map and display the two G1 localization estimates separately.
+# Строим одну новую SLAM-карту и отдельно показываем две оценки локализации G1.
 set -eo pipefail
 source /opt/ros/jazzy/setup.bash
 source /opt/g1/install/local_setup.bash
@@ -79,8 +79,8 @@ bash /opt/capstone/start_simulator.sh > "$viewer/webots.log" 2>&1 &
 simulator_pid=$!
 pids+=("$simulator_pid")
 
-# Both filters receive the evolving SLAM map. SLAM alone owns map -> odom;
-# the B node owns odom -> base_link, while all A transforms are isolated.
+# Оба фильтра получают обновляемую SLAM-карту. Только SLAM публикует map -> odom;
+# узел B публикует odom -> base_link, а все преобразования A изолированы.
 "$localizer" --ros-args -r __node:=g1_method_b -p use_sim_time:=true \
     -p method:=learned -p publish_map_tf:=false -p covariance_scale:=0.5277975060657475 \
     -p model_path:=/opt/g1/data/model.txt -r /map:=/mapping/map \
@@ -187,10 +187,10 @@ PY
         if wait "$drive_pid"; then result=0; else result=$?; fi
         drive_pid=''
         printf '%s\n' "$result" > "$current/finished"
-        # Save the live occupancy map and graph, regardless of route success.
+        # Сохраняем текущую карту занятости и граф независимо от успеха маршрута.
         graph_request=$(python3 -c 'import json,sys; print(json.dumps({"filename": sys.argv[1]}))' "$viewer/pose-graph")
-        # Toolbox's child map_saver does not inherit the parent's /map remap.
-        # Explicit thresholds preserve PGM 205 as unknown on a future reload.
+        # Дочерний map_saver из Toolbox не наследует переназначение /map родительского процесса.
+        # Явные пороги сохраняют значение PGM 205 как неизвестную клетку при повторной загрузке.
         timeout 20s ros2 run nav2_map_server map_saver_cli \
             -t /mapping/map -f "$viewer/slam-final" --fmt pgm --mode trinary \
             --free 0.196 --occ 0.65 --ros-args -p use_sim_time:=true \

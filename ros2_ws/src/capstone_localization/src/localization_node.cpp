@@ -1,5 +1,6 @@
 #include "capstone_localization/localization_node.hpp"
 
+#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <tf2_ros/buffer.h>
 #include <tf2_ros/transform_broadcaster.h>
 #include <tf2_ros/transform_listener.h>
@@ -21,6 +22,15 @@
 #include "capstone_localization/runtime_telemetry.hpp"
 namespace capstone_localization {
 namespace {
+std::string model_path(LocalizationNode &node) {
+    auto path = node.declare_parameter<std::string>("model_path", "");
+    if (path.empty()) {
+        path = ament_index_cpp::get_package_share_directory("capstone_localization") +
+               "/models/covariance_mlp.txt";
+        node.set_parameter(rclcpp::Parameter("model_path", path));
+    }
+    return path;
+}
 double yaw(const geometry_msgs::msg::Quaternion &q) {
     return std::atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z));
 }
@@ -41,7 +51,7 @@ void pose_msg(const Filter &f, geometry_msgs::msg::PoseWithCovariance &p) {
         for (int j = 0; j < 3; ++j)
             p.covariance[idx[i] * 6 + idx[j]] = f.covariance(i, j);
 }
-}  // namespace
+}  // пространство имён
 struct LocalizationNode::Impl {
     LocalizationNode &node;
     Localization filter;
@@ -81,8 +91,7 @@ struct LocalizationNode::Impl {
     }
     explicit Impl(LocalizationNode &n)
         : node(n),
-          filter(config(n), n.method() == "learned",
-                 n.declare_parameter<std::string>("model_path", "")),
+          filter(config(n), n.method() == "learned", model_path(n)),
           buffer(n.get_clock()),
           listener(buffer),
           broadcaster(n),
@@ -91,6 +100,9 @@ struct LocalizationNode::Impl {
         publish_map_tf = n.declare_parameter("publish_map_tf", true);
         if (!std::isfinite(imu_timeout) || imu_timeout <= 0)
             throw std::invalid_argument("imu_timeout must be positive");
+        if (n.method() == "learned" && filter.model_error().empty())
+            RCLCPP_INFO(n.get_logger(), "learned covariance model: %s",
+                        n.get_parameter("model_path").as_string().c_str());
         odom = n.create_publisher<nav_msgs::msg::Odometry>("/state/odom", rclcpp::QoS(5).reliable());
         pose = n.create_publisher<geometry_msgs::msg::PoseWithCovarianceStamped>(
             "/localization/pose", rclcpp::QoS(5).reliable());
@@ -98,17 +110,17 @@ struct LocalizationNode::Impl {
         rcl_jump_threshold_t threshold{};
         threshold.on_clock_change = true;
         threshold.min_backward.nanoseconds = -1;
-        // Clock updates can arrive on the TimeSource thread. Reset mutable filter
-        // state on the node executor, outside the clock's locked jump callback.
+        // Обновления часов могут приходить из потока TimeSource. Изменяемое состояние фильтра
+        // сбрасывается в исполнителе узла, вне блокировки обработчика скачка часов.
         clock_jump = n.get_clock()->create_jump_callback(nullptr,
             [this](const rcl_time_jump_t &) { clock_reset_pending.store(true); }, threshold);
         diagnostic_timer = n.create_wall_timer(std::chrono::seconds(1), [this]() {
             apply_clock_reset();
             report(last_update, last_update_ok);
         });
-        // On reset we drain the RMW input queues. Keep sensor subscriptions out
-        // of the separate intra-process ring buffer even when a composed node
-        // enables intra-process communication for its output topics.
+        // При сбросе опустошаются входные очереди промежуточного слоя ROS (RMW). Подписки датчиков
+        // не должны попадать в отдельный внутрипроцессный кольцевой буфер, даже если составной узел
+        // включает внутрипроцессный обмен для выходных топиков.
         rclcpp::SubscriptionOptions sensor_options;
         sensor_options.use_intra_process_comm = rclcpp::IntraProcessSetting::Disable;
         imu = n.create_subscription<sensor_msgs::msg::Imu>(
@@ -210,15 +222,15 @@ struct LocalizationNode::Impl {
                 if (update.inference_us)
                     telemetry.record("model_inference", rclcpp::Time(m->header.stamp).nanoseconds(),
                         node.now().nanoseconds(), RuntimeTelemetry::steady_ns(), *update.inference_us,
-                        // Inference shares the scan callback's 100 ms budget;
-                        // this is not an additional allowance for the MLP.
+                        // Вычисление нейросети входит в общий бюджет обработчика скана — 100 мс;
+                        // отдельного дополнительного времени для MLP не выделяется.
                         100000., update.reason, update.accepted, update.fallback);
                 accepted_scans += update.accepted;
                 fallback_scans += update.fallback;
                 timing.result(update.reason, update.accepted, update.fallback);
                 report(update.reason, update.accepted && !update.fallback);
-                // TF is emitted only at wheel timestamps; the next wheel tick publishes
-                // corrections.
+                // Преобразования TF выходят только с метками колёсных данных; следующее обновление
+                // колёс публикует накопленные поправки.
             }, sensor_options);
         if (!filter.model_error().empty())
             RCLCPP_WARN(n.get_logger(), "Learned model unavailable: %s; fixed covariance fallback",
@@ -226,9 +238,9 @@ struct LocalizationNode::Impl {
     }
     bool apply_clock_reset() {
         if (!clock_reset_pending.exchange(false)) return false;
-        // Discard queued samples from the previous episode. The callback that
-        // noticed the jump is discarded too; subsequent fresh input initializes
-        // the filter. Frozen map state remains valid across episode resets.
+        // Удаляем из очередей измерения прошлого эпизода. Измерение в обработчике,
+        // обнаружившем скачок, также отбрасывается; фильтр инициализируют следующие
+        // свежие данные. Зафиксированная карта сохраняет силу после сброса эпизода.
         auto drain = [](const auto &subscription, auto message) {
             if (!subscription) return;
             rclcpp::MessageInfo information;
@@ -304,8 +316,8 @@ struct LocalizationNode::Impl {
         telemetry.record("odom_publish", rclcpp::Time(stamp).nanoseconds(), node.now().nanoseconds(),
                          RuntimeTelemetry::steady_ns(), 0., 20000., "published", true);
         const auto stamp_ns = rclcpp::Time(stamp).nanoseconds();
-        // Keep the map-pose contract at 10 Hz while odometry and TF retain
-        // every accepted wheel update. Integer stamps avoid rounding drift.
+        // Соблюдаем частоту позы на карте 10 Гц, а для одометрии и TF сохраняем
+        // все принятые колёсные обновления. Целые метки времени исключают накопление округлений.
         if (!last_pose_stamp || stamp_ns < *last_pose_stamp ||
             stamp_ns - *last_pose_stamp >= 100000000LL) {
             geometry_msgs::msg::PoseWithCovarianceStamped p;
@@ -343,4 +355,4 @@ LocalizationNode::LocalizationNode(const rclcpp::NodeOptions &options)
     impl_ = std::make_unique<Impl>(*this);
 }
 LocalizationNode::~LocalizationNode() = default;
-}  // namespace capstone_localization
+}  // пространство имён capstone_localization

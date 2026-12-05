@@ -1,21 +1,63 @@
-# G1 localization (ROS 2 Jazzy / Docker)
+# G1 — локализация робота (ROS 2 Jazzy / Docker)
 
-Implemented: SE(2) wheel/IMU prediction, point-to-plane scan-to-occupancy-map matching,
-NIS gating, Joseph covariance correction, classical covariance and versioned learned
-covariance inference with a fixed fallback. No ground-truth input is subscribed.
+Пакет `capstone_localization` определяет положение и направление робота на
+готовой карте. Он получает данные колёсной одометрии, инерциального датчика
+(IMU) и лазерного дальномера (LiDAR), объединяет их и публикует оценку позы
+вместе с её неопределённостью.
 
-## Build and test without a simulator
+В пакете есть два метода:
 
-For the course target (Ubuntu 24.04 / Jazzy in Docker), run from the repository
-root:
+- **A — классический (`classical`).** Расширенный фильтр Калмана (EKF)
+  прогнозирует движение по колёсам и IMU, затем уточняет положение по
+  совпадению лазерного скана с картой. Для этой поправки используется
+  фиксированная ковариация — заранее выбранная оценка ошибки измерения.
+- **B — обучаемый (`learned`).** Использует тот же фильтр и то же совмещение
+  с картой, но небольшая нейросеть — многослойный перцептрон (MLP) —
+  оценивает ковариацию каждой поправки.
+  Она определяет, насколько доверять результату совмещения, а не выдаёт
+  положение робота напрямую. Если модель недоступна или вернула некорректный
+  результат, используется фиксированная ковариация метода A. Такой переход
+  называется резервным режимом, или `fallback`.
+
+Совмещение скана с картой выполняется итеративным методом ближайших точек
+(ICP) с ошибкой «точка — плоскость». Слишком большая невязка отклоняется
+проверкой нормированного квадрата невязки (NIS), которая сопоставляет
+расхождение прогноза и измерения с ожидаемой неопределённостью. При коррекции
+ковариации используется форма Джозефа.
+
+Отдельные описания методов, команды запуска и результаты:
+[метод A — EKF + ICP](../../../docs/G1_METHOD_A.md),
+[метод B — MLP ковариации](../../../docs/G1_METHOD_B.md).
+
+Локализатор не подписывается на эталонную позу симулятора (ground truth, GT).
+Эталон разрешён только при обучении и в отдельном оценщике качества.
+
+## Сборка и проверка без симулятора
+
+Целевая среда курса — **Ubuntu 24.04 / ROS 2 Jazzy в Docker**.
+Из корня репозитория выполните:
 
 ```bash
 make test PKG=capstone_localization
 bash integration/g1_v1/course_smoke.sh real
 ```
 
-The following native Humble commands are historical/local diagnostics only,
-not the course validation path. Do not reuse Humble build products in Jazzy.
+Первая команда собирает пакет и запускает его тесты. Вторая проверяет
+настоящий C++-узел G1 на синтетических входных данных: сообщения, системы
+координат, время и преобразования между системами координат (TF).
+Webots для этих команд не нужен.
+
+Успешная проверка синтетики подтверждает работу интерфейсов. Точность
+локализации и пользу нейросети проверяют отдельно на записанных эпизодах:
+см. [протокол и команды воспроизведения A/B](../../../docs/G1_METHOD_B.md).
+
+<details>
+<summary>Старые команды для ROS 2 Humble</summary>
+
+Эти команды сохранены для локальной диагностики старой среды. Они не
+заменяют проверку в Jazzy и в рамках этой правки не запускались.
+Каталог выполнения — корень репозитория. Не переносите результаты сборки
+Humble в среду Jazzy.
 
 ```bash
 source /opt/ros/humble/setup.bash
@@ -26,73 +68,150 @@ source install/setup.bash
 ros2 run capstone_localization localization_node --ros-args -p use_sim_time:=true -p method:=classical
 ```
 
-The working directory for these commands is the repository root. The node uses
-`/sensors/wheel_odom`, `/sensors/imu`, `/sensors/scan`, and a transient-local `/map`
-whose frame must be `map`. Outputs: `/state/odom` (odom frame),
-`/localization/pose` (map frame), `/diagnostics`, and exactly the TF edges
-`map -> odom -> base_link`. Disable other publishers of those two TF edges.
-The supplied simulation IMU is aligned with base_link; arbitrary rotated IMUs are
-not supported yet. LiDAR points are transformed using the timestamped sensor TF.
+</details>
 
-Parameters: `method` (`classical` or `learned`), `initial_x/y/yaw`,
-`wheel_timeout` (0.3 s), `imu_timeout` (0.1 s), `model_path`,
-`covariance_scale` (finite and positive, default 1.0). Set `covariance_scale`
-to the frozen `classical_scale` selected during validation to match replay:
-it scales the fixed covariance used by A and by B's fallback. Both methods
-retain the same covariance bounds.
-IMU is only used when not in the future and fresh; otherwise wheel yaw is used.
-Duplicate/out-of-order wheel data is rejected. Clock rewind over 0.5 s resets the
-filter; missing wheel intervals inflate uncertainty but do not invent motion.
-Scans must be within 50 ms of the current wheel estimate; older/future/duplicate
-scans are rejected rather than incorrectly applied to a different pose. There is
-no delayed-state replay or scan deskew yet. Odometry and TF retain each accepted
-wheel tick (nominally 50 Hz); `/localization/pose` is published at 100 ms
-wheel-stamp intervals (nominally 10 Hz), including the first tick immediately.
-A time rewind starts a fresh pose-publication schedule. Corrections appear in
-TF at the next wheel tick and in map pose at its next scheduled publication.
+## Какие данные получает и публикует узел
 
-## Learned covariance format
+| Вход | Для чего нужен |
+|---|---|
+| `/sensors/wheel_odom` | Скорость движения и поворота по колёсной одометрии |
+| `/sensors/imu` | Угловая скорость от IMU для уточнения поворота |
+| `/sensors/scan` | Лазерный скан для сопоставления с картой |
+| `/map` | Готовая карта занятости в системе координат `map` |
 
-ASCII `G1_MLP_V1` followed by exactly 91 finite floats. An 8-unit tanh hidden layer
-stores 7 weights then bias per unit; 3 outputs store 8 weights then bias each.
-Inputs, in order: match RMS, inlier fraction, inlier count, geometry ratio,
-translation innovation norm, absolute yaw innovation, previous accepted innovation
-norm. Outputs use stable softplus and bounds [1e-5,1] m² for x/y and [1e-5,.25]
-rad² for yaw. No feature normalization is implicit. Missing/invalid models or
-nonfinite inference use fixed covariance, with visible diagnostics.
+Карта передаётся с QoS `reliable / transient-local / depth 1`: узел может
+получить её и при позднем подключении. Подписки на датчики используют
+`SensorDataQoS`. Полные типы сообщений и настройки доставки указаны в
+[контрактах интеграции](../../../docs/INTERFACES.md).
 
-## Current integration status
+| Выход | Что содержит |
+|---|---|
+| `/state/odom` | Одометрию в системе `odom`, дочерняя система — `base_link` |
+| `/localization/pose` | Положение и направление робота в `map`, а также ковариацию |
+| `/diagnostics` | Состояние входов, причины отклонения данных и сведения о резервном режиме |
+| `/tf` | Преобразования `map → odom` и `odom → base_link` |
 
-The combined checkout includes the frozen warehouse map and launch below,
-`localization_replay`, the C++ `localization_metrics` evaluator, training/export
-tools, and recorded A/B experiment provenance. See the current
-[integration and verification notes](../../../docs/G1_INTEGRATION.md) and
-[G1 reproduction guide](../../../ml/localization/g1_course_submission.md).
+При обычной локализации только G1 должен публиковать эти два динамических
+преобразования TF. Статические положения датчиков задаёт адаптер симулятора.
+Для одновременного построения карты и локализации (SLAM) действует другой
+порядок, описанный ниже.
 
-The external dataset archive, trained submission weights and PDF report were
-obtained from [the G1 source release](https://github.com/maximiliankazakov/Mobile-robot/releases/tag/g1-hw1-webots-v1)
-and their checksums verified. They remain outside Git: downloaded archives and
-report are under `.cache/g1-validation/artifacts`, and the extracted dataset is
-under `.cache/g1-validation/dataset/bundle` (including `models/B/model.txt`).
+IMU в текущей модели робота сонаправлен с `base_link`. Произвольный поворот
+установки IMU пока не поддерживается. Положение и поворот LiDAR учитываются
+через TF на время скана.
 
-On Ubuntu 24.04 / ROS 2 Jazzy in Docker, all 21 package tests, 13 data-tool tests
-and six demo regression tests passed. Fresh replay of all 100 paired episodes
-produced 420 method/variant predictions; all 8,316 compared stable numerical
-metrics matched the archived estimates exactly. Machine-dependent timing was
-excluded from that comparison. Training was repeated and numerical model parity
-checked. Logs, replay results and verification summaries are retained under
-`.cache/g1-validation`; see the integration notes for details.
+## Параметры и обработка данных
 
-Both methods also passed the live shared warehouse ROS/Webots contract check:
-all sensor streams, map, six TF edges, valid covariance and accepted LiDAR
-corrections; the learned method used its model without fallback. Map pose is
-published at 10 Hz while odometry and TF retain 50 Hz. The separate moving demo
-completed both waypoints and stopped. Full team missions with G2–G5 remain a
-separate acceptance task. The learned fallback and synthetic tests are not
-evidence of a learned-method improvement.
+| Параметр | Значение по умолчанию | Назначение |
+|---|---|---|
+| `method` | `classical` | Выбор классического (`classical`) или обучаемого (`learned`) метода |
+| `initial_x`, `initial_y`, `initial_yaw` | `0.0` | Начальные координаты в метрах и угол в радианах |
+| `wheel_timeout` | `0.3` с | Максимальный промежуток между колёсными измерениями, через который фильтр ещё рассчитывает движение |
+| `imu_timeout` | `0.1` с | Допустимый возраст IMU относительно колёсного измерения |
+| `model_path` | Модель из пакета | Путь к другой модели B; пустая строка также выбирает `models/covariance_mlp.txt` из установленного пакета |
+| `covariance_scale` | `1.0` | Положительный конечный множитель фиксированной ковариации |
+| `publish_map_tf` | `true` | Публиковать ли преобразование `map → odom` от G1 |
+| `performance_output` | Пустая строка | Путь к CSV с измерениями времени работы; пустое значение отключает запись |
 
-Run at most one Webots scene on this host and check for an existing scene before
-launching. The course validation target remains Ubuntu 24.04 / ROS 2 Jazzy in Docker.
+Для совпадения с результатами записанных A/B-экспериментов задавайте
+`covariance_scale` из поля `classical_scale` в индексе набора данных.
+Коэффициент выбран на валидационной выборке. Он применяется к методу A
+и к резервной ковариации метода B; границы ковариации у методов одинаковы.
+
+При обработке датчиков действуют следующие правила:
+
+- IMU используется, только если его сообщение достаточно свежее, а временная
+  метка не находится в будущем относительно колёсного измерения. Иначе
+  угловая скорость берётся из колёсной одометрии.
+- Повторные и запоздавшие колёсные сообщения отклоняются. Если промежуток
+  между измерениями слишком велик, неопределённость увеличивается,
+  но движение за пропущенный интервал не додумывается.
+- Время скана должно отличаться от времени текущей колёсной оценки не более
+  чем на 50 мс. Несогласованные по времени и повторные сканы отклоняются.
+  Пересчёта прошлых состояний по запоздавшим сканам и компенсации движения
+  робота за время одного скана пока нет.
+- При обратном скачке ROS-времени очищаются фильтр, история, накопленные
+  сообщения датчиков и расписание публикации позы. Это не позволяет данным
+  предыдущего эпизода попасть в новый. Первая вновь принятая колёсная
+  выборка начинает новую оценку без выдуманного перемещения.
+
+Одометрия и TF публикуются после каждого принятого колёсного сообщения —
+номинально 50 Гц. Поза в `map` публикуется с шагом 100 мс по временным
+меткам колёс, то есть номинально 10 Гц; первая оценка публикуется сразу.
+Поправка LiDAR попадает в TF на следующем колёсном обновлении, а в
+`/localization/pose` — при ближайшей плановой публикации. Диагностика
+продолжает выходить раз в секунду по часам и при событиях,
+в том числе при пропадании данных датчиков.
+
+В симуляции и при воспроизведении записей задавайте `use_sim_time:=true`.
+
+## Формат обученной модели
+
+Модель хранится в текстовом ASCII-файле. В начале должно стоять
+`G1_MLP_V1`, затем — ровно **91 конечное число**: веса и смещения сети.
+Архитектура — 7 входов, скрытый слой из 8 нейронов с `tanh` и 3 выхода.
+
+Порядок входных признаков:
+
+1. Среднеквадратичный остаток совмещения скана с картой.
+2. Доля точек, принятых при совмещении.
+3. Число таких точек.
+4. Показатель геометрической наблюдаемости скана (`geometry_ratio`).
+5. Норма невязки положения: расхождение прогноза и измерения по координатам.
+6. Модуль невязки угла поворота.
+7. Норма предыдущей принятой невязки.
+
+Для каждого скрытого нейрона записываются 7 весов и смещение, затем для
+каждого выхода — 8 весов и смещение. Выходы проходят через устойчивую
+функцию `softplus` и ограничиваются диапазонами: от `1e-5` до `1` м² для
+координат x/y, от `1e-5` до `0.25` рад² для угла. Дополнительная
+нормализация признаков в C++ не выполняется: её нужно учитывать при
+обучении и экспорте модели.
+
+Отсутствующий или некорректный файл, а также неконечный результат вычисления
+включают фиксированную ковариацию. Причина отражается в диагностике.
+Если само совмещение ICP не нашло допустимого измерения, оба метода
+продолжают работать по прогнозу без LiDAR-коррекции; это отдельная ситуация.
+
+## Что входит в поставку и что проверено
+
+В репозитории есть узел локализации, готовая карта склада, команды её
+запуска, `localization_replay` для обработки записанных входов,
+C++-оценщик `localization_metrics`, средства обучения и экспорта модели.
+Математическая модель и результаты описаны в
+[методе A](../../../docs/G1_METHOD_A.md) и [методе B](../../../docs/G1_METHOD_B.md).
+
+Зафиксированные веса B включены в пакет:
+[`models/covariance_mlp.txt`](models/README.md). Узел автоматически загружает
+их при `method:=learned`, в том числе при запуске напрямую через `ros2 run`.
+Для работы MLP не нужны `.cache`, скачивание записей или повторное обучение.
+Происхождение и SHA-256 сохранены рядом с моделью.
+
+Большой архив записей и модель абляции хранятся отдельно от Git.
+Исходный комплект для воспроизведения экспериментов доступен в
+[релизе G1](https://github.com/maximiliankazakov/Mobile-robot/releases/tag/g1-hw1-webots-v1).
+Локальная копия архива — `docs/g1_hw1_replay.tar.zst`.
+Команды распаковки из корня проекта приведены в
+[протоколе метода B](../../../docs/G1_METHOD_B.md); готовый набор находится в
+`.cache/g1-validation/dataset/bundle`, включая `models/B/model.txt`.
+Эти каталоги нужно подготовить отдельно только для работы с полным комплектом
+экспериментов; обычная локализация A/B использует файлы установленного пакета.
+
+Повторное обучение воспроизвело выбранные эпохи и веса в заданном
+численном допуске; замороженные модели не заменялись.
+
+В коротком показе текущего G1 в Webots робот достиг двух точек и остановился.
+Оба метода приняли по 166 LiDAR-коррекций без перехода на резервную
+ковариацию. Это исторический компонентный показ.
+Подробности, границы проверок и контрольные суммы:
+
+- [Матрица шести задач G1](../../../docs/g1/ACCEPTANCE.md).
+- [Состав и временное покрытие A/B](../../../docs/g1/evidence/evaluation-context.json).
+- [Совпадение повторного обучения](../../../docs/g1/evidence/training-comparison.json).
+- [Порядок показа преподавателю](../../../docs/g1/DEMONSTRATION.md).
+
+Перед запуском Webots убедитесь, что на хосте нет уже работающей сцены.
+Не запускайте вторую сцену поверх чужой и не останавливайте чужие процессы.
 
 ## Фиксированная карта для интеграции G3–G5
 
@@ -101,34 +220,44 @@ launching. The course validation target remains Ubuntu 24.04 / ROS 2 Jazzy in Do
 `make g1-localization`. Эта команда активирует сервер сохранённой карты
 и запускает классический G1. SLAM в этом режиме не нужен. Старт робота
 в карте — `(0, 0, 0)`, соответствующий старту `(-8, 0)` в Webots.
-В RViz выберите Fixed Frame `map` и добавьте слой Map для `/map`
-с надёжной доставкой и Transient Local.
+В RViz выберите `map` в поле Fixed Frame и добавьте слой Map для `/map`.
+Для него задайте надёжную доставку `Reliable` и хранение последнего
+сообщения `Transient Local`.
 
-Для выбора A/B откройте `make shell` и перейдите в корень проекта
-внутри контейнера. Для уже распакованного архива подготовьте пути и
-зафиксированный на validation коэффициент:
+Для запуска обученной ковариации вместо классической выполните:
 
 ```bash
-cd /workspace
-dataset="$PWD/.cache/g1-validation/dataset/bundle"
-scale="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["classical_scale"])' "$dataset/inputs/index.json")"
+make g1-localization G1_METHOD=learned
 ```
 
-Запускайте один метод за раз, остановив предыдущий G1 и его сервер карты:
+Команда использует ту же карту и автоматически находит веса в пакете.
+Запускайте один G1 за раз; перед сменой метода остановите предыдущий.
+Симулятор запускается отдельно, как описано выше.
+
+Для запуска через ROS откройте `make shell`. Команда B без внешних файлов:
 
 ```bash
+ros2 launch capstone_localization warehouse_localization.launch.py method:=learned
+```
+
+Для совпадения с калибровкой записанного A/B задайте обоим методам
+зафиксированный на валидационной выборке множитель:
+
+```bash
+scale=0.5277975060657475
 # A: классическая ковариация с замороженной калибровкой.
 ros2 launch capstone_localization warehouse_localization.launch.py \
   method:=classical covariance_scale:="$scale"
 
 # B: обученная ковариация, та же калибровка резервного метода.
 ros2 launch capstone_localization warehouse_localization.launch.py \
-  method:=learned model_path:="$dataset/models/B/model.txt" covariance_scale:="$scale"
+  method:=learned covariance_scale:="$scale"
 ```
 
-Без аргументов launch сохраняет прежнее поведение: `classical` и масштаб
-`1.0`. Выбор B без корректного файла модели включает диагностируемый fallback;
-для проверки обученного метода используйте указанный файл весов.
+Без дополнительных аргументов launch-файл выбирает `classical` и масштаб
+`1.0`. Непустой `model_path:=/absolute/path/model.txt` переопределяет
+поставляемую модель. Если выбранный файл отсутствует или повреждён, узел
+перейдёт на фиксированную ковариацию и сообщит об этом в диагностике.
 
 Для перестроения карты используйте отдельный сеанс SLAM: G1 запускается с
 `publish_map_tf:=false`, а SLAM владеет `map → odom`. Не запускайте

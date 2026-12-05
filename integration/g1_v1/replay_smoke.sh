@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Record live fixture and verify playback on a separate ROS domain.
+# Записываем работающую фикстуру и проверяем воспроизведение в отдельном ROS-домене.
 set -eo pipefail
 here="$(cd -- "$(dirname -- "$0")" && pwd)"
 case "${ROS_DISTRO:-}" in
@@ -24,7 +24,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 python3 "$here/fixture.py" mock &
 fixture="$!"
-# Late subscription deliberately exercises transient-local map and static TF.
+# Поздняя подписка проверяет сохранение карты и статических TF с transient-local QoS.
 sleep 1
 ret=0
 timeout --signal=INT --kill-after=4s --preserve-status 6 ros2 bag record -s sqlite3 -o "$dir/bag" \

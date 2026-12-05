@@ -1,8 +1,8 @@
-"""Compare sealed train_0 startup rays to world landmarks and recorded SLAM faces.
+"""Сравнить стартовые лучи неизменяемой записи train_0 с ориентирами мира и гранями карты SLAM.
 
-Requires ROS 2 Jazzy Python. Reads SQLite and CDR offline, without ROS playback.
-The world anchors and world-to-map transform are specific to this commissioning
-capture. No estimated pose, ground truth, or fit is used in this check.
+Нужен Python из ROS 2 Jazzy. SQLite и CDR читаются без публикации сообщений
+в ROS. Ориентиры и преобразование мира в карту относятся только к этой
+пусконаладочной записи. Оценка позы, эталонная поза и подгонка не используются.
 """
 import argparse
 from contextlib import closing
@@ -24,7 +24,7 @@ from tf2_msgs.msg import TFMessage
 
 ROOT = Path(__file__).resolve().parent
 STARTUP_NS = (22_700_000_000, 22_800_000_000, 22_900_000_000, 23_000_000_000)
-# Fixed exterior strips known from the commissioning visibility check.
+# Неизменяемые внешние участки, известные из пусконаладочной проверки видимости.
 WEST_WALL_BANDS_M = ((-3.45, -2.60), (2.60, 3.45))
 RACK_POST_M = 0.08  # WarehouseRack.proto
 EDGE_GUARD_M = 0.008
@@ -69,9 +69,9 @@ def landmarks(world):
     west_wall_x = -float(floor.group(1)) / 2 - x0
     faces = [Face(f"west_wall_{side}", 0, west_wall_x, low, high, 1)
              for side, (low, high) in zip(("south", "north"), WEST_WALL_BANDS_M)]
-    # The west posts' face x values use the actual PROTO geometry. The
-    # world writes yaw as 1.5708; snapping it to pi/2 moves these faces
-    # by under 5 micrometres, far below the edge guard and grid resolution.
+    # Координаты x западных граней стоек взяты из фактической геометрии PROTO.
+    # В мире угол yaw записан как 1.5708; замена на pi/2 сдвигает эти грани
+    # меньше чем на 5 микрометров, намного меньше отступа от края и шага сетки.
     front = x - x0 - depth / 2
     for group, a, b in (("south", y - y0 - length / 2, y - y0 - length / 2 + RACK_POST_M),
                         ("north", y - y0 + length / 2 - RACK_POST_M, y - y0 + length / 2)):

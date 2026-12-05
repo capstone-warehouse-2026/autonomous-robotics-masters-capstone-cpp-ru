@@ -47,7 +47,7 @@ int main(int argc, char ** argv) {
   }
   const std::vector<std::pair<std::string,std::string>> settings={
     {"LoopSearchMaximumDistance","1.0"},{"LoopSearchSpaceDimension","2.0"},
-    // ROS setParamLoopMatchMaximumVarianceCoarse(.5) stores Square(.5)=.25.
+    // Вызов ROS setParamLoopMatchMaximumVarianceCoarse(.5) сохраняет Square(.5)=.25.
     {"LoopMatchMinimumChainSize","10"},{"LoopMatchMaximumVarianceCoarse","0.25"},
     {"LoopMatchMinimumResponseCoarse","0.7"},{"LoopMatchMinimumResponseFine","0.8"}};
   if (mode=="candidate") for(const auto & setting:settings) {

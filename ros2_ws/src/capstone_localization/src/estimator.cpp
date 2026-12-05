@@ -24,7 +24,7 @@ Pose innovation(const Pose &measurement, const Pose &prediction) {
   return result;
 }
 
-}  // namespace
+}  // пространство имён
 
 double wrap_angle(double radians) { return std::remainder(radians, kTwoPi); }
 
@@ -196,8 +196,8 @@ std::optional<Match> ScanMatcher::match(
     if (inliers < kMinimumInliers || 4 * inliers < scan.size()) {
       return std::nullopt;
     }
-    // Use a scale-independent geometry measure. Reject completely unobservable
-    // corridors instead of injecting the initial guess as a confident measurement.
+    // Показатель геометрии не зависит от масштаба. Полностью ненаблюдаемые
+    // коридоры отклоняются: начальное приближение нельзя выдавать за достоверное измерение.
     const auto diagonal = information.diagonal().cwiseMax(1e-12).cwiseSqrt().cwiseInverse().eval();
     const Covariance normalized = diagonal.asDiagonal() * information * diagonal.asDiagonal();
     const Eigen::SelfAdjointEigenSolver<Covariance> eigen(normalized, Eigen::EigenvaluesOnly);
@@ -219,7 +219,7 @@ std::optional<Match> ScanMatcher::match(
       result.rms = std::sqrt(squared / inliers);
       return result;
     }
-    // Limit a single linearization step when the seed lies near an aisle corner.
+    // Ограничиваем шаг линеаризации, если начальная оценка находится у угла прохода.
     const double scale = std::min({1.0, 0.15 / std::max(1e-12, step.head<2>().norm()),
         0.15 / std::max(1e-12, std::abs(step.z()))});
     estimate += scale * step;
@@ -228,4 +228,4 @@ std::optional<Match> ScanMatcher::match(
   return std::nullopt;
 }
 
-}  // namespace capstone_localization
+}  // пространство имён capstone_localization

@@ -1,11 +1,12 @@
-"""Start Webots with the warehouse world, /clock (Ros2Supervisor) and the robot driver.
+"""Запуск склада Webots, часов /clock через Ros2Supervisor и драйвера робота.
 
-Runs with `ros2 launch` or directly with `python3`; the direct form exits non-zero when
-Webots or the robot driver stops, or Webots prints an ERROR line (broken world, unknown
-PROTO, missing asset), because Webots keeps simulating a partially loaded scene after such
-errors. SIM_GUI=1 opens the Webots window, otherwise Webots renders without a window.
-SIM_WORLD selects another world file from simulation/worlds (default: warehouse.wbt) or an absolute path;
-SIM_MODE is the Webots run mode, realtime (default) or fast.
+Можно вызвать через `ros2 launch` или напрямую через `python3`. Прямой запуск
+возвращает ненулевой код, если Webots или драйвер остановились либо появилась
+строка ERROR: например, при повреждённом мире, неизвестном PROTO или недостающем
+ресурсе. Это важно: после такой ошибки Webots может продолжать неполную сцену.
+SIM_GUI=1 открывает окно; иначе используется отрисовка без окна.
+SIM_WORLD задаёт файл из simulation/worlds (по умолчанию warehouse.wbt)
+или абсолютный путь. SIM_MODE выбирает realtime (по умолчанию) или fast.
 """
 
 import os
@@ -15,10 +16,10 @@ import launch
 from ament_index_python.packages import get_package_share_directory
 from launch.substitutions import EnvironmentVariable
 
-# Docker Desktop shares the host's WSL kernel, but this image runs Linux Webots
-# and its controllers together. Upstream detects only the kernel and otherwise
-# selects Windows paths (wslpath/webots.exe) and remote TCP controllers. Override
-# that detection only inside a container, before the launchers bind the helper.
+# Docker Desktop использует ядро WSL хоста, но Webots и контроллеры здесь работают в Linux.
+# Стандартная проверка видит только ядро и ошибочно выбирает пути Windows
+# (wslpath/webots.exe) и удалённые контроллеры TCP. Исправляем определение только
+# внутри контейнера, до того как модули запуска сохранят ссылку на эту функцию.
 import webots_ros2_driver.utils as webots_utils
 
 
@@ -50,7 +51,7 @@ def _on_webots_exit(event, _context):
 
 def _on_driver_exit(event, _context):
     if _state['exit_code'] is not None:
-        return None  # Webots already stopped; the driver follows it
+        return None  # Webots уже остановлен; драйвер завершается вслед за ним
     return _fail(f'robot driver exited with code {event.returncode}')
 
 
@@ -139,9 +140,9 @@ if __name__ == '__main__':
         sys.exit(1)
     exit_code = _state['exit_code']
     if exit_code is not None and exit_code < 0:
-        # Stopped by a signal (Ctrl+C, docker stop): report it the way a shell does.
+        # При сигнале остановки (Ctrl+C, docker stop) возвращаем код по правилам оболочки.
         sys.exit(128 - exit_code)
     if exit_code == 0 and os.environ.get('SIM_GUI', '0') == '1':
-        sys.exit(0)  # the user closed the Webots window
-    # A headless simulation never ends by itself: any other Webots exit is a failure.
+        sys.exit(0)  # Пользователь закрыл окно Webots
+    # Симуляция без окна сама не заканчивается: любое другое завершение Webots — ошибка.
     sys.exit(exit_code or launch_status or 1)

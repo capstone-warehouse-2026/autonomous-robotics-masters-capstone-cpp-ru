@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run only in an isolated Docker container, e.g. --network none; no Webots needed.
+# Запускаем только в изолированном Docker-контейнере, например с --network none; Webots не нужен.
 set -eo pipefail
 source /opt/ros/jazzy/setup.bash
 set -u
