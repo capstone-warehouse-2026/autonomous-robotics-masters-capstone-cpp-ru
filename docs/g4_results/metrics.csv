@@ -1,0 +1,10 @@
+scenario,method,bag,command_window_s,path_rmse_cm,path_p95_cm,final_distance_cm,action_result
+Прямая,MPC,mpc_run_02,5.6,0.25,0.5,3.65,код 0
+Прямая,PPO,ppo_run_01,4.94,1.96,3.46,1.78,нет лога
+Смещение влево,MPC,mpc_run_01,5.45,12.24,25.05,3.26,SUCCEEDED
+Смещение влево,PPO,ppo_run_01,4.96,16.69,25.06,2.75,SUCCEEDED
+Смещение вправо,MPC,mpc_run_01,5.56,11.99,25.02,3.45,SUCCEEDED
+Смещение вправо,PPO,ppo_run_01,5.25,16.09,25.17,9.13,SUCCEEDED
+"Вправо, повтор",PPO,ppo_run_02,5.2,15.35,25.1,9.41,SUCCEEDED
+Дуга влево,MPC,mpc_run_01,5.2,1.88,3.32,1.66,SUCCEEDED
+Дуга влево,PPO,ppo_run_01,4.65,11.61,20.61,20.84,SUCCEEDED
