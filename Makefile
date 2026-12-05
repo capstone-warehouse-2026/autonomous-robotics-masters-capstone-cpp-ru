@@ -164,6 +164,14 @@ g4-faults-test: dirs ## G4: pytest инструментов fault suite и из�
 	$(COMPOSE) --profile train build train-control
 	$(G4_RUN) python3 -m pytest -q -p no:cacheprovider /workspace/ros2_ws/src/capstone_faults/tools
 
+# System-level faults, not a G4-only demonstration. The ROS workspace must
+# already be built (make build PKG=capstone_faults); no training is performed.
+FAULT_ARGS ?=
+.PHONY: system-faults
+system-faults: dev-image ## 50 системных испытаний отказов C0/C6 (FAULT_ARGS=--config C0 ...)
+	$(COMPOSE) build simulator
+	python3 scripts/run_system_faults.py $(FAULT_ARGS)
+
 g4-train: dirs ## G4: обучить PPO на сидах G4_SEEDS="0 1 2" (TRAIN_ARGS=--no-randomization для ablation)
 	$(COMPOSE) --profile train build train-control
 	@for s in $(G4_SEEDS); do $(G4_RUN) python3 train.py --seed $$s $(TRAIN_ARGS) || exit 1; done

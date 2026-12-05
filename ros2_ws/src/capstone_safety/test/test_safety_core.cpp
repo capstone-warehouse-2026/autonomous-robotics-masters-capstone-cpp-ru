@@ -242,6 +242,21 @@ TEST_F(FreshCore, StaleCommandLatchesUntilNewStamp) {
   EXPECT_DOUBLE_EQ(d.v, 0.2);
 }
 
+TEST_F(FreshCore, FrozenStampCannotRefreshSteadyWatchdog) {
+  feed(make_cmd(0.3, 0.0));
+  for (int i = 1; i <= 8; ++i) {
+    const double t = 0.05 * i;
+    // A live controller can keep sending messages stamped with frozen ROS time.
+    core.on_cmd(make_cmd(0.0, 0.0, kT0, kS0 + t));
+    const auto decision = step(0.0, t);
+    if (i >= 7) expect_halt(decision, Reason::STALE_CMD);
+  }
+  core.on_scan(make_scan({}, kT0 + 0.05, kS0 + 0.45));
+  core.on_odom(make_odom(0.0, kT0 + 0.05, kS0 + 0.45));
+  core.on_cmd(make_cmd(0.3, 0.0, kT0 + 0.05, kS0 + 0.45));
+  EXPECT_EQ(step(0.05, 0.45).reason, Reason::OK);
+}
+
 TEST_F(FreshCore, HaltIsRepeatedEveryTick) {
   // The monitor does not publish one zero and fall silent: every tick yields a zero command.
   feed(make_cmd(0.3, 0.0));

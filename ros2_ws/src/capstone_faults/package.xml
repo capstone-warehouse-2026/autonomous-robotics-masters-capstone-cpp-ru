@@ -18,6 +18,15 @@
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>capstone_bringup</exec_depend>
   <exec_depend>capstone_control</exec_depend>
+  <exec_depend>capstone_localization</exec_depend>
+  <exec_depend>capstone_perception</exec_depend>
+  <exec_depend>capstone_planning</exec_depend>
+  <exec_depend>capstone_safety</exec_depend>
+  <exec_depend>capstone_mission</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+  <exec_depend>nav2_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>rosgraph_msgs</exec_depend>
   <test_depend>ament_cmake_gtest</test_depend>
   <export><build_type>ament_cmake</build_type></export>
 </package>
