@@ -39,6 +39,8 @@ def rate(series):
 
 def paired_bootstrap(a, b, seed=ANALYSIS_SEED):
     """Mean of a - b over scenes and its 95 % bootstrap interval; a and b aligned by scene."""
+    if not a.index.is_unique or not b.index.is_unique or not a.index.equals(b.index):
+        raise ValueError("paired bootstrap requires identical, unique scene keys")
     diff = np.asarray(a, float) - np.asarray(b, float)
     rng = np.random.default_rng(seed)
     means = diff[rng.integers(0, len(diff), (RESAMPLES, len(diff)))].mean(axis=1)
@@ -63,6 +65,9 @@ def load(directory):
     frames = [pd.read_csv(f) for f in sorted(glob.glob(str(pathlib.Path(directory) / "*.csv")))]
     df = pd.concat(frames, ignore_index=True)
     df["condition"] = df.apply(condition, axis=1)
+    keys = ["model", "split", "condition", "shield", "scene_seed"]
+    if df.duplicated(keys).any():
+        raise ValueError("duplicate experiment keys: separate legacy CSVs from the matrix")
     df["mode"] = np.where(df["shield"] == 1, "with shield", "without shield")
     return df
 

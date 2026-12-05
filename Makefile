@@ -362,3 +362,35 @@ g5-acceptance: ## Docker/Jazzy: 700 изолированных эпизодов 
 
 g5-closed-loop: ## Физическое сравнение G5 C0/C5 через Docker-стенд G6: S1–S4, 160 эпизодов
 	python3 scripts/run_s1_series.py --families S1 S2 S3 S4 --profiles C0 C5 --no-rviz --out "$(G5_CLOSED_LOOP_OUTPUT)"
+
+# Shared system evaluation and G4 comparison; existing scenario runners are reused.
+SYSTEM_EVAL_OUT ?= results/system-eval
+SYSTEM_EVAL_ARGS ?=
+SYSTEM_PROFILE ?= C0
+G4_COMPARE_OUT ?= docs/g4_results/results/g4-compare
+G4_COMPARE_MODE ?= all
+G4_COMPARE_ARGS ?=
+METHOD ?= mpc
+# Opt-in runtime PPO recovery; MPC and offline PPO evaluation are unchanged.
+export PPO_RECOVERY ?= 0
+# G4_METHOD is retained as an alias for the earlier documentation.
+G4_METHOD ?= $(METHOD)
+.PHONY: system-eval system-demo g4-compare g4-demo
+system-eval: ## S1–S4 × C0–C6, headless (G1_MODEL=path/to/model.txt)
+	@test -f "$(G1_MODEL)" || { echo "Укажите G1_MODEL для C1/C6" >&2; exit 2; }
+	@test -f ros2_ws/install/setup.bash && test -x ros2_ws/build/capstone_mission/mission_node || { echo "Сначала make build" >&2; exit 2; }
+	$(MAKE) --no-print-directory dev-image
+	$(COMPOSE) build simulator
+	G1_MODEL="$(G1_MODEL)" python3 scripts/run_s1_series.py --families S1 S2 S3 S4 --profiles C0 C1 C2 C3 C4 C5 C6 --headless --no-rviz --out "$(SYSTEM_EVAL_OUT)" $(SYSTEM_EVAL_ARGS)
+
+system-demo: ## Webots: полная система (SYSTEM_PROFILE=C0..C6, SCENARIO=S1..S4)
+	CONFIG="$(SYSTEM_PROFILE)" G1_MODEL="$(G1_MODEL)" bash scripts/gui.sh scenario-s1
+
+g4-compare: dirs ## G4: матрица PPO и парная серия C0/C4 (G4_COMPARE_MODE=all|matrix|system)
+	bash scripts/run_g4_compare.sh "$(G4_COMPARE_OUT)" "$(G4_COMPARE_MODE)" $(G4_COMPARE_ARGS)
+
+g4-demo: ## G4: Webots в C0 (MPC) или C4 (PPO), METHOD=mpc|ppo PPO_RECOVERY=0|1
+	@case "$(G4_METHOD)" in \
+	  mpc) profile=C0 ;; ppo) profile=C4 ;; \
+	  *) echo "METHOD должен быть mpc или ppo" >&2; exit 2 ;; esac; \
+	  CONFIG="$$profile" bash scripts/gui.sh scenario-s1

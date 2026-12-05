@@ -140,6 +140,23 @@ make g4-train                                      # seed 0, 1, 2 с randomizati
 make g4-train G4_SEEDS="0" TRAIN_ARGS=--no-randomization
 make g4-eval EVAL_ARGS="--split hard"            # оценка чекпойнтов; полная матрица: ml/control/eval_matrix.sh
 make g4-model CHECKPOINT=data/g4/models/seed_2/best_model.zip   # экспорт ONNX, манифест, golden
+make g4-compare G4_COMPARE_MODE=matrix              # 42 CSV, три seed + ablation
+make g4-compare G4_COMPARE_MODE=system              # C0/C4, S1–S4
+make g4-demo METHOD=mpc                            # MPC; METHOD=ppo — PPO
 make test PKG=capstone_control                     # C++-тесты, golden
 bash scripts/g4/reproduce_g4_ppo.sh RELEASE-TAG    # пересчёт оценки и сверка с results/
 ```
+
+
+Полная команда `make g4-compare` выполняет обе стадии. Матрица использует существующие checkpoint и CSV в `data/g4/eval`, не переобучает и не экспортирует веса. Анализ использует только 42 ожидаемых файла; старые CSV остаются нетронутыми. Системная серия сохраняется в `docs/g4_results/results/g4-compare/` (локальная папка `results/`, игнорируемая Git). Для нового независимого прогона задайте `G4_COMPARE_OUT`. Для короткой проверки: `make g4-compare G4_COMPARE_MODE=system G4_COMPARE_ARGS='--episodes s1-original-01' G4_COMPARE_OUT=results/g4-smoke`.
+
+C0/C4 сравнивает выполнение миссий при одинаковых настройках остальных групп. `g4-demo` также запускает полную систему с выбранным G4; это не изолированный FollowPath runner. Для последнего см. результаты `docs/G4_WEBOTS_RESULTS.md`.
+
+PPO Recovery — опциональная runtime-надстройка, выключена по умолчанию.
+`make g4-demo METHOD=ppo PPO_RECOVERY=1` включает её; `PPO_RECOVERY=0` запускает чистую PPO.
+Флаг также поддерживается системной частью `g4-compare`, `system-demo` и `system-eval`; на MPC и offline-матрицу он не влияет.
+Для сравнения с Recovery задайте отдельный `G4_COMPARE_OUT`: режим записывается в `series.json`, смешивать серии нельзя.
+
+Отчёты: `docs/G4_PPO_MATRIX_RESULTS.md`, `docs/G4_FAULT_INJECTION_RESULTS.md`, `docs/G4_WEBOTS_RESULTS.md`.
+
+Общесистемные команды: `make system-eval G1_MODEL=/path/to/model.txt` (560 эпизодов, C0–C6) и `make system-demo SYSTEM_PROFILE=C0` (Webots, `SCENARIO=S1` по умолчанию). Для профилей C1/C6 требуется G1_MODEL. Перед системными испытаниями нужен собранный ROS workspace.

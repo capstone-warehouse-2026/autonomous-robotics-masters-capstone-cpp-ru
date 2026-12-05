@@ -56,6 +56,11 @@ else
   exit 2
 fi
 
+ppo_recovery=${PPO_RECOVERY:-0}
+case "$ppo_recovery" in
+  0) recovery_arg=false ;; 1) recovery_arg=true ;;
+  *) echo "PPO_RECOVERY должен быть 0 или 1." >&2; exit 2 ;;
+esac
 profile=${CONFIG:-C0}
 case "$profile" in C0|C1|C2|C3|C4|C5|C6) ;; *) echo "Неизвестный профиль: $profile" >&2; exit 2;; esac
 # RVIZ=0: graphical run without the RViz window. It only displays topics but takes
@@ -317,6 +322,7 @@ fi
 # Expand ROS launch variables inside the dev container.
 # shellcheck disable=SC2016
 "${compose[@]}" run --rm --no-deps --name "$autonomy" -v "$out:/episode" "${model_args[@]}" \
+  -e "S1_PPO_RECOVERY=$recovery_arg" \
   -e "S1_PROFILE=$profile" -e "S1_MANIFEST=$manifest" -e "S1_MAP=$map" \
   -e "S1_PHYSICAL_EVIDENCE=${S1_PHYSICAL_EVIDENCE:-0}" dev bash -c '
   set -e
@@ -339,5 +345,5 @@ fi
   exec ros2 launch /workspace/ros2_ws/src/capstone_bringup/launch/autonomy.launch.py \
     "profile:=$S1_PROFILE" "manifest:=$S1_MANIFEST" "map_yaml:=$S1_MAP" \
     "${model_arg[@]}" "${performance_args[@]}" \
-    event_log:=/episode/events.csv
+    "ppo_recovery_enabled:=$S1_PPO_RECOVERY" event_log:=/episode/events.csv
 ' 2>&1 | tee "$out/autonomy.log"

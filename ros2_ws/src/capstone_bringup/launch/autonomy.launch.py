@@ -40,6 +40,8 @@ def launch_components(context):
         Node(package='capstone_control', executable='control_node',
              parameters=[{'use_sim_time': True, 'method': methods[3],
                           'model_path': ParameterValue(LaunchConfiguration('control_model'), value_type=str),
+                          'ppo_recovery_enabled': ParameterValue(
+                              LaunchConfiguration('ppo_recovery_enabled'), value_type=bool),
                           'performance_output': ParameterValue(
                               LaunchConfiguration('control_performance_output'), value_type=str)}],
              output='screen'),
@@ -71,6 +73,8 @@ def generate_launch_description():
         DeclareLaunchArgument('safety_scan_topic', default_value='/sensors/scan'),
         DeclareLaunchArgument('safety_command_topic', default_value='/control/cmd_vel_raw'),
         DeclareLaunchArgument('mission_autostart', default_value='true'),
+        DeclareLaunchArgument('ppo_recovery_enabled', default_value='false',
+                              choices=['true', 'false']),
         DeclareLaunchArgument('localization_performance_output', default_value=''),
         DeclareLaunchArgument('control_performance_output', default_value=''),
         DeclareLaunchArgument('map_yaml', default_value=os.path.join(
