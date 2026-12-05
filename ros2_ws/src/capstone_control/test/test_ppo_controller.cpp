@@ -95,4 +95,37 @@ TEST(PpoControllerTest, CommandWithinTheBoxesAndNoneWithoutPath) {
   EXPECT_FALSE(controller.compute(in).has_value());
 }
 
+// Test-only models have the same tensor contract as the trained policy, but
+// return a non-finite action regardless of the observation. Verify the raw
+// output first so a different inference error cannot make the test pass.
+void expect_invalid_output_rejected(const std::string &filename, bool nan_output) {
+  auto policy = std::make_shared<PpoPolicy>(kPackage + "/test/data/" + filename);
+  PpoController controller(policy);
+  Path path{{0.0, 0.0, 0.0}, {3.0, 0.0, 0.0}};
+  PathTracker tracker(path, 1.5);
+  ControlInput in;
+  in.pose = Pose2D{0.0, 0.0, 0.0};
+  tracker.update(in.pose);
+  in.path = &tracker;
+  in.velocity = Command{0.3, 0.1};
+  const auto action = policy->run(ppo::build_observation(in));
+  if (nan_output) {
+    ASSERT_TRUE(std::isnan(action[0]));
+    ASSERT_EQ(action[1], 0.0f);
+  } else {
+    ASSERT_EQ(action[0], 0.0f);
+    ASSERT_TRUE(std::isinf(action[1]));
+    ASSERT_GT(action[1], 0.0f);
+  }
+  EXPECT_FALSE(controller.compute(in).has_value());
+}
+
+TEST(PpoControllerTest, RejectsNaNOutput) {
+  expect_invalid_output_rejected("ppo_nan_output.onnx", true);
+}
+
+TEST(PpoControllerTest, RejectsInfiniteOutput) {
+  expect_invalid_output_rejected("ppo_inf_output.onnx", false);
+}
+
 }  // namespace
