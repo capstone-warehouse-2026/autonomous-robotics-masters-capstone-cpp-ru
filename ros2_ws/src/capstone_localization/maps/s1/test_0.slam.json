@@ -1,0 +1,22 @@
+{
+  "layout_id": "test_0",
+  "source": "SLAM Toolbox /map, Webots R2025a, ROS 2 Jazzy, manually driven survey",
+  "capture_session": "slam-test_0.DH5gen",
+  "world_sha256": "3d84f3f6e03b324429e8f239af808274663bae7b0fefd5028a8c82e0059b61aa",
+  "slam_params_sha256": "51f9c0dfa5ead3f91273d2afd5ef3fd2fb959620cc67b6a10d7fb3d8a64ecac4",
+  "map_sha256": "2b5b03a33fcb2e010986c164256d2234e73450538d224b4f252fa2eba7b74c8f",
+  "occupancy_sha256": "bd29349d8b0bc7fb66ff6e2ef7478ff504fcd03746f2a00af20bcfac93f60eea",
+  "spawn_world_xy_yaw": [
+    -7.3,
+    1.2,
+    0.0
+  ],
+  "dimensions_cells": [
+    404,
+    434
+  ],
+  "free_cells": 139327,
+  "unknown_cells": 29422,
+  "occupied_cells": 6587,
+  "s1_station_row_min_clearance_to_occupied_or_unknown_cell_center_m": 0.66
+}

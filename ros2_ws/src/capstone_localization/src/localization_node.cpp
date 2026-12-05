@@ -284,6 +284,10 @@ struct LocalizationNode::Impl {
         value("clock_resets", std::to_string(clock_resets));
         value("accepted_scans", std::to_string(accepted_scans));
         value("fallback_scans", std::to_string(fallback_scans));
+        diagnostic_msgs::msg::KeyValue method;
+        method.key = "method";
+        method.value = node.method();
+        s.values.push_back(method);
         a.status.push_back(s);
         diagnostics->publish(a);
     }

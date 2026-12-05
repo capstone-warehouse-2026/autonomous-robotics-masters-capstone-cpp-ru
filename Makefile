@@ -53,6 +53,8 @@ test: build ## Собрать код и запустить тесты
 		&& colcon test-result --verbose $(TEST_RESULT_ARGS)'
 	$(if $(PKG),,$(DEV_RUN) 'python3 -m unittest discover -s /workspace/ml/perception')
 	$(if $(PKG),,$(DEV_RUN) 'python3 -m unittest discover -s /workspace/ml/mission')
+	$(if $(PKG),,$(DEV_RUN) 'python3 -m unittest discover -s /workspace/tests -p "test_s3_s4*.py"')
+	$(if $(PKG),,$(DEV_RUN) 'python3 -m unittest discover -s /workspace/tests -p "test_status_overlay*.py"')
 
 shell: dev-image ## Открыть терминал в контейнере разработки (ros2, colcon)
 	$(COMPOSE) run --rm dev bash
@@ -286,7 +288,7 @@ g2-classic g2-learned: dev-image
 FLEET_REGISTRY ?= ghcr.io/capstone-warehouse-2026/autonomous-robotics-masters-capstone-cpp-ru-fleet
 FLEET_DEMO_ARGS = --world warehouse-tiago --method cbs --dispatcher hungarian \
   --manifest ros2_ws/src/capstone_fleet_runtime/scenarios/warehouse_yellow.yaml \
-  --require-conflict --gui --dashboard --dashboard-port 8766 --input-timeout 10 $(FLEET_ARGS)
+  --interactive --gui --rviz --dashboard --dashboard-port 8766 --input-timeout 10 $(FLEET_ARGS)
 
 .PHONY: fleet-demo fleet-demo-build
 fleet-demo: dirs ## Запустить демонстрацию G5 из готового образа GitHub
@@ -295,3 +297,47 @@ fleet-demo: dirs ## Запустить демонстрацию G5 из гото
 
 fleet-demo-build: dirs ## Собрать образ локально и запустить демонстрацию G5
 	@scripts/gui.sh fleet $(FLEET_DEMO_ARGS)
+
+.PHONY: scenario-s1
+scenario-s1: ## Запустить разработческий S1 (один TIAGo, C0, headless)
+	bash scripts/run_s1.sh
+
+.PHONY: scenario-s1-gui
+scenario-s1-gui: ## Запустить S1 в C0 и открыть Webots и RViz
+	bash scripts/gui.sh scenario-s1
+
+.PHONY: sim-edit
+sim-edit: ## Открыть исходный мир Webots для редактирования (SIM_WORLD=warehouse.wbt)
+	bash scripts/gui.sh sim-edit
+
+.PHONY: s1-slam-manual
+s1-slam-manual: ## Графическое построение карты S1 с ручным управлением TIAGo
+	MAPPING_CONTROL=manual bash scripts/gui.sh mapping-s1
+
+.PHONY: scenario-s1-series-gui
+scenario-s1-series-gui: ## Последовательно запустить 20 эпизодов S1 в C0–C6 с Webots и RViz
+	python3 scripts/run_s1_series.py --out results/s1-series
+
+.PHONY: scenario-s2-gui
+scenario-s2-gui: ## Графический разработческий S2 на второй сцене
+	SCENARIO=S2 bash scripts/gui.sh scenario-s1
+
+.PHONY: scenario-s1-s2-series-gui
+scenario-s1-s2-series-gui: ## Запустить полный графический набор S1/S2 в C0–C6 и обновлять отчёт
+	python3 scripts/run_s1_series.py --families S1 S2 --out results/s1-s2-series
+
+.PHONY: scenario-s3-gui
+scenario-s3-gui: ## Графический S3: проход закрывается после начала движения (SCENE=1|2, EPISODE=s3-…)
+	SCENARIO=S3 bash scripts/gui.sh scenario-s1
+
+.PHONY: scenario-s4-gui
+scenario-s4-gui: ## Графический S4: проскальзывание колёс или шум/пропуски глубины (SCENE=1|2, EPISODE=s4-…)
+	SCENARIO=S4 bash scripts/gui.sh scenario-s1
+
+.PHONY: scenario-s3-s4-check
+scenario-s3-s4-check: ## Проверить, что эпизоды S3/S4 воспроизводятся генератором и перекрытие S3 даёт объезд
+	python3 scripts/prepare_s3_s4.py --check
+
+.PHONY: scenario-all-series-gui
+scenario-all-series-gui: ## Полная серия 7 × 4 × 20 = 560 прогонов S1–S4 в C0–C6 с отчётом
+	python3 scripts/run_s1_series.py --families S1 S2 S3 S4 --out results/s1-s4-series

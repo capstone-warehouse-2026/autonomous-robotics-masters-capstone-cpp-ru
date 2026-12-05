@@ -30,6 +30,8 @@ if(BUILD_TESTING)
   target_include_directories(test_diff_drive_kinematics PRIVATE include)
   ament_add_gtest(test_simulation_pacer test/test_simulation_pacer.cpp)
   target_include_directories(test_simulation_pacer PRIVATE include)
+  ament_add_gtest(test_motion_disturbance test/test_motion_disturbance.cpp)
+  target_include_directories(test_motion_disturbance PRIVATE include)
 endif()
 
 ament_export_libraries(${PROJECT_NAME})

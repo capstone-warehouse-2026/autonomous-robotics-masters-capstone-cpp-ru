@@ -95,6 +95,12 @@ class NavigationClient {
   Clock::time_point stage_started_{};
   Clock::time_point odom_received_at_{};
   Clock::time_point stop_started_{};
+  // navigation_timeout и stop_timeout считаются по времени узла (/clock при use_sim_time),
+  // чтобы бюджет миссии не зависел от real-time factor симулятора.
+  double stage_started_sim_{0.0};
+  double stop_started_sim_{0.0};
+  // Последний момент (steady), когда время узла росло: страховка от замёрзших /clock.
+  Clock::time_point clock_progress_at_{Clock::now()};
   double distance_to_goal_{0.0};
 };
 

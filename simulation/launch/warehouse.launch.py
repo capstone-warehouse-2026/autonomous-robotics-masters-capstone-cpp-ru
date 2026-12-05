@@ -80,10 +80,43 @@ def generate_launch_description():
         ],
         respawn=False,
     )
+    actions = []
+    # Scenario supervisors: S2 moves a crossing box, S3 closes a passage.
+    for flag, robot, label in (('S2_CROSSING', 's2_crossing', 'S2'),
+                               ('S3_BLOCKAGE', 's3_blockage', 'S3')):
+        if os.environ.get(flag) != '1':
+            continue
+        controller = launch.actions.ExecuteProcess(
+            cmd=[os.path.join(os.environ['WEBOTS_HOME'], 'webots-controller'),
+                 f'--robot-name={robot}',
+                 f'/opt/capstone/simulation/controllers/{robot}/{robot}.py'],
+            output='screen',
+            name=f'{robot}_controller',
+        )
+        actions.extend([
+            launch.actions.RegisterEventHandler(
+                launch.event_handlers.OnProcessExit(
+                    target_action=controller,
+                    on_exit=lambda event, context, label=label: None if context.is_shutdown else
+                    _fail(f'{label} controller exited with code {event.returncode}'),
+                )
+            ),
+            controller,
+        ])
+    if os.environ.get('CAPSTONE_OVERLAY') == '1':
+        # Per-group status lines over the 3D view. Display only: if it exits, the simulation goes on.
+        actions.append(launch.actions.ExecuteProcess(
+            cmd=[os.path.join(os.environ['WEBOTS_HOME'], 'webots-controller'),
+                 '--robot-name=status_overlay',
+                 '/opt/capstone/simulation/controllers/status_overlay/status_overlay.py'],
+            output='screen',
+            name='status_overlay_controller',
+        ))
     return launch.LaunchDescription([
         webots,
         webots._supervisor,
         robot_driver,
+        *actions,
         launch.actions.RegisterEventHandler(
             launch.event_handlers.OnProcessIO(
                 target_action=webots, on_stdout=_on_webots_output, on_stderr=_on_webots_output)

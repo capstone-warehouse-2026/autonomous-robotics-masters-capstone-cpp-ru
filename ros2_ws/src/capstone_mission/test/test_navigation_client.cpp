@@ -95,7 +95,7 @@ class NavigationTest : public ::testing::Test {
 
   void publish_and_finish() {
     if (sim_clock_) {
-      if (!freeze_) sim_time_ += 0.01;
+      if (!freeze_) sim_time_ += sim_step_;
       rosgraph_msgs::msg::Clock clock;
       clock.clock = rclcpp::Time(static_cast<int64_t>(sim_time_ * 1e9));
       clock_pub_->publish(clock);
@@ -241,7 +241,7 @@ class NavigationTest : public ::testing::Test {
   std::string scenario_path_, mission_status_, episode_id_;
   int delivered_{0}, reject_first_{0}, fail_follow_number_{-1};
   bool sim_clock_{false}, freeze_{false};
-  double sim_time_{10.0}, input_lead_{0.0}, mission_clock_timeout_{0.2};
+  double sim_time_{10.0}, sim_step_{0.01}, input_lead_{0.0}, mission_clock_timeout_{0.2};
   bool publish_safety_inputs_{false};
   rclcpp::Publisher<geometry_msgs::msg::PoseWithCovarianceStamped>::SharedPtr pose_pub_;
   rclcpp::Publisher<rosgraph_msgs::msg::Clock>::SharedPtr clock_pub_;
@@ -338,6 +338,45 @@ TEST_F(NavigationTest, AcceptedCancelWithoutResultIsFault) {
 TEST_F(NavigationTest, SuccessWhileStillMovingIsFault) {
   moving_ = true;
   start();
+  ASSERT_TRUE(until([this] { return client_->state() == Client::State::Failed; }));
+  EXPECT_EQ(client_->reason(), "failure_to_stop");
+  EXPECT_FALSE(client_->safe_to_retry());
+}
+
+// Симулятор медленнее реального времени (RTF 0.1): бюджет навигации считается по /clock.
+TEST_F(NavigationTest, NavigationTimeoutFollowsSimulationTime) {
+  enable_client_simulation_time();
+  sim_step_ = 0.001;
+  hold_follow_ = true;
+  start();
+  ASSERT_TRUE(until([this] { return client_->state() == Client::State::Following; }));
+  spin_for(1500ms);  // 1.5 с реального времени, ~0.15 с симуляции при navigation_timeout 1.0.
+  EXPECT_EQ(client_->state(), Client::State::Following);
+  EXPECT_EQ(cancel_count_, 0);
+  sim_step_ = 0.1;
+  ASSERT_TRUE(until([this] { return client_->state() != Client::State::Following; }));
+  EXPECT_EQ(client_->reason(), "navigation_timeout");
+}
+
+TEST_F(NavigationTest, StopTimeoutFollowsSimulationTime) {
+  enable_client_simulation_time();
+  sim_step_ = 0.001;
+  moving_ = true;
+  start();
+  ASSERT_TRUE(until([this] { return client_->state() == Client::State::Stopping; }));
+  spin_for(900ms);  // stop_timeout 0.5 с симуляции ещё не истёк.
+  EXPECT_EQ(client_->state(), Client::State::Stopping);
+  sim_step_ = 0.1;
+  ASSERT_TRUE(until([this] { return client_->state() == Client::State::Failed; }));
+  EXPECT_EQ(client_->reason(), "failure_to_stop");
+}
+
+TEST_F(NavigationTest, FrozenClockStillEndsStop) {
+  enable_client_simulation_time();
+  moving_ = true;
+  start();
+  ASSERT_TRUE(until([this] { return client_->state() == Client::State::Stopping; }));
+  freeze_ = true;
   ASSERT_TRUE(until([this] { return client_->state() == Client::State::Failed; }));
   EXPECT_EQ(client_->reason(), "failure_to_stop");
   EXPECT_FALSE(client_->safe_to_retry());

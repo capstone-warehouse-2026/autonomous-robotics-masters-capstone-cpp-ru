@@ -1,7 +1,9 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -14,6 +16,7 @@
 #include <webots_ros2_driver/PluginInterface.hpp>
 #include <webots_ros2_driver/WebotsNode.hpp>
 
+#include "capstone_sim_rgbd/depth_degradation.hpp"
 #include "capstone_sim_rgbd/rgbd_image.hpp"
 
 namespace capstone_sim_rgbd {
@@ -40,6 +43,9 @@ class RgbdCamera : public webots_ros2_driver::PluginInterface {
   double period_ = 0.1;                    // s
   double next_publish_ = 0.0;              // simulation time, s
   std::vector<float> registered_;
+  std::optional<DepthDegradation> degradation_;  // S4 only, CAPSTONE_S4_DEPTH
+  std::uint64_t frame_ = 0;
+  bool degradation_logged_ = false;
   sensor_msgs::msg::Image rgb_message_;
   sensor_msgs::msg::Image depth_message_;
   sensor_msgs::msg::CameraInfo info_message_;

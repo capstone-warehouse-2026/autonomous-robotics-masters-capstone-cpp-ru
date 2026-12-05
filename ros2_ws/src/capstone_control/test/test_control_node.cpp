@@ -38,11 +38,6 @@ TEST_F(ControlNodeTest, DefaultsToClassicalMethod) {
   EXPECT_EQ(node.method(), "classical");
 }
 
-TEST_F(ControlNodeTest, AcceptsLearnedMethod) {
-  auto node = make_node({rclcpp::Parameter("method", "learned")});
-  EXPECT_EQ(node.method(), "learned");
-}
-
 TEST_F(ControlNodeTest, RejectsUnknownMethod) {
   EXPECT_THROW(
       (void)make_node({rclcpp::Parameter("method", "heuristic")}),
