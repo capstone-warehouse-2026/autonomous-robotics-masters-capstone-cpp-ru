@@ -24,11 +24,14 @@ struct LocalGrid {
 // Projects the label image of either method into the local window around the robot, the same way for
 // both methods. Every labelled pixel with a finite depth becomes a 3D point; the cell it falls into
 // collects a free or an obstacle vote. A cell is an obstacle with at least min_obstacle_points obstacle
-// votes, otherwise free with at least min_free_points free votes, otherwise unknown. The grid is not
+// votes that are also at least min_obstacle_share of all its votes, otherwise free with at least
+// min_free_points free votes, otherwise unknown. The share keeps depth noise on the floor (a few
+// out-of-floor points among many floor points) out of the grid; a real obstacle fills its cells. The grid is not
 // inflated: G3/G4 add the robot footprint.
 class GridBuilder {
  public:
-  GridBuilder(double resolution, double size, int pixel_stride, int min_free_points, int min_obstacle_points);
+  GridBuilder(double resolution, double size, int pixel_stride, int min_free_points, int min_obstacle_points,
+              double min_obstacle_share = 0.0);
 
   // target_from_camera: camera_optical_frame in the grid frame; robot_x/robot_y: base_link origin in it.
   // The window is centred on the robot and its origin is a multiple of the resolution, so cells of
@@ -42,6 +45,7 @@ class GridBuilder {
   int pixel_stride_;
   int min_free_points_;
   int min_obstacle_points_;
+  double min_obstacle_share_;
 };
 
 }  // namespace capstone_perception

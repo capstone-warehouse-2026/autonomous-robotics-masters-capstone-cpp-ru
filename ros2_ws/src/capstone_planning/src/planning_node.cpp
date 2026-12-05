@@ -102,6 +102,8 @@ PlanningNode::PlanningNode(const rclcpp::NodeOptions &options)
   cost_params_.validate();
   planning_timeout_ = declare_parameter<double>("planning_timeout", planning_timeout_);
   max_obstacles_age_ = declare_parameter<double>("max_obstacles_age", max_obstacles_age_);
+  obstacle_memory_ = declare_parameter<double>("obstacle_memory", obstacle_memory_);
+  if (!(obstacle_memory_ >= 0.0)) throw std::invalid_argument("obstacle_memory must be >= 0");
   max_pose_age_ = declare_parameter<double>("max_pose_age", max_pose_age_);
   tf_timeout_ = declare_parameter<double>("tf_timeout", tf_timeout_);
   start_escape_radius_ = declare_parameter<double>("start_escape_radius", start_escape_radius_);
@@ -215,6 +217,12 @@ void PlanningNode::on_obstacles(const nav_msgs::msg::OccupancyGrid::SharedPtr me
     std::shared_ptr<const Grid> static_map;
     {
       std::lock_guard<std::mutex> lock(inputs_mutex_);
+      if (local_grid_ && obstacle_memory_ > 0.0) recent_grids_.push_back(local_grid_);
+      while (!recent_grids_.empty() &&
+             ((local->stamp - recent_grids_.front()->stamp).seconds() > obstacle_memory_ ||
+              recent_grids_.front()->stamp > local->stamp)) {
+        recent_grids_.pop_front();  // too old, or from before a simulation reset
+      }
       local_grid_ = local;
       static_map = static_map_;
     }
@@ -424,10 +432,12 @@ std::shared_ptr<const CostMap> PlanningNode::build_cost_map(std::string &error, 
                                                             bool method_cost) {
   std::shared_ptr<const Grid> static_map;
   std::shared_ptr<const LocalGrid> local;
+  std::deque<std::shared_ptr<const LocalGrid>> recent;
   {
     std::lock_guard<std::mutex> lock(inputs_mutex_);
     static_map = static_map_;
     local = local_grid_;
+    recent = recent_grids_;
   }
   error_code = Result::UNKNOWN;
   if (!static_map) {
@@ -455,7 +465,17 @@ std::shared_ptr<const CostMap> PlanningNode::build_cost_map(std::string &error, 
     return nullptr;
   }
   try {
-    const FusedMap fused = fuse_maps(*static_map, use_local ? &local->grid : nullptr, map_from_local);
+    FusedMap fused = fuse_maps(*static_map, use_local ? &local->grid : nullptr, map_from_local);
+    if (use_local) {
+      for (const auto &older : recent) {
+        Pose2D map_from_older;
+        std::string ignored;
+        if ((local->stamp - older->stamp).seconds() <= obstacle_memory_ &&
+            local_transform(*older, map_from_older, ignored)) {
+          add_recent_obstacles(fused, *static_map, older->grid, map_from_older);
+        }
+      }
+    }
     if (method_cost && method_ == "learned") {
       if (auto learned = learned_cost_map(fused)) return learned;
     }

@@ -1,6 +1,9 @@
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdint>
 #include <limits>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -10,6 +13,7 @@
 #include <rclcpp/rclcpp.hpp>
 
 #include "capstone_perception/geometric_classifier.hpp"
+#include "capstone_perception/grid_builder.hpp"
 
 namespace {
 
@@ -321,5 +325,97 @@ TEST_F(GeometricClassifierTest, RejectsInvalidParameters) {
   auto bad_ransac = node({rclcpp::Parameter("classical.ransac.stride", 0)});
   EXPECT_THROW(GeometricClassifier classifier(*bad_ransac), std::invalid_argument);
 }
+
+
+// S4 depth disturbance of the simulator (capstone_sim_rgbd/depth_degradation.hpp, scripts/prepare_s3_s4.py):
+// Gaussian noise sigma = 0.01 m + 2 % of the depth, 5 % of the pixels lost. Holes are left out.
+void degrade_depth(RgbdFrame &frame, std::uint32_t seed) {
+  std::mt19937 rng(seed);
+  std::normal_distribution<float> gauss(0.0F, 1.0F);
+  std::uniform_real_distribution<float> unit(0.0F, 1.0F);
+  for (int v = 0; v < frame.depth.rows; ++v) {
+    for (int u = 0; u < frame.depth.cols; ++u) {
+      float &d = frame.depth.at<float>(v, u);
+      if (!std::isfinite(d)) continue;
+      if (unit(rng) < 0.05F) {
+        d = std::numeric_limits<float>::quiet_NaN();
+        continue;
+      }
+      d += (0.01F + 0.02F * d) * gauss(rng);
+    }
+  }
+}
+
+// Obstacle cells of the perception grid (parameters of config/perception.yaml) in the window
+// x in [x_min, x_max], |y| <= half_width of base_link.
+int obstacle_cells(const cv::Mat &labels, const RgbdFrame &frame, double x_min, double x_max, double half_width) {
+  // config/perception.yaml
+  const capstone_perception::GridBuilder builder(0.05, 10.0, 2, 1, 2, 0.67);
+  const auto grid = builder.build(labels, frame, frame.base_from_camera, 0.0, 0.0);
+  int count = 0;
+  for (int y = 0; y < grid.height; ++y) {
+    for (int x = 0; x < grid.width; ++x) {
+      const double cx = grid.origin_x + (x + 0.5) * grid.resolution;
+      const double cy = grid.origin_y + (y + 0.5) * grid.resolution;
+      if (cx >= x_min && cx <= x_max && std::fabs(cy) <= half_width &&
+          grid.data[static_cast<std::size_t>(y) * grid.width + x] == 100) {
+        ++count;
+      }
+    }
+  }
+  return count;
+}
+
+// S4 regression: on an empty floor the S4 depth noise must not paint obstacles in front of the robot,
+// otherwise G3 reports the goal station blocked (s4-test_0-06 and s4-test_0-07, "goal blocked").
+// With one vote per cell this floor gave 200-370 obstacle cells per frame. Far away the noise is larger
+// (sigma 7-9 cm at 3-4 m) and a few cells remain; near the robot there must be none or almost none.
+TEST_F(GeometricClassifierTest, NoisyEmptyFloorGivesAlmostNoObstacleCells) {
+  auto n = node();
+  GeometricClassifier classifier(*n);
+  int near = 0, far = 0;
+  for (std::uint32_t seed = 1; seed <= 5; ++seed) {
+    auto frame = render(0.0);
+    degrade_depth(frame, seed);
+    const cv::Mat labels = classifier.classify(frame);
+    near += obstacle_cells(labels, frame, 0.8, 2.4, 1.0);
+    far += obstacle_cells(labels, frame, 2.4, 4.0, 1.0);
+  }
+  std::printf("5 noisy frames: %d obstacle cells at 0.8-2.4 m, %d at 2.4-4 m\n", near, far);
+  EXPECT_LE(near, 2);
+  EXPECT_LE(far, 25);
+}
+
+// Without the share rule (one obstacle vote wins) the same noise fills the floor with obstacles.
+TEST_F(GeometricClassifierTest, NoisyFloorFillsTheGridWithoutTheShareRule) {
+  auto n = node();
+  GeometricClassifier classifier(*n);
+  auto frame = render(0.0);
+  degrade_depth(frame, 1);
+  const capstone_perception::GridBuilder one_vote(0.05, 10.0, 2, 1, 1, 0.0);
+  const auto grid = one_vote.build(classifier.classify(frame), frame, frame.base_from_camera, 0.0, 0.0);
+  EXPECT_GT(std::count(grid.data.begin(), grid.data.end(), 100), 100);
+}
+
+// A rack upright (8 x 8 cm, 1 m high) 2.5 m ahead stays in the grid, without and with noise.
+TEST_F(GeometricClassifierTest, ThinUprightStaysInTheGrid) {
+  auto n = node();
+  GeometricClassifier classifier(*n);
+  auto clean = render(0.0, {{2.5, 2.58, -0.04, 0.04, 1.0}});
+  EXPECT_GE(obstacle_cells(classifier.classify(clean), clean, 2.45, 2.65, 0.1), 1);
+  auto noisy = render(0.0, {{2.5, 2.58, -0.04, 0.04, 1.0}});
+  degrade_depth(noisy, 3);
+  EXPECT_GE(obstacle_cells(classifier.classify(noisy), noisy, 2.45, 2.65, 0.1), 1);
+}
+
+// The same noise must not hide a real obstacle: a 30 x 30 x 30 cm box 2 m ahead stays in the grid.
+TEST_F(GeometricClassifierTest, NoisyBoxStaysAnObstacle) {
+  auto n = node();
+  GeometricClassifier classifier(*n);
+  auto frame = render(0.0, {{2.0, 2.3, -0.15, 0.15, 0.30}});
+  degrade_depth(frame, 7);
+  EXPECT_GE(obstacle_cells(classifier.classify(frame), frame, 1.9, 2.4, 0.2), 4);
+}
+
 
 }  // namespace

@@ -14,6 +14,9 @@ namespace {
 // Препятствие появляется на карте по частям (s3-test_0-02 C2: путь перекрыт 5 раз за 7 с, робот
 // в 3 м от барьера), поэтому предел не 3, а 10; эпизод всё равно ограничен 300 с.
 constexpr int kMaxBlockedReplans = 10;
+// Нет пути (обычно шум в карте у цели): ограниченное ожидание и новый запрос.
+constexpr int kMaxNoPathWaits = 8;
+constexpr double kNoPathWaitSim = 2.0;
 
 // Все листья используют один неблокирующий механизм; состояние миссии хранится в узле.
 class MissionAction : public BT::StatefulActionNode {
@@ -224,7 +227,7 @@ void MissionNode::reset_episode(bool activate) {
   last_clock_ = epoch_;
   clock_seen_ = !get_parameter("use_sim_time").as_bool() || epoch_ > 0.0;
   last_clock_progress_ = episode_started_ = Clock::now();
-  attempts_ = navigation_failures_ = fallback_count_ = blocked_replans_ = 0;
+  attempts_ = navigation_failures_ = fallback_count_ = blocked_replans_ = no_path_waits_ = 0;
   blocked_path_.disarm();
   wait_until_ = retry_at_ = 0.0;
   service_started_ = reset_after_cancel_ = false;
@@ -427,6 +430,7 @@ BT::NodeStatus MissionNode::select_job() {
   queue_.mark_active(active_job_);
   attempts_ = 0;
   blocked_replans_ = 0;
+  no_path_waits_ = 0;
   record_event("selected");
   return BT::NodeStatus::SUCCESS;
 }
@@ -458,6 +462,7 @@ BT::NodeStatus MissionNode::navigate(bool pickup) {
     blocked_path_.disarm();
     attempts_ = 0;
     blocked_replans_ = 0;
+    no_path_waits_ = 0;
     service_started_ = false;
     return BT::NodeStatus::SUCCESS;
   }
@@ -472,6 +477,15 @@ BT::NodeStatus MissionNode::navigate(bool pickup) {
     record_event("recovery", reason, target);
     navigation_->clear();
     retry_at_ = episode_time();
+    return BT::NodeStatus::RUNNING;
+  }
+  if (reason == "planning_failed" && navigation_->safe_to_retry() &&
+      no_path_waits_ < kMaxNoPathWaits) {
+    ++no_path_waits_;
+    --attempts_;
+    record_event("recovery", reason, target);
+    navigation_->clear();
+    retry_at_ = episode_time() + kNoPathWaitSim;
     return BT::NodeStatus::RUNNING;
   }
   ++navigation_failures_;

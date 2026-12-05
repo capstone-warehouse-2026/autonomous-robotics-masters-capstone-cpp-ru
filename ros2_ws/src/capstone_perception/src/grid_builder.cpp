@@ -8,14 +8,18 @@
 namespace capstone_perception {
 
 GridBuilder::GridBuilder(double resolution, double size, int pixel_stride, int min_free_points,
-                         int min_obstacle_points)
+                         int min_obstacle_points, double min_obstacle_share)
     : resolution_(resolution),
       cells_(static_cast<int>(std::lround(size / resolution))),
       pixel_stride_(pixel_stride),
       min_free_points_(min_free_points),
-      min_obstacle_points_(min_obstacle_points) {
+      min_obstacle_points_(min_obstacle_points),
+      min_obstacle_share_(min_obstacle_share) {
   if (!(resolution > 0.0) || cells_ <= 0 || pixel_stride < 1 || min_free_points < 1 || min_obstacle_points < 1) {
     throw std::invalid_argument("GridBuilder: resolution, size, stride and vote thresholds must be positive");
+  }
+  if (!(min_obstacle_share >= 0.0 && min_obstacle_share <= 1.0)) {
+    throw std::invalid_argument("GridBuilder: min_obstacle_share must be in [0, 1]");
   }
 }
 
@@ -59,7 +63,8 @@ LocalGrid GridBuilder::build(const cv::Mat &labels, const RgbdFrame &frame,
 
   grid.data.assign(count, -1);
   for (std::size_t cell = 0; cell < count; ++cell) {
-    if (obstacle_votes[cell] >= min_obstacle_points_) {
+    const int votes = obstacle_votes[cell] + free_votes[cell];
+    if (obstacle_votes[cell] >= min_obstacle_points_ && obstacle_votes[cell] >= min_obstacle_share_ * votes) {
       grid.data[cell] = 100;
     } else if (free_votes[cell] >= min_free_points_) {
       grid.data[cell] = 0;

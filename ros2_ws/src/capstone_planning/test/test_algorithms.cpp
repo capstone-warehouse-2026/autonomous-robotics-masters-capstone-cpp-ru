@@ -106,6 +106,24 @@ TEST(MapFusion, NoMemoryBetweenUpdates) {
   EXPECT_EQ(fuse_maps(map, &local, {}).grid.data[map.index(5, 5)], kFree);
 }
 
+TEST(MapFusion, RecentObstaclesAreAddedButNotTheirFreeCells) {
+  // A learned perception sees the obstacle in one frame and misses it in the next one.
+  Grid map = make_grid(4.0, 4.0, 0.1, kUnknown);
+  Grid seen = make_grid(4.0, 4.0, 0.1, kFree);
+  seen.data[seen.index(5, 5)] = kOccupied;
+  Grid missed = make_grid(4.0, 4.0, 0.1, kFree);
+  FusedMap fused = fuse_maps(map, &missed, {});
+  ASSERT_EQ(fused.grid.data[map.index(5, 5)], kFree);
+  add_recent_obstacles(fused, map, seen, {});
+  EXPECT_EQ(fused.grid.data[map.index(5, 5)], kOccupied);
+  EXPECT_EQ(fused.observed_obstacle[map.index(5, 5)], 1);
+  // Free cells of the older grid do not clear anything.
+  Grid older_free = make_grid(4.0, 4.0, 0.1, kFree);
+  FusedMap unknown = fuse_maps(map, nullptr, {});
+  add_recent_obstacles(unknown, map, older_free, {});
+  EXPECT_EQ(unknown.grid.data[map.index(1, 1)], kUnknown);
+}
+
 TEST(MapFusion, RejectsInvalidGrid) {
   Grid map = make_grid(1.0, 1.0, 0.1);
   Grid bad = map;

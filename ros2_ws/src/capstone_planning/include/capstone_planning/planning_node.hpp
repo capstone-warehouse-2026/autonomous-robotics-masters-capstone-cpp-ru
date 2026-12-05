@@ -108,6 +108,7 @@ class PlanningNode : public rclcpp::Node {
   CostParams cost_params_;
   double planning_timeout_ = 0.2;   // s, steady clock
   double max_obstacles_age_ = 0.3;  // s, sim time
+  double obstacle_memory_ = 1.5;    // s, sim time; obstacles of older grids kept in the fused map, 0 = off
   double max_pose_age_ = 0.3;       // s, sim time
   double tf_timeout_ = 0.05;        // s
   double start_escape_radius_ = 0.5;
@@ -134,6 +135,7 @@ class PlanningNode : public rclcpp::Node {
   mutable std::mutex inputs_mutex_;
   std::shared_ptr<const Grid> static_map_;
   std::shared_ptr<const LocalGrid> local_grid_;
+  std::deque<std::shared_ptr<const LocalGrid>> recent_grids_;  // older grids, newest last
   std::optional<geometry_msgs::msg::PoseWithCovarianceStamped> pose_;
   std::string last_input_error_;
   ObservationHistory history_;  // observed occupancy frames for the learned cost
