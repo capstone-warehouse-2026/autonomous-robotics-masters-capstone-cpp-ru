@@ -4,7 +4,7 @@ mission:
     autostart: true
     require_safety: true
     congestion_feature: true
-    planning_timeout: 0.2
+    planning_timeout: 0.6
     navigation_timeout: 120.0
     stop_timeout: 2.0
     input_timeout: 10.0
