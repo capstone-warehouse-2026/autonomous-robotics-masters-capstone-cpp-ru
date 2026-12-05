@@ -26,6 +26,8 @@ class NavigationClient {
     double stop_timeout{2.0};
     double stop_confirmation_time{0.2};
     double input_timeout{0.3};
+    // Только для завершённых action при остановке /clock; без настройки — прежний stop_timeout.
+    std::optional<double> stop_frozen_clock_timeout;
   };
   using Event = std::function<void(const std::string &, const std::string &)>;
 

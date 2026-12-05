@@ -84,6 +84,8 @@ void MissionNode::read_parameters() {
   navigation_limits_.planning_timeout = declare_parameter<double>("planning_timeout", 0.2);
   navigation_limits_.navigation_timeout = declare_parameter<double>("navigation_timeout", 120.0);
   navigation_limits_.stop_timeout = declare_parameter<double>("stop_timeout", 2.0);
+  navigation_limits_.stop_frozen_clock_timeout = declare_parameter<double>(
+      "stop_frozen_clock_timeout", navigation_limits_.stop_timeout);
   navigation_limits_.stop_confirmation_time = declare_parameter<double>("stop_confirmation_time", 0.2);
   navigation_limits_.input_timeout = declare_parameter<double>("input_timeout", 0.3);
   if (!std::isfinite(safety_heartbeat_timeout_) || safety_heartbeat_timeout_ <= 0.0 ||

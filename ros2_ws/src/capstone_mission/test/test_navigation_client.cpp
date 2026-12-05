@@ -1,5 +1,6 @@
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <thread>
 #include <fstream>
 #include <filesystem>
@@ -66,15 +67,21 @@ class NavigationTest : public ::testing::Test {
           }
         });
     timer_ = server_->create_wall_timer(10ms, [this] { publish_and_finish(); });
+    executor_.add_node(node_);
+    executor_.add_node(server_);
+    configure_client();
+    ASSERT_TRUE(until([this] { return client_->ready(); }, 2s));
+  }
+
+  void configure_client(std::optional<double> frozen_timeout = std::nullopt) {
     Client::Limits limits;
     limits.planning_timeout = 0.2;
     limits.stop_timeout = 0.5;
     limits.navigation_timeout = 1.0;
+    limits.stop_frozen_clock_timeout = frozen_timeout;
+    client_.reset();
     client_ = std::make_unique<Client>(*node_, limits,
         [](const std::string &, const std::string &) {});
-    executor_.add_node(node_);
-    executor_.add_node(server_);
-    ASSERT_TRUE(until([this] { return client_->ready(); }, 2s));
   }
 
   void TearDown() override {
@@ -380,6 +387,75 @@ TEST_F(NavigationTest, FrozenClockStillEndsStop) {
   ASSERT_TRUE(until([this] { return client_->state() == Client::State::Failed; }));
   EXPECT_EQ(client_->reason(), "failure_to_stop");
   EXPECT_FALSE(client_->safe_to_retry());
+}
+
+TEST_F(NavigationTest, TemporaryFrozenClockAllowsConfirmedStopAndReplan) {
+  configure_client(1.2);
+  enable_client_simulation_time();
+  hold_follow_ = true;
+  moving_ = true;
+  start();
+  ASSERT_TRUE(until([this] { return client_->state() == Client::State::Following && follow_; }));
+  client_->cancel("path_blocked");
+  freeze_ = true;
+  publish_odom_ = false;
+  spin_for(750ms);  // Больше stop_timeout, но меньше stop_frozen_clock_timeout.
+  ASSERT_EQ(client_->state(), Client::State::Stopping);
+  EXPECT_EQ(cancel_count_, 1);
+  EXPECT_FALSE(client_->safe_to_retry());
+  EXPECT_THROW(start(), std::logic_error);
+  freeze_ = false;
+  moving_ = false;
+  publish_odom_ = true;
+  ASSERT_TRUE(until([this] { return client_->state() == Client::State::Failed; }));
+  ASSERT_TRUE(client_->safe_to_retry());
+  EXPECT_EQ(client_->reason(), "path_blocked");
+  hold_follow_ = false;
+  start();
+  ASSERT_TRUE(until([this] { return client_->state() == Client::State::Succeeded; }));
+  EXPECT_EQ(follow_count_, 2);
+}
+
+TEST_F(NavigationTest, ExtendedFrozenClockDeadlineStillFailsWithoutOdometry) {
+  configure_client(1.2);
+  enable_client_simulation_time();
+  moving_ = true;
+  start();
+  ASSERT_TRUE(until([this] { return client_->state() == Client::State::Stopping; }));
+  freeze_ = true;
+  publish_odom_ = false;
+  spin_for(750ms);
+  ASSERT_EQ(client_->state(), Client::State::Stopping);
+  ASSERT_TRUE(until([this] { return client_->state() == Client::State::Failed; }, 2s));
+  EXPECT_EQ(client_->reason(), "failure_to_stop");
+  EXPECT_FALSE(client_->safe_to_retry());
+  EXPECT_THROW(start(), std::logic_error);
+}
+
+TEST_F(NavigationTest, ExtendedFrozenClockDeadlineDoesNotExtendPhysicalStop) {
+  configure_client(1.2);
+  enable_client_simulation_time();
+  moving_ = true;
+  start();
+  ASSERT_TRUE(until([this] { return client_->state() == Client::State::Stopping; }));
+  ASSERT_TRUE(until([this] { return client_->state() == Client::State::Failed; }, 900ms));
+  EXPECT_EQ(client_->reason(), "failure_to_stop");
+  EXPECT_FALSE(client_->safe_to_retry());
+}
+
+TEST_F(NavigationTest, FrozenClockDoesNotExtendUnknownActionDeadline) {
+  configure_client(1.2);
+  enable_client_simulation_time();
+  hold_follow_ = true;
+  ignore_cancel_ = true;
+  start();
+  ASSERT_TRUE(until([this] { return client_->state() == Client::State::Following && follow_; }));
+  client_->cancel("path_blocked");
+  freeze_ = true;
+  ASSERT_TRUE(until([this] { return client_->state() == Client::State::Failed; }, 900ms));
+  EXPECT_EQ(client_->reason(), "action_result_unknown");
+  EXPECT_FALSE(client_->safe_to_retry());
+  EXPECT_THROW(start(), std::logic_error);
 }
 
 TEST_F(NavigationTest, QuietSampleThenLateMotionDoesNotConfirmStop) {
