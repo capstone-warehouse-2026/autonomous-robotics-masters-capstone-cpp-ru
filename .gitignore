@@ -22,6 +22,8 @@ results/*
 !results/g3-release/**
 .DS_Store
 .cache/
+# Local copy of the replay dataset distributed as a release asset.
+/docs/g1_hw1_replay.tar.zst
 simulation/worlds/.*.wbproj
 simulation/integration/.*.wbproj
 simulation/fleet/.*.wbproj

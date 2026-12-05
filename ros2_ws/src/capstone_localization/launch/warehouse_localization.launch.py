@@ -1,4 +1,4 @@
-"""Load the frozen warehouse map and start a selected G1 method in simulation."""
+"""Загрузить зафиксированную карту склада и запустить выбранный метод G1 в симуляции."""
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
@@ -15,7 +15,7 @@ def generate_launch_description():
                               choices=['classical', 'learned'],
                               description='G1 localization method'),
         DeclareLaunchArgument('model_path', default_value='',
-                              description='Absolute path to a frozen G1_MLP_V1 model for learned mode'),
+                              description='G1_MLP_V1 model override; empty uses the packaged covariance MLP'),
         DeclareLaunchArgument('covariance_scale', default_value='1.0',
                               description='Positive fixed covariance scale selected on validation'),
         Node(package='nav2_map_server', executable='map_server', name='map_server',

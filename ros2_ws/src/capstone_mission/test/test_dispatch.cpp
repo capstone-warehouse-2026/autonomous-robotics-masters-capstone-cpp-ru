@@ -137,4 +137,35 @@ TEST(Scenario, EstimatesUseTablesWithoutFutureEvents) {
 TEST(Model, MissingModelIsReported) {
   EXPECT_THROW(cm::DqnModel("/tmp/g5-nonexistent-model.json"), std::exception);
 }
+TEST(BlockedPath, FiresOnceWhenCountGrowsAfterArm) {
+  cm::BlockedPathWatch watch;
+  EXPECT_FALSE(watch.report("2"));  // not armed: only remembered
+  watch.arm();
+  EXPECT_FALSE(watch.report("2"));  // the old path's events
+  EXPECT_TRUE(watch.report("3"));
+  EXPECT_FALSE(watch.report("4"));  // once per arm()
+  watch.arm();
+  EXPECT_TRUE(watch.report("5"));
+}
+TEST(BlockedPath, FirstReportAfterArmIsTheBaseline) {
+  cm::BlockedPathWatch watch;
+  watch.arm();
+  EXPECT_FALSE(watch.report("7"));
+  EXPECT_TRUE(watch.report("8"));
+}
+TEST(BlockedPath, DisarmIgnoresGrowth) {
+  cm::BlockedPathWatch watch;
+  watch.arm();
+  EXPECT_FALSE(watch.report("0"));
+  watch.disarm();
+  EXPECT_FALSE(watch.report("1"));
+}
+TEST(BlockedPath, PlannerRestartAndBadValues) {
+  cm::BlockedPathWatch watch;
+  watch.arm();
+  EXPECT_FALSE(watch.report("5"));
+  EXPECT_FALSE(watch.report("0"));  // planner restarted
+  for (const char *bad : {"", "-1", "x", "1.5", "2 "}) EXPECT_FALSE(watch.report(bad)) << bad;
+  EXPECT_TRUE(watch.report("1"));
+}
 }  // namespace

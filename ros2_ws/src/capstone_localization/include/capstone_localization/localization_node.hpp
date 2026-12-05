@@ -7,8 +7,8 @@
 
 namespace capstone_localization {
 
-// G1 localization: see projects/01_localization.md and docs/INTERFACES.md.
-// The `method` parameter selects the implementation: "classical" or "learned".
+// Локализация G1: см. projects/01_localization.md и docs/INTERFACES.md.
+// Параметр `method` выбирает реализацию: "classical" или "learned".
 class LocalizationNode : public rclcpp::Node {
  public:
   explicit LocalizationNode(const rclcpp::NodeOptions &options = rclcpp::NodeOptions());
@@ -23,4 +23,4 @@ class LocalizationNode : public rclcpp::Node {
   std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace capstone_localization
+}  // пространство имён capstone_localization

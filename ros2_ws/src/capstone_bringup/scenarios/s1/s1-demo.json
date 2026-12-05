@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "episode_id": "s1-demo",
+  "split": "integration",
+  "family": "static_warehouse",
+  "layout_id": "original",
+  "seed": 2021,
+  "horizon": 90,
+  "initial_station": "station_0",
+  "stations": [
+    {
+      "id": "station_0",
+      "x": 0.0,
+      "y": 0.0,
+      "yaw": 0.0
+    },
+    {
+      "id": "station_2",
+      "x": 2.0,
+      "y": 0.0,
+      "yaw": 0.0
+    },
+    {
+      "id": "station_3",
+      "x": 3.0,
+      "y": 0.0,
+      "yaw": 0.0
+    }
+  ],
+  "jobs": [
+    {
+      "id": "job_1",
+      "pickup": "station_0",
+      "dropoff": "station_2",
+      "release_time": 0,
+      "due_time": 75,
+      "pickup_service": 2,
+      "dropoff_service": 2
+    },
+    {
+      "id": "job_2",
+      "pickup": "station_2",
+      "dropoff": "station_3",
+      "release_time": 20,
+      "due_time": 75,
+      "pickup_service": 2,
+      "dropoff_service": 2
+    }
+  ]
+}

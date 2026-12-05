@@ -24,6 +24,11 @@ using capstone_localization::between;
 using capstone_localization::wrap_angle;
 
 constexpr double kPi = 3.14159265358979323846;
+// Сохраняем исходные правила интерполяции эталона в прежнем оценщике.
+// Непрерывность выходного ряда проверяется отдельно: при 10 Гц допустим один пропуск.
+constexpr double kTruthMaxGap = .2;
+constexpr double kOutputMaxGap = .2;
+constexpr double kStampTolerance = 1e-9; // Допуск для вещественных меток в секундах: одна наносекунда.
 
 class Csv {
  public:
@@ -103,7 +108,7 @@ std::optional<Pose> reference_at(const std::vector<Sample> &truth, double time) 
   const auto &a = *(right - 1);
   const auto &b = *right;
   const double step = b.stamp - a.stamp;
-  if (step > .2) return {};
+  if (step > kTruthMaxGap) return {};
   const double fraction = (time - a.stamp) / step;
   Pose delta = b.pose - a.pose;
   delta.z() = wrap_angle(delta.z());
@@ -164,6 +169,7 @@ struct ScanStats {
 struct Loss {
   std::vector<double> recovered;
   std::size_t episodes = 0;
+  std::size_t censored = 0;
   double seconds = 0;
   bool unrecovered = false;
 };
@@ -250,12 +256,28 @@ class Evaluation {
     Errors result;
     for (auto start = poses.begin(); start != poses.end(); ++start) {
       const double time = start->estimate.stamp + 1.0;
-      auto end = std::lower_bound(start + 1, poses.end(), time, [](const Aligned &row, double t) {
+      auto end = std::lower_bound(start + 1, poses.end(), time-kStampTolerance, [](const Aligned &row, double t) {
         return row.estimate.stamp < t;
       });
-      if (end == poses.end() || std::abs(end->estimate.stamp - time) >= .05) continue;
-      result.observe(between(start->estimate.pose, end->estimate.pose) -
-                     between(start->reference, end->reference));
+      if (end == poses.end()) continue;
+      Pose estimate=end->estimate.pose, reference=end->reference;
+      if (std::abs(end->estimate.stamp-time)>kStampTolerance) {
+        const auto &before=*(end-1);
+        const double gap=end->estimate.stamp-before.estimate.stamp;
+        if (gap>kOutputMaxGap+kStampTolerance) continue;
+        const double fraction=(time-before.estimate.stamp)/gap;
+        const auto interpolate=[fraction](const Pose& a,const Pose& b) {
+          Pose delta=b-a;
+          delta.z()=wrap_angle(delta.z());
+          Pose value=a+fraction*delta;
+          value.z()=wrap_angle(value.z());
+          return value;
+        };
+        estimate=interpolate(before.estimate.pose,end->estimate.pose);
+        reference=interpolate(before.reference,end->reference);
+      }
+      result.observe(between(start->estimate.pose, estimate) -
+                     between(start->reference, reference));
     }
     return result;
   }
@@ -263,20 +285,29 @@ class Evaluation {
   Loss losses() const {
     Loss result;
     std::optional<double> start;
+    std::optional<double> previous;
+    const auto finish=[&](double last_bad,std::optional<double> recovery) {
+      const double duration=last_bad-*start;
+      // Нужно строго больше секунды наблюдаемых плохих оценок; пропуски и первая хорошая
+      // оценка не продлевают подтверждённый интервал ошибки.
+      if(duration>1.0+kStampTolerance) {
+        ++result.episodes;
+        result.seconds+=duration;
+        if(recovery)result.recovered.push_back(*recovery-*start);
+        else ++result.censored;
+      }
+      start.reset();
+    };
     for (auto it = poses.begin(); it != poses.end(); ++it) {
+      if(start && previous && it->estimate.stamp-*previous>kOutputMaxGap+kStampTolerance)
+        finish(*previous,{});
       const bool bad = it->distance > .5 || std::abs(it->yaw_error) > 15.0 * kPi / 180.0;
       if (bad && !start) start = it->estimate.stamp;
       if (it == poses.end() - 1) result.unrecovered = bad;
-      if (start && (!bad || it == poses.end() - 1)) {
-        const double duration = it->estimate.stamp - *start;
-        if (duration > 1.0) {
-          ++result.episodes;
-          result.seconds += duration;
-          if (!bad) result.recovered.push_back(duration);
-        }
-        start.reset();
-      }
+      if(start && !bad)finish(*previous,it->estimate.stamp);
+      previous=it->estimate.stamp;
     }
+    if(start)finish(*previous,{});
     return result;
   }
 };
@@ -325,6 +356,7 @@ void print(Evaluation &evaluation, const Window &window) {
   consistency("nees", evaluation.nees);
   consistency("nis", scan.nis);
   number("loss_episodes", loss.episodes);
+  number("loss_right_censored", loss.censored);
   const double duration = evaluation.poses.back().estimate.stamp - evaluation.poses.front().estimate.stamp;
   number("loss_fraction", loss.seconds / duration);
   number("scan_acceptance_fraction", fraction(scan.accepted, scan.count));
@@ -384,6 +416,10 @@ void paired(const char *path) {
   }
   std::sort(bootstrap.begin(), bootstrap.end());
   std::cout << std::setprecision(17) << "{\n";
+  // В прежнем CSV есть значения и названия планировок, но нет идентификаторов эпизодов и входов.
+  // Сохраняем числовые ключи для совместимости с course_evaluate, но не утверждаем,
+  // что эта функция проверила независимость эпизодов или полноту матрицы эксперимента.
+  std::cout << "  \"diagnostic_only\": true,\n";
   number("pairs", pairs);
   number("A_mean_m", mean_a);
   number("B_mean_m", mean_b);
@@ -446,7 +482,7 @@ std::int64_t nanoseconds(const std::string &value) {
   return parsed;
 }
 
-}  // namespace
+}  // пространство имён
 
 int main(int argc, char **argv) {
   try {

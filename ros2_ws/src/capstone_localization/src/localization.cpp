@@ -2,11 +2,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <chrono>
 #include <fstream>
 #include <stdexcept>
 
 namespace capstone_localization {
-// Versioned, fixed-size 7 -> 8 -> 3 MLP. Training must use the same raw features.
+// Версионированный MLP фиксированного размера 7 → 8 → 3. При обучении нужны те же исходные признаки.
 class CovarianceModel {
    public:
     explicit CovarianceModel(const std::string &path) {
@@ -81,7 +82,7 @@ bool Localization::wheel(double stamp, double velocity, double yaw, std::optiona
         return false;
     if (imu && !std::isfinite(*imu))
         imu.reset();
-    // Bag/simulation clock rewinds start a new independent run.
+    // Обратный скачок времени записи или симуляции начинает независимый прогон.
     if (estimate_ && stamp < estimate_->stamp - 0.5)
         reset();
     if (!estimate_) {
@@ -104,7 +105,7 @@ bool Localization::wheel(double stamp, double velocity, double yaw, std::optiona
     estimate_->yaw_rate = imu.value_or(yaw);
     estimate_->imu_used = imu.has_value();
     if (dt > config_.wheel_timeout) {
-        // Missing measurements are not a license to extrapolate through a dropout.
+        // При пропуске измерений нельзя экстраполировать движение на весь интервал отказа.
         estimate_->global.covariance += Covariance::Identity() * dt;
         estimate_->odom.covariance += Covariance::Identity() * dt;
         return true;
@@ -128,8 +129,8 @@ ScanUpdate Localization::scan(double stamp, const Points &points) {
         out.reason = "no_odometry";
         return out;
     }
-    // Do not apply a delayed scan at the wrong pose. Replay/interpolation is intentionally not
-    // implicit.
+    // Запоздавший скан нельзя применять к позе на другое время. Автоматического
+    // пересчёта прошлых состояний или интерполяции здесь нет.
     if (stamp < estimate_->stamp - 0.05 || stamp > estimate_->stamp + 0.05 ||
         (last_scan_ && stamp <= *last_scan_)) {
         out.reason = "stale_or_unsynchronized_scan";
@@ -159,12 +160,16 @@ ScanUpdate Localization::scan(double stamp, const Points &points) {
                     float(innovation.head<2>().norm()),
                     float(std::abs(innovation.z())),
                     float(history_.norm())};
-    if (model_)
+    if (model_) {
+        const auto start = std::chrono::steady_clock::now();
         try {
             out.measurement_variance = model_->variance(out.features);
         } catch (const std::exception &) {
             out.fallback = true;
         }
+        out.inference_us = std::chrono::duration<double, std::micro>(
+            std::chrono::steady_clock::now() - start).count();
+    }
     const Covariance r = out.measurement_variance.asDiagonal();
     out.nis = estimate_->global.nis(m.pose, r);
     if (!std::isfinite(out.nis) || out.nis > config_.nis_limit) {
@@ -177,4 +182,4 @@ ScanUpdate Localization::scan(double stamp, const Points &points) {
     out.reason = out.fallback ? "accepted_fixed_fallback" : "accepted";
     return out;
 }
-}  // namespace capstone_localization
+}  // пространство имён capstone_localization

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Remove one sensor over a fixed simulation-time window from a G1 input bag."""
+"""Удалить сообщения одного датчика в заданном интервале времени симуляции из входной записи G1."""
 
 import argparse
 from collections import Counter
@@ -100,7 +100,7 @@ def make_dropout(source, destination, sensor, start_ns, end_ns):
             'output_bag_sha256': inventory(output),
         }
         (output / 'dropout.json').write_text(json.dumps(provenance, indent=2) + '\n')
-        # Reserve the name so concurrent runs cannot replace each other's output.
+        # Зарезервировать имя, чтобы параллельные запуски не заменили чужой результат.
         destination.mkdir()
         try:
             output.rename(destination)

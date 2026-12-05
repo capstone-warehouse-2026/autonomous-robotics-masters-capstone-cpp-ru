@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "training_seed": 7,
+  "epochs_budget": 500,
+  "data_scope": "Recorded train_0/train_1/train_2 and val_0 only; no test input",
+  "frozen_models_replaced": false,
+  "models": {
+    "B": {
+      "frozen_sha256": "f1d83f4841ba720d7e2fb2320debe70805625395448bbc565d4884b6dde7687b",
+      "retrained_sha256": "42ef89e5320c4acd079b4827289dbb06b91539a1cf3431e4abc336b1fe246bcd",
+      "parameters": 91,
+      "max_abs_weight_delta": 1.4210854715202004e-13,
+      "weight_absolute_tolerance": 1e-10,
+      "train_validation_feature_rows": 732,
+      "max_abs_covariance_delta": 1.3010426069826053e-17,
+      "covariance_absolute_tolerance": 1e-12,
+      "metadata_float_absolute_tolerance": 1e-12,
+      "metadata": {
+        "seed": {
+          "frozen": 7,
+          "rerun": 7
+        },
+        "selected_epoch": {
+          "frozen": 43,
+          "rerun": 43
+        },
+        "validation_nll": {
+          "frozen": -3.5443651126343503,
+          "rerun": -3.5443651126343503
+        },
+        "classical_scale": {
+          "frozen": 0.5277975060657475,
+          "rerun": 0.5277975060657475
+        },
+        "train_matches": {
+          "frozen": 563,
+          "rerun": 563
+        },
+        "validation_matches": {
+          "frozen": 169,
+          "rerun": 169
+        },
+        "no_history": {
+          "frozen": false,
+          "rerun": false
+        }
+      },
+      "history_rows": 500,
+      "passed": true
+    },
+    "B-no-history": {
+      "frozen_sha256": "19b39f4246d066a4d63c2c0d7a4500e01950cdcaa01f624616750eabf15aaa8d",
+      "retrained_sha256": "05e34cdbf2f96830367f295a9f1df5f71354b1f9af14e7947be321928bd23d88",
+      "parameters": 91,
+      "max_abs_weight_delta": 2.0250467969162855e-13,
+      "weight_absolute_tolerance": 1e-10,
+      "train_validation_feature_rows": 732,
+      "max_abs_covariance_delta": 1.3877787807814457e-17,
+      "covariance_absolute_tolerance": 1e-12,
+      "metadata_float_absolute_tolerance": 1e-12,
+      "metadata": {
+        "seed": {
+          "frozen": 7,
+          "rerun": 7
+        },
+        "selected_epoch": {
+          "frozen": 42,
+          "rerun": 42
+        },
+        "validation_nll": {
+          "frozen": -3.567448452185423,
+          "rerun": -3.5674484521854235
+        },
+        "classical_scale": {
+          "frozen": 0.5277975060657475,
+          "rerun": 0.5277975060657475
+        },
+        "train_matches": {
+          "frozen": 563,
+          "rerun": 563
+        },
+        "validation_matches": {
+          "frozen": 169,
+          "rerun": 169
+        },
+        "no_history": {
+          "frozen": true,
+          "rerun": true
+        }
+      },
+      "history_rows": 500,
+      "passed": true
+    }
+  },
+  "passed": true
+}

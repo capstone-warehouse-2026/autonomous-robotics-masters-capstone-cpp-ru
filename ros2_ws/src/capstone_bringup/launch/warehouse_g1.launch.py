@@ -24,6 +24,7 @@ def generate_launch_description():
                               description='classical | learned'),
         DeclareLaunchArgument('map_yaml', default_value=str(map_yaml)),
         DeclareLaunchArgument('model_path', default_value=''),
+        DeclareLaunchArgument('performance_output', default_value=''),
         Node(
             package='nav2_map_server',
             executable='map_server',
@@ -46,6 +47,7 @@ def generate_launch_description():
                 'use_sim_time': True,
                 'method': method,
                 'model_path': ParameterValue(LaunchConfiguration('model_path'), value_type=str),
+                'performance_output': ParameterValue(LaunchConfiguration('performance_output'), value_type=str),
                 'initial_x': 0.0,
                 'initial_y': 0.0,
                 'initial_yaw': 0.0,

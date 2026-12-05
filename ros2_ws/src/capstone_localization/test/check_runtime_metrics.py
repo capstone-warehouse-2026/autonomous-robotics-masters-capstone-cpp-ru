@@ -1,4 +1,4 @@
-"""Check runtime metric arithmetic, clock resets and corrupt telemetry rejection."""
+"""Проверить расчёт метрик времени, сброс часов и отклонение повреждённой телеметрии."""
 import csv
 import json
 import math
@@ -40,14 +40,14 @@ def main(executable):
         assert result['clock_rewinds'] == 1
         assert result['accepted'] == 3 and result['fallback'] == 1
         assert result['outcomes']['invalid_scan'] == 1
-        # A fresh process/file starts a new observation interval.
+        # Новый процесс или файл начинает отдельный интервал наблюдения.
         second = Path(directory)/'second.csv'
         write(second, [rows[0]])
         merged = json.loads(subprocess.check_output([executable, path, second], text=True))['events']['scan_callback']
         assert merged['samples'] == 5 and merged['clock_rewinds'] == 1
 
-        # Source and receiver processes share a Linux monotonic epoch. Repeated
-        # ROS stamps after a clock reset must select the latest causal publish.
+        # Процессы источника и приёмника используют общую точку отсчёта монотонных часов Linux.
+        # Для повторных ROS-меток после сброса выбирается последняя предшествующая публикация.
         source = Path(directory)/'source.csv'
         callback = Path(directory)/'node.csv'
         observer = Path(directory)/'observer.csv'

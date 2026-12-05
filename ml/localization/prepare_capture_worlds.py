@@ -1,7 +1,7 @@
-"""Generate G1 world candidates with a static spawn and route clearance check.
+"""Подготовить миры-кандидаты G1 со статической проверкой старта и зазоров маршрута.
 
-Does not start Webots. The reference paths are short bring-up candidates, not
-the full capture matrix or permission to move.
+Webots не запускается. Короткие опорные пути предназначены для наладки;
+они не заменяют полную матрицу записей и не разрешают движение.
 """
 import argparse
 import hashlib
@@ -21,7 +21,7 @@ SERIALIZATION_MARGIN_M = 0.005
 MIN_CLEARANCE_M = FOOTPRINT_RADIUS_M + CLEARANCE_MARGIN_M
 SPAWN_GRID_M = 0.1
 MAX_OFFSET_STEPS = 30
-# Keep train_0's documented route. Give each other layout its own reference path.
+# Сохранить описанный маршрут train_0; другим планировкам назначить свои опорные пути.
 REFERENCE_LEGS_M = {
     "train_0": (0.40, 0.32),
     "train_1": (0.50, 0.24),
@@ -33,7 +33,7 @@ REFERENCE_LEGS_M = {
 
 
 def route_clearance(points, footprints, half_x, half_y):
-    """Exact clearance of the piecewise axis-aligned route to rectangle bounds."""
+    """Точный зазор между ломаной вдоль осей координат и границами прямоугольников."""
     distances = []
     for (x0, y0), (x1, y1) in zip(points, points[1:]):
         if x0 != x1 and y0 != y1:
@@ -69,7 +69,7 @@ def prepare(template, protos):
     arena, tiago = nodes["RectangleArena"], nodes["TiagoBase"]
     width, depth = map(float, re.search(r"floorSize ([\d.]+) ([\d.]+)", arena).groups())
     wall = float(re.search(r"wallThickness ([\d.]+)", arena).group(1))
-    # Use the inset used by the layout generator as the conservative free boundary.
+    # Использовать отступ генератора планировок как консервативную границу свободной области.
     half_x, half_y = width / 2 - wall / 2 - 0.05, depth / 2 - wall / 2 - 0.05
     if re.search(r"^  rotation ", tiago, re.M):
         raise ValueError("Expected the template start with yaw zero")

@@ -29,6 +29,7 @@
 #include <webots_ros2_driver/PluginInterface.hpp>
 #include <webots_ros2_driver/WebotsNode.hpp>
 
+#include "capstone_sim/motion_disturbance.hpp"
 #include "capstone_sim/simulation_pacer.hpp"
 
 namespace capstone_sim {
@@ -40,10 +41,10 @@ constexpr int scan_period_ms = 100;
 constexpr int64_t ns_per_ms = 1000000;
 constexpr double ns_to_seconds = 1e-9;
 
-// Private, optional source-side performance log. On the supported Linux host,
-// steady_clock is CLOCK_MONOTONIC and shares its epoch between the sensor plugin,
-// G1 and the observer (including containers on the same kernel). It is never
-// subtracted from a ROS simulation timestamp or compared across different hosts.
+// Необязательный внутренний журнал времени на стороне источника. На поддерживаемом Linux-хосте
+// steady_clock соответствует CLOCK_MONOTONIC; плагин датчиков, G1 и наблюдатель имеют общую
+// точку отсчёта, в том числе в контейнерах с одним ядром. Эти метки нельзя вычитать
+// из времени симуляции ROS или сравнивать между разными хостами.
 class SensorPerformance {
  public:
   void open() {
@@ -62,7 +63,7 @@ class SensorPerformance {
 
   void published(const char *event, int64_t stamp, int64_t steady, int period_ms) {
     if (!stream_.is_open()) return;
-    // Record after publish so buffered CSV I/O is outside the measured path.
+    // Записываем после публикации, чтобы буферизованный ввод-вывод CSV не входил в измеряемый путь.
     stream_ << event << ',' << stamp << ',' << stamp << ',' << steady
             << ",0," << period_ms * 1000 << ",published,1,0\n";
     if (++rows_ % 100 == 0) stream_.flush();
@@ -114,7 +115,7 @@ geometry_msgs::msg::TransformStamped static_transform(const std::string &child) 
   return message;
 }
 
-}  // namespace
+}  // пространство имён
 
 class LocalizationSensors : public webots_ros2_driver::PluginInterface {
  public:
@@ -133,6 +134,8 @@ class LocalizationSensors : public webots_ros2_driver::PluginInterface {
     if (basic_step <= 0 || motion_period_ms % basic_step != 0 || scan_period_ms % basic_step != 0) {
       throw std::runtime_error("LocalizationSensors: basicTimeStep must divide 20 ms and 100 ms");
     }
+    // S4: the same disturbance as capstone_sim::DiffDrive; encoders report the commanded rotation.
+    motion_disturbance_ = parse_motion_disturbance(std::getenv("CAPSTONE_S4_MOTION"));
     wheel_radius_ = positive(parameters, "wheelRadius");
     wheel_separation_ = positive(parameters, "wheelSeparation");
     left_encoder_ = device(parameters, "leftEncoder");
@@ -156,7 +159,7 @@ class LocalizationSensors : public webots_ros2_driver::PluginInterface {
     scan_.angle_max = fov / 2.0;
     scan_.angle_increment = fov / (resolution - 1);
     scan_.scan_time = scan_period_ms / 1000.0;
-    scan_.time_increment = 0.0F;  // Webots fixed LiDAR renders a simultaneous scan.
+    scan_.time_increment = 0.0F;  // Неподвижный LiDAR Webots формирует весь скан одновременно.
     scan_.range_min = wb_lidar_get_min_range(lidar_);
     scan_.range_max = wb_lidar_get_max_range(lidar_);
     scan_.ranges.resize(resolution);
@@ -170,8 +173,8 @@ class LocalizationSensors : public webots_ros2_driver::PluginInterface {
     odom_.twist.covariance[7] = odom_.twist.covariance[14] =
         odom_.twist.covariance[21] = odom_.twist.covariance[28] = 1e6;
     imu_.header.frame_id = "imu_link";
-    // No absolute yaw is available from a real accelerometer/gyro pair. Webots InertialUnit
-    // supplies orientation from simulator state and is intentionally not used by the estimator.
+    // Реальная пара акселерометр/гироскоп не даёт абсолютный угол курса. InertialUnit Webots
+    // берёт ориентацию из состояния симулятора и намеренно не используется оценщиком состояния.
     imu_.orientation_covariance[0] = -1.0;
     for (int axis = 0; axis < 3; ++axis) {
       imu_.angular_velocity_covariance[axis * 4] = 0.01 * 0.01;
@@ -211,7 +214,7 @@ class LocalizationSensors : public webots_ros2_driver::PluginInterface {
       next_scan_ = now + scan_period_ms * ns_per_ms;
       const auto *ranges = wb_lidar_get_layer_range_image(lidar_, 0);
       if (ranges != nullptr) {
-        // Webots stores +FOV/2 first. ROS consumers expect increasing angles.
+        // Webots начинает с +FOV/2. Получатели ROS ожидают возрастания углов.
         std::reverse_copy(ranges, ranges + scan_.ranges.size(), scan_.ranges.begin());
         scan_.header.stamp = stamp;
         const auto steady = performance_.before_publish();
@@ -250,8 +253,15 @@ class LocalizationSensors : public webots_ros2_driver::PluginInterface {
     last_encoders_ = encoders;
     if (previous) {
       const double dt = (now - previous->time_ns) * ns_to_seconds;
-      const double dl = wheel_radius_ * (encoders.left - previous->left);
-      const double dr = wheel_radius_ * (encoders.right - previous->right);
+      double left_turn = encoders.left - previous->left;
+      double right_turn = encoders.right - previous->right;
+      if (motion_disturbance_) {
+        const double t = now * ns_to_seconds;
+        left_turn = motion_disturbance_->reported_left(left_turn, t);
+        right_turn = motion_disturbance_->reported_right(right_turn, t);
+      }
+      const double dl = wheel_radius_ * left_turn;
+      const double dr = wheel_radius_ * right_turn;
       const double distance = (dl + dr) / 2.0;
       const double turn = (dr - dl) / wheel_separation_;
       const double half_turn = turn / 2.0;
@@ -295,6 +305,7 @@ class LocalizationSensors : public webots_ros2_driver::PluginInterface {
   double wheel_radius_{}, wheel_separation_{}, yaw_{};
   int64_t last_step_{}, next_motion_{}, next_scan_{};
   std::optional<Encoders> last_encoders_;
+  std::optional<MotionDisturbance> motion_disturbance_;
   nav_msgs::msg::Odometry odom_;
   sensor_msgs::msg::Imu imu_;
   sensor_msgs::msg::LaserScan scan_;
@@ -403,7 +414,7 @@ class GroundTruth : public webots_ros2_driver::PluginInterface {
   rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr publisher_;
 };
 
-}  // namespace capstone_sim
+}  // пространство имён capstone_sim
 
 PLUGINLIB_EXPORT_CLASS(capstone_sim::LocalizationSensors, webots_ros2_driver::PluginInterface)
 PLUGINLIB_EXPORT_CLASS(capstone_sim::GroundTruth, webots_ros2_driver::PluginInterface)

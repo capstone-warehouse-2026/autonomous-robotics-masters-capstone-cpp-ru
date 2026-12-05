@@ -1,42 +1,57 @@
-# G1 reproducible data → training → held-out A/B
+# G1: воспроизводимые данные, обучение и отложенное сравнение A/B
 
-Итоговый эксперимент и команды сдачи собраны в [инструкции G1](g1_course_submission.md).
+Методы, результаты, источник данных и полный повтор A/B описаны в
+[методе A](../../docs/G1_METHOD_A.md) и [методе B](../../docs/G1_METHOD_B.md).
+**Целевая среда: Ubuntu 24.04 / ROS 2 Jazzy в Docker.** Начните с
+[интеграционного стенда G1](../../integration/g1_v1/README.md).
+Обычный запуск обученного локализатора использует веса из ROS-пакета;
+внешний комплект нужен для обучения и повторения экспериментов.
 
-**Course target: Ubuntu 24.04 / ROS 2 Jazzy in Docker.** The Humble commands
-below document the historical local workflow, not the reference build or final
-verification path. Start with the [G1 integration fixture](../../integration/g1_v1/README.md),
-then see [train_0 mapping](train0_commissioning.md) and the [classical replay diagnostic](train0_scoring_readout.md).
+Оценщик, подготовка данных и отдельная демонстрация перенесены из
+`Mobile-robot`, коммит `ec58998`. Происхождение захватов фиксируют
+[основной реестр](capture_plan_g1.csv) и [реестр дополнения](capture_supplement_g1.csv).
+Архив находится в `docs/g1_hw1_replay.tar.zst`; его SHA-256 и источник для
+нового клона приведены в [методе B](../../docs/G1_METHOD_B.md).
+Синтетические данные в `test_pipeline.py` служат модульным тестам и НЕ
+доказывают качество метода. Скрипты этого каталога не запускают Webots.
 
-This checkout includes the G1 evaluation, data preparation and Docker demo work
-from `Mobile-robot` at `ec58998`, together with the shared repository's current
-warehouse integration. See the [integration notes](../../docs/G1_INTEGRATION.md)
-for scope and verification. Recorded experiment provenance is in
-`capture_plan_g1.md`; reproducing those results requires the external dataset,
-trained models and report described in [the submission guide](g1_course_submission.md).
-Those large artifacts are not included in Git. Synthetic fixtures in
-`test_pipeline.py` are unit tests, NOT empirical evidence. No Webots instance
-is started by any script in this directory.
+Исходный выпуск загружен в `.cache/g1-validation` и проверен: новый C++
+расчёт воспроизвёл все 100 парных эпизодов, обе модели повторно обучены
+на поставленных обучающих и проверочных данных с численным совпадением.
+Тесты Jazzy и проверки контрактов A/B в живой сцене склада прошли;
+точные свидетельства и оставшаяся работа над общей миссией перечислены
+в [матрице приёмки](../../docs/g1/ACCEPTANCE.md).
 
-The source release has now been downloaded under `.cache/g1-validation` and
-verified: fresh C++ replay reproduced all 100 paired episodes, and both models
-were retrained on the supplied train/validation data with numerical parity.
-Jazzy tests and live A/B warehouse contract checks passed; see the integration
-notes for the exact scope, evidence and remaining full-team mission work.
+## Подготовка комплекта данных
 
-## Resource and ownership rule
+Команды выполняются на хосте из корня репозитория. Архив распаковывается
+один раз; если `bundle` уже существует, начните со строки `dataset=...`.
 
-URRTS owns the Webots slot until the coordinator explicitly transfers it. Never
-start a second world, including headless. Build sequentially (`MAKEFLAGS=-j1`).
-Use a separate ROS_DOMAIN_ID, for example 173, and ROS_LOCALHOST_ONLY=1.
+```bash
+mkdir -p .cache/g1-validation/dataset
+tar --zstd -xf docs/g1_hw1_replay.tar.zst -C .cache/g1-validation/dataset
+dataset="$(realpath .cache/g1-validation/dataset/bundle)"
+(cd "$dataset" && sha256sum --quiet -c SHA256SUMS)
+```
 
-## 1. Mapping pass (after obtaining the simulation slot)
+Для воспроизведения используйте `$dataset` в командах метода B.
+Обычный запуск обученной локализации использует модель из ROS-пакета.
 
-Build `capstone_sim`, `capstone_sim_rgbd`, and `capstone_localization` on Humble
-using the installed Webots overlay; the current robot URDF includes the RGB-D
-plugin too. Start the existing `simulation/launch/warehouse.launch.py` only after
-checking the Webots slot. Do not make another launch while it is running.
+## Ресурсы и владелец сцены
 
-Start wheel/IMU odometry and SLAM in separate terminals:
+Перед новым сеансом проверьте владельца работающей сцены. Второй мир
+поверх чужого, в том числе без графического окна, не запускают.
+Fixture и replay используют отдельный DDS-граф; live-узлы подключаются
+к домену своей сцены. Подробности изоляции — в инструкции стенда.
+
+## 1. Проезд для построения карты после получения доступа к сцене
+
+Соберите `capstone_sim`, `capstone_sim_rgbd`, `capstone_localization` в
+штатном Docker Jazzy. Текущий URDF робота включает модуль RGB-D.
+Запускайте `simulation/launch/warehouse.launch.py` только
+после проверки владельца сцены; пока она работает, второй запуск запрещён.
+
+Колёсно-инерциальную одометрию и SLAM запустите в разных терминалах:
 
 ```bash
 ros2 run capstone_localization localization_node --ros-args \
@@ -45,9 +60,10 @@ ros2 run slam_toolbox async_slam_toolbox_node --ros-args \
   --params-file ml/localization/slam_humble.yaml
 ```
 
-During mapping, only SLAM publishes map→odom; G1 publishes odom→base_link. Drive
-a safe closed route through the map, revisit the start, retain the pose graph and
-before/after loop-closure evidence. Save the map with the installed Nav2 map saver:
+При картографировании только SLAM публикует `map→odom`, а G1 —
+`odom→base_link`. Пройдите безопасный замкнутый маршрут, вернитесь к
+старту, сохраните граф поз и доказательства до и после замыкания петли.
+Сохраните карту установленным инструментом Nav2:
 
 ```bash
 ros2 run nav2_map_server map_saver_cli -f /absolute/path/to/frozen_map
@@ -55,23 +71,29 @@ ros2 service call /slam_toolbox/serialize_map slam_toolbox/srv/SerializePoseGrap
   "{filename: '/absolute/path/to/pose_graph'}"
 ```
 
-This procedure is prepared, NOT yet simulation-validated. Inspect SLAM diagnostics
-and map artifacts before accepting them. Save world hash, spawn pose, sensor
-settings, mapping route, duration, and loop-closure observations beside the map.
+Сохранённый исторический результат и его ограничения описаны в
+[артефактах SLAM](../../integration/g1_v1/mapping/qualified-artifact/README.md).
+Команды выше предназначены для нового сеанса. Файл `slam_humble.yaml`
+сохраняет историческое имя; целевая среда этой инструкции — Jazzy.
+Прежде чем принять новую карту, изучите диагностику SLAM и её файлы. Рядом
+сохраните хеш мира, начальную позу, настройки датчиков, маршрут и
+длительность картографирования, наблюдения замыкания петли.
 
-## 2. Frozen-map recording passes
+## 2. Запись проездов с фиксированной картой
 
-Stop SLAM before localization comparison. Serve its saved map using
-`nav2_map_server map_server`, configure and activate its lifecycle. Do not record
-an evolving /map. Map and GT must share a declared coordinate system: the current
-simulator GT publishes world coordinates while calling its frame `map`. If SLAM
-starts at the robot spawn, derive a fixed world→map transform from that known
-spawn BEFORE evaluation. Do not fit or align either trajectory to GT afterward.
+Перед сравнением локализации остановите SLAM. Загрузите сохранённую карту
+через `nav2_map_server map_server`, выполните настройку и активацию его
+жизненного цикла. Не записывайте меняющийся `/map`. Карта и GT должны
+иметь объявленную общую систему координат: текущий симулятор публикует
+мировые координаты GT с меткой `map`. Если SLAM начинает со стартовой
+позы робота, задайте по ней постоянное преобразование преобразование мира в карту ДО
+оценки. Не подгоняйте и не выравнивайте траектории по GT после проезда.
 
-Choose distinct worlds AND trajectories for train, validation, test. Include
-normal, slip, corridor and IMU/LiDAR dropout cases. Changing just a seed or renaming
-the same world is not an independent world. Preserve fault windows and settings.
-Record with an already-running simulator and frozen-map publisher:
+Для обучения, проверки и теста нужны разные миры И маршруты. Включите
+штатное движение, проскальзывание, коридор и пропуски IMU/LiDAR. Одной
+смены начального числа генератора или имени мира недостаточно для
+независимости. Сохраните назначенные интервалы отказа и настройки.
+Записывайте уже работающий симулятор с издателем фиксированной карты:
 
 ```bash
 bash ml/localization/record.sh /absolute/path/bags/train_01 180
@@ -80,99 +102,108 @@ python3 ml/localization/export_bag.py /absolute/path/bags/train_01 data/g1/train
   --initial 0 0 0 --gt-to-map 8 0 0
 ```
 
-The numbers above illustrate a map whose origin is a known world spawn (-8,0,0);
-replace them with the actual predeclared transform and map-frame starting pose.
-Use a ROS-enabled Python containing rosbag2_py, rclpy and rosidl_runtime_py.
-Export rejects absent/changing map, unsupported extrinsics, reset-spanning bags,
-missing sensor/GT streams and invalid frames. Files are hash-locked in manifest.
-GT stays in a separate CSV; the estimator executable never receives that file.
-Memory use currently scales with bag size, so keep recordings bounded.
+Числа выше — пример карты с известным стартом мира (-8,0,0); замените
+их фактическим заранее объявленным преобразованием и стартовой позой
+в карте. Нужен Python ROS с `rosbag2_py`, `rclpy`, `rosidl_runtime_py`.
+Экспорт отвергает отсутствующую или меняющуюся карту, неподдерживаемые
+положения датчиков, записи со сбросом времени, отсутствующие потоки GT
+или датчиков и неверные системы координат. Хеши файлов закреплены
+манифестом. GT остаётся в отдельном CSV, который не получает программа
+локализации. Память пока растёт с размером записи; ограничивайте её длину.
 
-To reproduce a sensor outage offline in Jazzy, supply a sensor-only SQLite bag
-and a window fixed before scoring. The times below are simulation seconds from
-the target messages' headers.
+Чтобы воспроизвести отказ датчика в Jazzy без робота, передайте SQLite-
+запись только с датчиками и интервал, назначенный до оценки. В примере
+время — секунды симуляции из заголовков сообщений нужного датчика:
 
 ```bash
 python3 ml/localization/make_sensor_dropout.py /absolute/path/bags/inputs /absolute/path/bags/imu_gap \
   --sensor imu --start 8.500 --end 10.500
 ```
 
-Use `--sensor lidar` to remove scans over the same half-open interval.
-`dropout.json` records the interval, message counts and both bag hashes.
-The tool copies retained serialized messages and their bag receive timestamps.
-Export the derived bag with the original, separate ground-truth sidecar, then
-give A and B the same filtered input. Keep the original episode ID in the
-experiment manifest. Derivatives of previously scored episodes serve as
-paired diagnostics and should be exported with `--split pilot`.
+`--sensor lidar` удаляет сканы в том же полуоткрытом интервале.
+`dropout.json` хранит границы, число сообщений и хеши обеих записей.
+Инструмент копирует остальные сериализованные сообщения и время приёма
+в запись. Экспортируйте производную запись с исходным отдельным GT;
+A и B должны получить одинаковый отфильтрованный вход. Сохраните исходный
+ID эпизода в манифесте. Производные уже оценённых эпизодов — парная
+диагностика; экспортируйте их с `--split pilot`.
 
-## 3. Build replay, fit, freeze, evaluate
+## 3. Сборка, обучение, фиксация модели и оценка
+
+С хоста выполните `make build PKG=capstone_localization`, затем откройте
+`make shell`. Следующие команды выполняются внутри контейнера; пути
+`data/g1/*` обозначают подготовленные экспорты с раздельными мирами и маршрутами.
 
 ```bash
-source /opt/ros/humble/setup.bash
-MAKEFLAGS=-j1 colcon build --base-paths ros2_ws/src --packages-select capstone_localization --executor sequential
-source install/setup.bash
-REPLAY="$PWD/install/capstone_localization/lib/capstone_localization/localization_replay"
+cd /workspace
+source /workspace/ros2_ws/install/setup.bash
+REPLAY="$PWD/ros2_ws/install/capstone_localization/lib/capstone_localization/localization_replay"
 python3 ml/localization/pipeline.py train --replay "$REPLAY" --output artifacts/g1/model \
   data/g1/train_01 data/g1/validation_01
 python3 ml/localization/pipeline.py evaluate --replay "$REPLAY" \
   --model-dir artifacts/g1/model --output artifacts/g1/test data/g1/test_01
 ```
 
-Training uses raw scan-match residual-to-GT squared errors as covariance labels,
-including gated match candidates, not only accepted corrections. Network: 7→8
-tanh→3 stable softplus with identical covariance limits to the classical path.
-Gaussian diagonal NLL trains on train; minimum validation NLL chooses the epoch.
-Feature normalization is fitted on train only and absorbed into exported weights.
-A scalar fixed-covariance multiplier for A is calibrated on validation residuals,
-then frozen. B uses that SAME frozen covariance for fallback. Both methods share
-the exact C++ matcher/filter/gate, input events, initial pose, map and bounds.
-No-history ablation: repeat training with `--no-history` and evaluate separately.
+Цели ковариации — квадраты ошибок сырого совмещения скана относительно
+GT, включая кандидаты, отвергнутые проверкой невязки, а не только принятые
+коррекции. Сеть: 7→8 tanh→3 устойчивый softplus с теми же границами
+ковариации, что у классического метода. На обучающей выборке минимизируется
+отрицательное логарифмическое правдоподобие гауссовской модели (NLL),
+эпоха выбирается по минимуму на проверочной. Нормализация вычисляется
+только по обучающей выборке и включается в экспортированные веса.
+Множитель фиксированной ковариации A калибруется на проверочной выборке
+и фиксируется. B использует ТУ ЖЕ ковариацию в резервном режиме. У обоих
+методов общий C++-код совмещения, фильтра и отбраковки, одинаковые входы,
+начальная поза, карта и границы. Для проверки без истории повторите
+обучение с `--no-history` и оцените вариант отдельно.
 
-Exports: `model.txt`, training metadata/model hash, prediction CSVs, `metrics.json`,
-SVG trajectories and `REPORT.md`. Reports compute ATE/RPE/p95, NEES/NIS, qualified
-loss intervals/recovery, scan acceptance, fallback and kernel timing. Latency is
-CPU replay kernel timing, NOT end-to-end ROS callback/scheduling latency; the
-20 ms overrun fraction must not be called a measured ROS deadline-miss rate.
-Map IoU/build duration is separate:
+Результат: `model.txt`, метаданные обучения с хешем, CSV оценок позы,
+`metrics.json`, траектории SVG и `REPORT.md`. Рассчитываются ATE/RPE/p95,
+NEES/NIS, потери, соответствующие заданным порогам, восстановление, принятие сканов,
+резервный режим и время ядра. Последнее измеряется на CPU при
+воспроизведении и НЕ является сквозной задержкой ROS с очередями
+и планировщиком. Долю превышений 20 мс нельзя называть измеренной долей
+пропущенных сроков обработки ROS. IoU и время построения карты — отдельно:
 
 ```bash
 python3 ml/localization/map_metrics.py frozen-map.txt independently-known-map.txt --build-seconds 180
 ```
 
-Only matching, predeclared map lattices are accepted. An independently known
-reference map is required. No GT occupancy map is invented from SLAM output.
+Допускаются только совпадающие, заранее заданные решётки карт. Нужна
+независимая эталонная карта; её нельзя объявлять полученной из самого SLAM.
 
-## Checks without Webots
+## Проверки без Webots
+
+С хоста: `make test PKG=capstone_localization` и
+`bash integration/g1_v1/course_smoke.sh real`.
+В контейнере из корня `/workspace`, с заданным выше `REPLAY`:
 
 ```bash
 G1_REPLAY="$REPLAY" python3 -m unittest discover -s ml/localization -v
-ROS_DOMAIN_ID=173 colcon test --packages-select capstone_localization --executor sequential
-colcon test-result --verbose
 ```
 
-The combined checkout's frozen A/B and ablation reproduction and shared
-sensor/world/TF contract have been checked. Full G2/G3/G4 interaction during a
-mission and ROS end-to-end timing under that load remain separate acceptance
-work. Historical captures and the component checks do not establish completion
-of the integrated team mission. A trained model from the unit tests must never
-be presented as the final learned method.
+В объединённой рабочей копии проверены воспроизведение A/B и абляции,
+общие контракты датчиков, мира и TF. Взаимодействие G2/G3/G4 в миссии
+и сквозное время ROS под такой нагрузкой — отдельные проверки.
+Исторические записи и компонентные тесты не доказывают завершение общей
+миссии. Модель из модульного теста нельзя выдавать за итоговую обученную.
 
-An evaluator-only GT sidecar can be decoded without being republished in ROS.
-Pass --ground-truth-bag PATH when the input and truth were recorded separately;
-the input must not also contain ground truth, and the sidecar must contain only
-/evaluation/ground_truth in map → base_link. The bags must overlap in simulation
-time. The exporter hashes each bag file separately. The legacy single-bag form
-still works. Ground truth is never included in events.txt.
+Отдельную GT-запись оценщика можно декодировать без публикации в ROS.
+Если входы и эталон записаны раздельно, задайте `--ground-truth-bag PATH`.
+Во входе GT быть не должно, в отдельной записи допустим только
+`/evaluation/ground_truth` с `map → base_link`. Время записей должно
+пересекаться. Экспорт хеширует каждый файл отдельно. Старый вариант
+с единственной записью поддерживается; GT никогда не входит в `events.txt`.
 
-For the nominal Apparat commissioning capture, always use --split pilot with
-the two sidecar folders and the recorded, declared initial pose and world→map
-transform. Outputs are marked recorded_pilot and are not eligible for model
-training, validation or scoring. The exporter also rejects other split values
-when the source path or adjacent provenance identifies this HW1 pilot. Keep
-provenance with any copied bag. For the sealed train_0 commissioning capture,
-the exporter also rejects unchanged SQLite storage copies renamed or moved
-outside their original folders. It checks both input and evaluator-sidecar
-storage hashes. The training/evaluation pipeline checks these hashes again
-from exported manifests, including the training datasets embedded in the
-model card. This guard does not replace the disjoint, predeclared split
-manifest or establish provenance for re-encoded copies.
+Для штатной пусконаладочной записи Apparat всегда указывайте `--split pilot`,
+две отдельные папки, а также заранее объявленные начальную позу
+и преобразование мира в карту. Результаты
+помечаются `recorded_pilot` и не допускаются к обучению, подбору модели
+или зачётной оценке. Экспорт отклоняет другие значения выборки, если путь
+или соседние сведения о происхождении указывают на пилот HW1. Копируйте
+эти сведения вместе с записью. Для неизменяемого пилота `train_0` также
+отвергаются побайтовые копии SQLite после переименования или переноса:
+проверяются хеши входов и отдельного GT. Обучение и оценка повторяют
+проверку по экспортированным манифестам, включая наборы из карточки модели.
+Это не заменяет заранее заданного разделения выборок и не устанавливает
+происхождение заново закодированных копий.

@@ -89,7 +89,7 @@ std::vector<Plan> read_plan(std::istream& in) {
 }
 
 Episode score_episode(Plan plan,const std::filesystem::path& root) {
-  Episode e{std::move(plan),"","",{},std::nullopt,{}};
+  Episode e{std::move(plan),"","",{},std::nullopt,{},{}};
   if(e.plan.terminal!="ready"){e.status=e.plan.terminal;e.reason="declared terminal outcome";return e;}
   std::ifstream f(root/e.plan.trace);
   if(!f){e.status="missing";e.reason="trace file unavailable";return e;}
@@ -101,6 +101,20 @@ Episode score_episode(Plan plan,const std::filesystem::path& root) {
     if(rows.size()<2 || rows.size()<.9*total){
       e.status="insufficient";e.reason="need >=2 pairs and >=90% matching coverage";return e;
     }
+    // Existing CSV has no end field: the independent truth span defines the
+    // evaluation end, and start_ns defines its beginning. Matching coverage
+    // alone cannot establish completeness: two early outputs match perfectly.
+    const auto begin=std::max(e.plan.start,e.truth.begin()->first);
+    const bool missing_boundary=rows.front().stamp-begin>kOutputPeriod ||
+      e.truth.rbegin()->first-rows.back().stamp>kOutputPeriod;
+    const bool missing_interval=std::adjacent_find(rows.begin(),rows.end(),
+      [](const Match& a,const Match& b){return b.stamp-a.stamp>kOutputGap;})!=rows.end();
+    if(missing_boundary || missing_interval){
+      e.status="insufficient";
+      e.reason="output does not cover truth evaluation span at 10 Hz";
+      return e;
+    }
+    for(const auto& row:rows)e.estimates.emplace(row.stamp,row.estimate);
     e.summary=summarize(rows);e.status="ok";
   }catch(const std::exception& ex){e.status="invalid";e.reason=ex.what();}
   return e;
@@ -120,12 +134,18 @@ bool compatible_pair(const Episode& a,const Episode& b) {
   if(x.episode!=y.episode || x.evidence!="test" || y.evidence!="test" ||
      x.method!="A" || y.method!="B" || x.layout!=y.layout || x.scenario!=y.scenario ||
      x.scenario_seed!=y.scenario_seed || x.input_id!=y.input_id || x.start!=y.start ||
-     a.truth.size()!=b.truth.size())return false;
+     a.truth.size()!=b.truth.size() || a.estimates.empty() ||
+     a.estimates.size()!=b.estimates.size())return false;
   auto j=b.truth.begin();
   for(const auto& [t,p]:a.truth){
     const auto& q=j->second;
     if(t!=j->first || p.x!=q.x || p.y!=q.y || p.yaw!=q.yaw)return false;
     ++j;
+  }
+  auto output=b.estimates.begin();
+  for(const auto& entry:a.estimates){
+    if(entry.first!=output->first)return false;
+    ++output;
   }
   return true;
 }

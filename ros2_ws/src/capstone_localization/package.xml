@@ -6,8 +6,9 @@
   <maintainer email="g1@example.invalid">G1</maintainer>
   <license>MIT</license>
   <buildtool_depend>ament_cmake</buildtool_depend>
-  <!-- Dependencies are rosdep keys; `make build` installs them into the dev image. -->
+  <!-- Зависимости заданы ключами rosdep; `make build` устанавливает их в образ разработки. -->
   <depend>rclcpp</depend>
+  <depend>ament_index_cpp</depend>
   <depend>nav_msgs</depend>
   <depend>sensor_msgs</depend>
   <depend>geometry_msgs</depend>
@@ -21,5 +22,6 @@
   <exec_depend>launch_ros</exec_depend>
   <test_depend>ament_cmake_gtest</test_depend>
   <test_depend>ament_cmake_ros</test_depend>
+  <test_depend>rosgraph_msgs</test_depend>
   <export><build_type>ament_cmake</build_type></export>
 </package>

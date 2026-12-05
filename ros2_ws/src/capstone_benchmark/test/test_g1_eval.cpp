@@ -59,3 +59,47 @@ TEST(G1Eval, LossRecoveryAndCensoring) {
   ASSERT_TRUE(recovered.recovery_mean_s);
   EXPECT_DOUBLE_EQ(*recovered.recovery_mean_s,1.22);
 }
+
+TEST(G1Eval, TenHertzLossIsObservedUntilRecovery) {
+  std::vector<Match> rows;
+  for(Stamp t=0;t<=1200*ms;t+=100*ms) rows.push_back({t,{0,0,0},{.6,0,0}});
+  rows.push_back({1300*ms,{0,0,0},{0,0,0}});
+  const auto score=summarize(rows);
+  EXPECT_EQ(score.loss_episodes,1u);
+  EXPECT_EQ(score.loss_censored,0u);
+  EXPECT_DOUBLE_EQ(score.longest_loss_s,1.2);
+  ASSERT_TRUE(score.recovery_mean_s);
+  EXPECT_DOUBLE_EQ(*score.recovery_mean_s,1.3);
+}
+
+TEST(G1Eval, OutputGapCensorsLossInsteadOfInventingRecovery) {
+  std::vector<Match> rows;
+  for(Stamp t=0;t<=1200*ms;t+=100*ms) rows.push_back({t,{0,0,0},{.6,0,0}});
+  rows.push_back({2000*ms,{0,0,0},{.6,0,0}});
+  rows.push_back({2100*ms,{0,0,0},{0,0,0}});
+  const auto score=summarize(rows);
+  EXPECT_EQ(score.loss_episodes,1u);
+  EXPECT_EQ(score.loss_censored,1u);
+  EXPECT_FALSE(score.recovery_mean_s);
+}
+
+TEST(G1Eval, OneSecondRpeInterpolatesTenHertzOutputsAtExactTime) {
+  std::vector<Match> rows;
+  for(Stamp t=0;t<=900*ms;t+=100*ms) {
+    const double x=static_cast<double>(t)/kSecond;
+    rows.push_back({t,{x,0,0},{1.1*x,0,0}});
+  }
+  rows.push_back({1050*ms,{1.05,0,0},{1.155,0,0}});
+  rows.push_back({1150*ms,{1.15,0,0},{1.265,0,0}});
+  const auto score=summarize(rows);
+  EXPECT_EQ(score.rpe_n,2u);
+  ASSERT_TRUE(score.rpe_xy);
+  EXPECT_NEAR(*score.rpe_xy,.1,1e-12);
+}
+
+TEST(G1Eval, OneSecondRpeDoesNotBridgeMissingOutputInterval) {
+  const std::vector<Match> rows={{0,{0,0,0},{0,0,0}},
+    {100*ms,{.1,0,0},{.11,0,0}},
+    {1600*ms,{1.6,0,0},{1.76,0,0}}};
+  EXPECT_EQ(summarize(rows).rpe_n,0u);
+}

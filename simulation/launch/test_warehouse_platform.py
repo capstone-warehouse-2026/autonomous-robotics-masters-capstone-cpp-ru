@@ -1,4 +1,4 @@
-"""Check container/WSL routing without starting Webots or requiring ROS."""
+"""Проверка выбора контейнера или WSL без запуска Webots и без установленного ROS."""
 from pathlib import Path
 import runpy
 import sys

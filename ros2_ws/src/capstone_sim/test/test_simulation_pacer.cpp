@@ -20,8 +20,8 @@ TEST(SimulationPacer, RejectsInvalidFactorsAndAllowsDisabledDefault) {
 TEST(SimulationPacer, ASlowStepDoesNotCauseFollowingStepsToCatchUp) {
   capstone_sim::SimulationPacer pacer(2.);
   pacer.pace(0);
-  // A 100 ms renderer/IPC pause must not permit the next 200 ms of simulation
-  // to run immediately against the original wall anchor.
+  // Пауза визуализации или межпроцессного обмена на 100 мс не должна позволять следующим 200 мс симуляции
+  // пройти мгновенно относительно прежней точки отсчёта настенных часов.
   std::this_thread::sleep_for(std::chrono::milliseconds(100));
   pacer.pace(20000000LL);
   const auto recovered = std::chrono::steady_clock::now();
@@ -32,7 +32,7 @@ TEST(SimulationPacer, ASlowStepDoesNotCauseFollowingStepsToCatchUp) {
 TEST(SimulationPacer, LimitsActualProgressAndReanchorsAfterClockRewind) {
   capstone_sim::SimulationPacer pacer(2.);
   const auto start = std::chrono::steady_clock::now();
-  // 400 ms of simulation cannot complete before 200 ms wall at factor 2.
+  // При коэффициенте 2 для 400 мс симуляции нужно не менее 200 мс настенного времени.
   for (std::int64_t step = 0; step <= 20; ++step) pacer.pace(step * 20000000LL);
   const auto elapsed = std::chrono::steady_clock::now() - start;
   EXPECT_GE(elapsed, std::chrono::milliseconds(199));

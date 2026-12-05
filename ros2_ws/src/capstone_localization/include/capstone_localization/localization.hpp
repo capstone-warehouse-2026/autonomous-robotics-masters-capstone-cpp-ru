@@ -38,13 +38,16 @@ struct ScanUpdate {
   double nis = 0.0;
   bool accepted = false;
   bool fallback = false;
+  // Значение есть только при вызове многослойного перцептрона (MLP), в том числе неудачном.
+  // Микросекунды steady_clock; без совмещения скана и обмена с файлами или ROS.
+  std::optional<double> inference_us;
   std::string reason;
 };
 
 class CovarianceModel;
 
-// Shared by the ROS node and the offline evaluator. Callers use timestamps in
-// seconds, supply scans in base_link and interpolate GT only in the evaluator.
+// Общее ядро для ROS-узла и отдельного оценщика записей. Временные метки —
+// в секундах; сканы задаются в base_link. Эталон (GT) интерполирует только оценщик.
 class Localization {
  public:
   explicit Localization(LocalizationConfig config = {}, bool learned = false, const std::string &model = "");
@@ -78,4 +81,4 @@ class Localization {
   std::deque<Motion> motions_;
 };
 
-}  // namespace capstone_localization
+}  // пространство имён capstone_localization

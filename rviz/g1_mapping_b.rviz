@@ -1,4 +1,4 @@
-# Live shared SLAM map; this window compares localization, not mapping algorithms.
+# Общая растущая карта SLAM; окно сравнивает локализацию, а не алгоритмы построения карты.
 Panels:
 - Class: rviz_common/Displays
   Name: Displays

@@ -53,6 +53,8 @@ test: build ## Собрать код и запустить тесты
 		&& colcon test-result --verbose $(TEST_RESULT_ARGS)'
 	$(if $(PKG),,$(DEV_RUN) 'python3 -m unittest discover -s /workspace/ml/perception')
 	$(if $(PKG),,$(DEV_RUN) 'python3 -m unittest discover -s /workspace/ml/mission')
+	$(if $(PKG),,$(DEV_RUN) 'python3 -m unittest discover -s /workspace/tests -p "test_s3_s4*.py"')
+	$(if $(PKG),,$(DEV_RUN) 'python3 -m unittest discover -s /workspace/tests -p "test_status_overlay*.py"')
 
 shell: dev-image ## Открыть терминал в контейнере разработки (ros2, colcon)
 	$(COMPOSE) run --rm dev bash
@@ -83,6 +85,10 @@ rqt: dev-image ## Инструменты rqt: изображения камер�
 
 rviz: dev-image ## RViz с конфигурацией проекта (rviz/capstone.rviz)
 	@scripts/gui.sh gui bash /workspace/scripts/rviz_warehouse.sh
+
+.PHONY: g2-rviz
+g2-rviz: ## RViz для отдельного показа G2 без глобальной карты
+	@scripts/gui.sh gui rviz2 -d /workspace/rviz/g2.rviz
 
 # G2, method B: training data (ml/perception/README.md).
 SAMPLES ?= 200
@@ -272,8 +278,9 @@ fleet-dashboard-live: ## Три TIAGo и панель с текущими коо
 	@scripts/run_fleet_system.sh --world warehouse-tiago --method $(FLEET_METHOD) --dispatcher $(FLEET_DISPATCHER) --manifest ros2_ws/src/capstone_fleet_runtime/scenarios/warehouse_three.yaml --interactive --dashboard --dashboard-port $(DASHBOARD_PORT) $(FLEET_ARGS)
 
 .PHONY: g1-localization
-g1-localization: dev-image ## Запустить классическую локализацию G1 с фиксированной картой склада
-	$(COMPOSE) run --rm dev bash -c '$(DEV_ENV) && exec ros2 launch capstone_localization warehouse_localization.launch.py'
+G1_METHOD ?= classical
+g1-localization: dev-image ## Запустить G1 с картой склада (G1_METHOD=classical|learned; веса включены в пакет)
+	$(COMPOSE) run --rm dev bash -c '$(DEV_ENV) && exec ros2 launch capstone_localization warehouse_localization.launch.py method:=$(G1_METHOD)'
 
 .PHONY: g2-classic g2-learned
 g2-classic: G2_METHOD := classical
@@ -323,6 +330,34 @@ scenario-s2-gui: ## Графический разработческий S2 на 
 .PHONY: scenario-s1-s2-series-gui
 scenario-s1-s2-series-gui: ## Запустить полный графический набор S1/S2 в C0–C6 и обновлять отчёт
 	python3 scripts/run_s1_series.py --families S1 S2 --out results/s1-s2-series
+
+.PHONY: scenario-s3-gui
+scenario-s3-gui: ## Графический S3: проход закрывается после начала движения (SCENE=1|2, EPISODE=s3-…)
+	SCENARIO=S3 bash scripts/gui.sh scenario-s1
+
+.PHONY: scenario-s4-gui
+scenario-s4-gui: ## Графический S4: проскальзывание колёс или шум/пропуски глубины (SCENE=1|2, EPISODE=s4-…)
+	SCENARIO=S4 bash scripts/gui.sh scenario-s1
+
+.PHONY: scenario-s3-s4-check
+scenario-s3-s4-check: ## Проверить, что эпизоды S3/S4 воспроизводятся генератором и перекрытие S3 даёт объезд
+	python3 scripts/prepare_s3_s4.py --check
+
+.PHONY: scenario-all-series-gui
+scenario-all-series-gui: ## Полная серия 7 × 4 × 20 = 560 прогонов S1–S4 в C0–C6 с отчётом
+	python3 scripts/run_s1_series.py --families S1 S2 S3 S4 --out results/s1-s4-series
+
+G5_ACCEPTANCE_ARGS ?=
+G5_CLOSED_LOOP_OUTPUT ?= results/g5-c0-c5
+.PHONY: g5-acceptance-check g5-acceptance g5-closed-loop
+g5-acceptance-check: ## Проверить пять семейств G5, split и хеши моделей без Docker/симулятора
+	bash scripts/run_g5_acceptance.sh --check
+
+g5-acceptance: ## Docker/Jazzy: 700 изолированных эпизодов G5 и C++ доверительные интервалы
+	bash scripts/run_g5_acceptance.sh $(G5_ACCEPTANCE_ARGS)
+
+g5-closed-loop: ## Физическое сравнение G5 C0/C5 через Docker-стенд G6: S1–S4, 160 эпизодов
+	python3 scripts/run_s1_series.py --families S1 S2 S3 S4 --profiles C0 C5 --no-rviz --out "$(G5_CLOSED_LOOP_OUTPUT)"
 
 .PHONY: g3-demo-sim g3-demo-sim-gui g3-demo-offline g3-report-plots
 g3-demo-sim: ## G3: запустить 2 headless-симуляции (C0 classical vs C3 learned) на одном эпизоде

@@ -1,14 +1,14 @@
 #VRML_SIM R2025a utf8
-# Static pallet rack of the capstone warehouse: four uprights and evenly spaced shelves.
-# Only plain colors are used, so the rack needs no downloaded textures.
+# Неподвижный стеллаж склада: четыре стойки и равномерно расположенные полки.
+# Используются однотонные материалы: скачивать текстуры не требуется.
 # template language: javascript
 
 PROTO WarehouseRack [
   field SFVec3f    translation 0 0 0
   field SFRotation rotation    0 0 1 0
   field SFString   name        "rack"
-  field SFVec3f    size        4 0.9 2.2  # Length along x, depth along y, height (m).
-  field SFInt32    shelves     3          # Number of shelves; the lowest one is 0.15 m above the floor.
+  field SFVec3f    size        4 0.9 2.2  # Длина по x, глубина по y и высота в метрах.
+  field SFInt32    shelves     3          # Число полок; нижняя находится на высоте 0.15 м от пола.
 ]
 {
   %<

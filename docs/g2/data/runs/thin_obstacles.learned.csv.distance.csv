@@ -1,0 +1,4 @@
+bin_m,gt_obstacle,pred_free,pred_obstacle,pred_unknown
+[0;2),9733,30,9702,1
+[2;4),33232,131,33101,0
+[4;inf),21241,217,21024,0

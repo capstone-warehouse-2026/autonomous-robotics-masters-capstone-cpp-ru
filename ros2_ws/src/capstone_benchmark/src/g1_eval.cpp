@@ -85,7 +85,7 @@ Trace read_trace(std::istream& in, bool allow_legacy) {
   return data;
 }
 
-std::optional<Pose> sample(const Stream& s, Stamp stamp, Coverage* c) {
+std::optional<Pose> sample(const Stream& s, Stamp stamp, Coverage* c, Stamp max_gap) {
   const auto hi=s.lower_bound(stamp);
   if(hi!=s.end() && hi->first==stamp) {
     if(c) ++c->exact;
@@ -97,7 +97,7 @@ std::optional<Pose> sample(const Stream& s, Stamp stamp, Coverage* c) {
   }
   const auto lo=std::prev(hi);
   const auto gap=hi->first-lo->first;
-  if(gap>kGap) {
+  if(gap>max_gap) {
     if(c) ++c->gap;
     return {};
   }
@@ -139,7 +139,7 @@ Summary summarize(const std::vector<Match>& rows) {
   Stamp prev=rows.front().stamp;
   for(const auto& r:rows) {
     if(!gt.empty() && r.stamp<=prev) throw std::runtime_error("non-monotonic pair rows");
-    if(bad_start && r.stamp-prev>kGap) {
+    if(bad_start && r.stamp-prev>kOutputGap) {
       if(prev-*bad_start>kSecond) ++out.loss_censored;
       bad_start.reset();
     }
@@ -169,7 +169,9 @@ Summary summarize(const std::vector<Match>& rows) {
   double rpe_xy=0,rpe_yaw=0;
   for(const auto& r:rows) {
     const Stamp t=r.stamp+kSecond;
-    const auto g=sample(gt,t), e=sample(est,t);
+    // These are paired trajectories at output cadence, not the original
+    // 50 Hz truth stream. The endpoint is still exactly one second later.
+    const auto g=sample(gt,t,nullptr,kOutputGap), e=sample(est,t,nullptr,kOutputGap);
     if(!g || !e) continue;
     const auto rpe=between(between(r.truth,*g),between(r.estimate,*e));
     rpe_xy+=rpe.x*rpe.x+rpe.y*rpe.y;
