@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <string>
@@ -81,6 +82,7 @@ class ControlNode : public rclcpp::Node {
   GoalChecker goal_checker_;
   ProgressChecker progress_checker_;
   Command last_command_{};
+  std::ofstream performance_output_;
 
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
   rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr obstacles_sub_;

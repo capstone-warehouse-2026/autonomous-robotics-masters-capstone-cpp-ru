@@ -10,7 +10,7 @@ def success(result):
     if "collision_count" not in result or "delivered" not in result:
         return None
     return int(result["terminal"] == "episode_completed"
-               and result["delivered"] == 6 and result["collision_count"] == 0)
+               and result["delivered"] == result.get("expected_jobs", 6) and result["collision_count"] == 0)
 
 
 def wilson(values):
@@ -49,7 +49,7 @@ def render(directory, destination):
         "",
         f"Записано исходов **{len(runs)} из {len(spec['runs'])}**.",
         "",
-        "Успех означает шесть доставок и отсутствие зарегистрированных столкновений. "
+        "Успех означает выполнение всех заявок и отсутствие зарегистрированных столкновений. "
         "Доли приведены с 95% интервалом Уилсона. Δ рассчитана по совпадающим эпизодам "
         "с C0. Для двадцати пар дан 95% парный bootstrap-интервал.",
         "",
