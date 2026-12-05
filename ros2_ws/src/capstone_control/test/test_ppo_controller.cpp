@@ -95,6 +95,39 @@ TEST(PpoControllerTest, CommandWithinTheBoxesAndNoneWithoutPath) {
   EXPECT_FALSE(controller.compute(in).has_value());
 }
 
+// Fixed, centred 0.8 m corridor; use the deployed policy, not a mock.
+TEST(PpoControllerTest, NarrowPassageAllowsSafeForwardTarget) {
+  ASSERT_TRUE(exists(kModel)) << "packaged PPO model required for this test";
+  PpoController controller(std::make_shared<PpoPolicy>(kModel));
+  Path path;
+  for (int i = 0; i <= 30; ++i) path.push_back({0.1 * i, 0.0, 0.0});
+  PathTracker tracker(path, 1.5);
+  ControlInput in;
+  in.pose = Pose2D{0.0, 0.0, 0.0};
+  tracker.update(in.pose);
+  in.path = &tracker;
+  in.velocity = Command{0.3, 0.0};
+  constexpr double half_width = 0.4;
+  for (int i = -10; i <= 30; ++i) {
+    in.obstacles.push_back({0.1 * i, half_width});
+    in.obstacles.push_back({0.1 * i, -half_width});
+  }
+  const auto c = controller.compute(in);
+  ASSERT_TRUE(c.has_value());
+  ASSERT_TRUE(std::isfinite(c->v));
+  ASSERT_TRUE(std::isfinite(c->w));
+  EXPECT_GT(c->v, 0.0);
+  EXPECT_LE(c->v, ppo::kVMax);
+  EXPECT_LE(std::fabs(c->w), ppo::kWMax);
+
+  // Constant target twist, 0.5 s ideal unicycle rollout; not a closed-loop
+  // or braking guarantee. Use the Webots bumper radius (0.272 m).
+  constexpr double horizon = 0.5;
+  const double lateral = std::fabs(c->w) < 1e-9 ? 0.0 :
+      std::fabs(c->v / c->w * (1.0 - std::cos(c->w * horizon)));
+  EXPECT_GE(half_width - lateral, 0.272);
+}
+
 // Test-only models have the same tensor contract as the trained policy, but
 // return a non-finite action regardless of the observation. Verify the raw
 // output first so a different inference error cannot make the test pass.

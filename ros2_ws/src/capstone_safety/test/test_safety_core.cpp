@@ -310,6 +310,34 @@ TEST_F(FreshCore, ExactLimitsPass) {
 
 // ------------------------------------------------------------ collisions in step()
 
+TEST_F(FreshCore, NarrowPassageAllowsStraightMotion) {
+  auto points = wall_left(0.4);
+  const auto right = wall_left(-0.4);
+  points.insert(points.end(), right.begin(), right.end());
+  feed(make_cmd(0.5, 0.0), 0.5, points);
+  const Decision d = step();
+  EXPECT_EQ(d.reason, Reason::OK);
+  EXPECT_DOUBLE_EQ(d.v, 0.5);
+  EXPECT_DOUBLE_EQ(d.w, 0.0);
+  EXPECT_FALSE(d.intervened());
+}
+
+TEST_F(FreshCore, NarrowPassageBelowRobotDiameterBlocksMotion) {
+  auto points = wall_left(0.2);
+  const auto right = wall_left(-0.2);
+  points.insert(points.end(), right.begin(), right.end());
+  feed(make_cmd(0.5, 0.0), 0.5, points);
+  expect_halt(step(), Reason::COLLISION_RISK);
+}
+
+TEST_F(FreshCore, NarrowPassageStopsUnsafeTurn) {
+  auto points = wall_left(0.4);
+  const auto right = wall_left(-0.4);
+  points.insert(points.end(), right.begin(), right.end());
+  feed(make_cmd(0.5, 1.0), 0.5, points);
+  expect_halt(step(), Reason::COLLISION_RISK);
+}
+
 TEST_F(FreshCore, WallAheadHalts) {
   feed(make_cmd(0.5, 0.0), 0.5, wall_ahead(0.6));
   expect_halt(step(), Reason::COLLISION_RISK);
