@@ -95,6 +95,18 @@ TEST(GridBuilder, ObstacleNeedsMinObstacleVotes) {
   EXPECT_EQ(grid.data[kCentreCell], 0);  // one obstacle vote is not enough, the free votes win
 }
 
+TEST(GridBuilder, ObstacleNeedsItsShareOfTheVotes) {
+  const auto frame = make_frame(2.025F);
+  cv::Mat labels(5, 5, CV_8UC1, cv::Scalar(kFree));
+  labels.at<std::uint8_t>(2, 2) = kObstacle;  // 1 of 25 votes
+  EXPECT_EQ(GridBuilder(0.05, 10.0, 1, 1, 1, 0.5).build(labels, frame, target_from_camera(), 0.0, 0.0)
+                .data[kCentreCell], 0);
+  labels.rowRange(0, 3).setTo(kObstacle);  // 15 of 25 votes
+  EXPECT_EQ(GridBuilder(0.05, 10.0, 1, 1, 1, 0.5).build(labels, frame, target_from_camera(), 0.0, 0.0)
+                .data[kCentreCell], 100);
+  EXPECT_THROW(GridBuilder(0.05, 10.0, 1, 1, 1, 1.5), std::invalid_argument);
+}
+
 TEST(GridBuilder, WindowIsCentredOnRobotAndAlignedToCells) {
   const auto frame = make_frame(2.025F);
   const cv::Mat labels(5, 5, CV_8UC1, cv::Scalar(kUnknown));

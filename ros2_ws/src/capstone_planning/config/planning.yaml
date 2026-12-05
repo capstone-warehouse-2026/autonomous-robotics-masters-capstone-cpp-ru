@@ -16,6 +16,7 @@ planning:
       unknown_weight: 1.0        # used only when unknown_is_obstacle is false
     planning_timeout: 0.2        # s, steady clock (docs/INTERFACES.md budget); then TIMEOUT
     max_obstacles_age: 0.3       # s, sim time; older /perception/obstacles are not used
+    obstacle_memory: 3.0         # s, sim time; obstacles of the grids of this window stay in the fused map (0 = off)
     require_obstacles: true      # true: no fresh /perception/obstacles -> explicit failure, not a plan on an old map
     max_pose_age: 0.3            # s, sim time, /localization/pose as the start when use_start is false
     tf_timeout: 0.05             # s
