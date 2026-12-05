@@ -4,6 +4,8 @@
 
 Задание: [projects/02_perception.md](../../../projects/02_perception.md), контракты: [docs/INTERFACES.md](../../../docs/INTERFACES.md), камера: [ADR 0003](../../../docs/adr/0003-g2-rgbd-camera.md).
 
+[Демонстрация G2 в RViz](#демонстрация-g2-в-rviz) · [Запуск с записанными кадрами](#демонстрация-в-rviz-без-webots) · [Материалы эксперимента](#материалы-эксперимента-и-проверка-метрик) · [Технический отчёт G2](../../../docs/Отчет.docx)
+
 ## Как устроен узел
 
 ```
@@ -19,7 +21,7 @@
 |---|---|---|
 | [`rgbd_frame.hpp`](include/capstone_perception/rgbd_frame.hpp) | общий | `RgbdFrame`: `rgb` (`CV_8UC3`, RGB), `depth` (`CV_32FC1`, м, `NaN` — нет измерения), `camera` (fx, fy, cx, cy), `base_from_camera` (поза `camera_optical_frame` в `base_link`), `stamp` |
 | [`pixel_classifier.hpp`](include/capstone_perception/pixel_classifier.hpp) | общий | интерфейс и `validate_labels()` |
-| [`geometric_classifier.*`](src/geometric_classifier.cpp) | **участник 1, метод A** | сейчас заглушка: все пиксели `kUnknown` |
+| [`geometric_classifier.*`](src/geometric_classifier.cpp) | **участник 1, метод A** | 3D-точки из глубины, поиск пола методом RANSAC, классификация по высоте и фильтрация шумовых кластеров |
 | [`cnn_classifier.*`](src/cnn_classifier.cpp) | **участник 2, метод B** | CNN в ONNX Runtime: подготовка входа, сеть, классы пикселей; без модели узел переходит на A |
 | [`models/perception_cnn.onnx`](models/perception_cnn.json) | **участник 2, метод B** | обученная модель и её карточка (данные, метрики, SHA256); кладётся `make g2-model` |
 | [`grid_builder.*`](src/grid_builder.cpp) | общий | проекция классов в окно 10 × 10 м по 0.05 м |
@@ -47,22 +49,131 @@ enum class PixelClass : std::uint8_t { kFree = 0, kObstacle = 1, kUnknown = 255 
 
 `GridBuilder` берёт каждый `pixel_stride`-й пиксель с классом `kFree` или `kObstacle` и конечной глубиной, переводит его в точку (`X = (u − cx)·z/fx`, `Y = (v − cy)·z/fy`, `Z = z`), затем через TF в `target_frame` и отдаёт голос клетке. Клетка — `100`, если голосов «препятствие» не меньше `grid.min_obstacle_points`, иначе `0`, если голосов «свободно» не меньше `grid.min_free_points`, иначе `−1`. Окно центрировано на роботе, `origin` кратен шагу сетки, препятствия не раздуваются.
 
-## Запуск
+## Демонстрация G2 в RViz
 
-Симулятор в одном терминале (`make sim` или `make sim-gui`), в другом:
+Стенд запускает три компонента. Webots публикует RGB, глубину, параметры камеры и её положение относительно робота. Узел G2 строит локальную карту `/perception/obstacles`. RViz показывает изображения с камеры, облако точек и карту. Координаты карты задаются относительно робота в `base_link`, поэтому для показа достаточно симулятора и пакета `capstone_perception`. Робот может стоять перед видимыми препятствиями.
+
+Нужны Docker с Compose, Make и графический сеанс для RViz. Команды `make` выполняются **на хосте из корня репозитория**, в каталоге с `Makefile`. Команды `ros2` ниже выполняются **внутри** `make shell`. На первом запуске сборка образов может занять время. Обученная ONNX-модель B уже находится в пакете и устанавливается при сборке.
+
+### Терминал 1. Webots
+
+```bash
+make sim-gui
+```
+
+Дождитесь загрузки склада и убедитесь, что симуляция запущена. Если окно Webots не нужно, команду можно заменить на `make sim` для фонового запуска того же источника кадров.
+
+### Терминал 2. Классический метод A
 
 ```bash
 make build PKG=capstone_perception
 make shell
 ```
 
-В контейнере (пока G1 не публикует `odom`, сетка строится в `base_link`):
+В открывшемся контейнере:
 
 ```bash
+source /workspace/ros2_ws/install/setup.bash
 ros2 launch capstone_perception perception.launch.py method:=classical target_frame:=base_link
 ```
 
-Проверка: `ros2 topic hz /perception/obstacles`, `ros2 topic echo /diagnostics`, карта — в `make rviz` (дисплей «Obstacles»). Пока метод A — заглушка, с `method:=classical` вся сетка `−1`.
+### Терминал 3. RViz
+
+```bash
+make rviz
+```
+
+В поставляемой конфигурации **Global Options → Fixed Frame** установлен в `base_link`. Покажите преподавателю изображение **RGB**, карту глубины **Depth**, облако **Depth cloud** и слой **Obstacles** с сеткой `/perception/obstacles`. Для вида сверху можно повернуть камеру RViz или выбрать представление **TopDownOrtho** в панели Views. Сетка занимает 10 × 10 м с шагом 5 см. Значения клеток `0`, `100` и `−1` означают соответственно свободное место, препятствие и неизвестную область.
+
+### Переключение на нейросеть B
+
+В терминале 2 остановите узел A через `Ctrl+C`. Оставьте источник камеры и RViz работать. В том же контейнере запустите:
+
+```bash
+ros2 launch capstone_perception perception.launch.py method:=learned target_frame:=base_link
+```
+
+Карта B появляется в том же слое **Obstacles**. В логе должна появиться строка `learned: model ... perception_cnn.onnx`. Чтобы убедиться, что карту действительно строит сеть, откройте дополнительный `make shell` и выполните:
+
+```bash
+ros2 topic echo --once /diagnostics
+```
+
+В записи `perception` проверьте `method: learned`, `frames` больше нуля и `fallbacks: 0`. Увеличение счётчика `fallbacks` означает, что при ошибке B карта для кадра строилась методом A. Для A аналогично проверьте `method: classical` и рост `frames`.
+
+### Если карта не появилась
+
+- Если RGB и глубина пусты, проверьте, что симулятор запущен или источник replay публикует кадры. Если карта пустая при наличии изображений, проверьте `Fixed Frame = base_link` и вывод `ros2 topic echo --once /diagnostics`.
+- Чтобы проверить публикацию независимо от окна RViz, выполните в дополнительном контейнере `ros2 topic hz /perception/obstacles`, пока источник кадров работает.
+- При ошибке загрузки ONNX проверьте наличие `ros2_ws/src/capstone_perception/models/perception_cnn.onnx` на хосте и повторите сборку пакета. Для демонстрации B убедитесь, что после запуска есть кадры и `fallbacks: 0`.
+- Открывайте Webots и RViz из графического сеанса на компьютере с Docker. Если окно Webots недоступно, используйте записанные кадры. Если графический вывод недоступен целиком, используйте сравнение через `grid_replay`.
+
+## Демонстрация в RViz без Webots
+
+Сохранённая запись `.rgbd` может выступать источником кадров. Скрипт воспроизводит камеру, её преобразования координат и часы симуляции. Для этого запуска используются те же команды G2 и RViz, что выше.
+
+1. Остановите Webots и любой другой источник камеры и `/clock` для этой сессии.
+2. Запустите узел A и RViz. Дождитесь, пока оба откроются.
+3. Вместо терминала Webots выполните `make shell` и запустите плеер внутри контейнера:
+
+```bash
+python3 /workspace/ml/perception/play_replay.py /workspace/data/g2/grid_replay/clean.rgbd --limit 200
+```
+
+При частоте 10 кадров/с это до 20 секунд воспроизведения. После окончания остановите A и запустите B. Когда B загрузит модель, повторите команду плеера с **тем же файлом и тем же лимитом**. Так оба метода получат одну и ту же последовательность RGB-D. Плеер завершает работу по достижении лимита или конца файла.
+
+На машине эксперимента есть также короткая запись `/workspace/data/g2/m7_smoke_replay/clean.rgbd` на 20 кадров. Записи в `data/g2` хранятся отдельно от Git. После клонирования положите готовый `clean.rgbd` в `data/g2/grid_replay/` или подготовьте запись по [инструкции экспорта](../../../ml/perception/README.md#сравнение-методов-по-клеткам-карты).
+
+## Проверка обоих методов без графического интерфейса
+
+При наличии собранного пакета и записанного `.rgbd` из `make shell` можно запустить оба классификатора напрямую. Оценщик обработает кадры, построит карты и выведет сводные метрики. Например, для короткой записи с шумом:
+
+```bash
+source /workspace/ros2_ws/install/setup.bash
+replay=/workspace/data/g2/m7_smoke_replay/depth_noise.rgbd
+output=$(mktemp -d)
+ros2 run capstone_perception grid_replay "$replay" "$output/demo_A.csv" \
+  --ros-args -p method:=classical
+ros2 run capstone_perception grid_replay "$replay" "$output/demo_B.csv" \
+  --ros-args -p method:=learned
+```
+
+Если подготовлен только полный replay, используйте `/workspace/data/g2/grid_replay/depth_noise.rgbd` вместо короткого файла. Оба прогона должны получить один и тот же файл. Для показа результата откройте [отчёт G2](../../../docs/Отчет.docx) и сравните карты **«эталон / A / B»** на кадре с шумом глубины. Фиолетовые клетки обозначают ложные препятствия. Демонстрация показывает работу восприятия. Столкновения и выполнение миссии оцениваются в отдельных совместных заездах.
+
+## Материалы эксперимента и проверка метрик
+
+Основная серия содержит **600 кадров с двух планировок**. Методы A (`classical`) и B (`learned`) обработали каждый из четырёх вариантов этих кадров. Пятый прогон каждого метода выполнен на поднаборе из **105 кадров с видимыми тонкими стойками**. Пути ниже указаны от корня `capstone`.
+
+### Графики и измерения
+
+| Что показать | Готовый материал | Из каких данных получен |
+|---|---|---|
+| Итоговые IoU препятствий и false-free по пяти условиям | [График PNG](../../../data/g2/report_ab/full/quality_by_scenario.png) · [PDF](../../../data/g2/report_ab/full/quality_by_scenario.pdf) | [Сводная таблица всех десяти прогонов](../../../data/g2/report_ab/full/metrics_summary.csv) |
+| Матрицы ошибок A и B | [График PNG](../../../data/g2/report_ab/full/confusion_matrices.png) · [PDF](../../../data/g2/report_ab/full/confusion_matrices.pdf) | Девять счётчиков `gt_*_pred_*` в покадровых CSV, суммированных по кадрам. На графике проценты рассчитаны внутри каждого класса эталона. |
+| Пропуски препятствий до 2 м, на 2–4 м и от 4 м | [График PNG](../../../data/g2/report_ab/full/errors_by_distance.png) · [PDF](../../../data/g2/report_ab/full/errors_by_distance.pdf) | Файлы `*.csv.distance.csv`. Пропуск включает ответы `free` и `unknown` для занятой по эталону клетки. |
+| Время обработки на 600 исходных кадрах | [Фото первого кадра и график задержки](../../../data/g2/report_ab/full/latency_clean.png) | Столбец `processing_ms` в [CSV метода A](../../../data/g2/grid_replay/clean.classical.csv) и [CSV метода B](../../../data/g2/grid_replay/clean.learned.csv). |
+| p50, p95, p99 и пиковая память по сценариям | [Сводная таблица](../../../data/g2/report_ab/full/metrics_summary.csv) | Задержки рассчитаны по покадровым замерам. `peak_rss_kib` сохранён один раз на прогон. График p95 и памяти также лежит в переносимом архиве, файл `images/runtime_by_scenario.png`. |
+
+Данные основной серии лежат в [`data/g2/grid_replay/`](../../../data/g2/grid_replay/), поднабор стоек — в [`data/g2/grid_replay_thin/`](../../../data/g2/grid_replay_thin/). Для каждого условия имеются одноимённые `.rgbd` и `.json`. В JSON записаны порядок кадров и SHA-256 полезной нагрузки записи. Покадровый файл `<условие>.<метод>.csv` содержит столбец `frame` (индекс с нуля в списке JSON), время обработки и счётчики ошибок. Файлы `*.summary.csv` содержат итоговые метрики, `*.csv.distance.csv` — статистику по дальности. В [анализе пробной серии](../../../data/g2/report_ab/m7_smoke/) лежат отдельные графики и CSV по 20 кадрам.
+
+### Фото, исходная глубина и карты
+
+- **Все 600 цветных кадров Webots** — [галерея test_0](../../../data/g2/report_ab/full/rgb/test_0_gallery.png) и [галерея test_1](../../../data/g2/report_ab/full/rgb/test_1_gallery.png). Полноразмерные PNG лежат в [`rgb/test_0/`](../../../data/g2/report_ab/full/rgb/test_0/) и [`rgb/test_1/`](../../../data/g2/report_ab/full/rgb/test_1/). Номер PNG совпадает с номером записи `.npz`.
+- **Исходные записи и эталонная разметка** — [`data/g2/test_0/`](../../../data/g2/test_0/) и [`data/g2/test_1/`](../../../data/g2/test_1/). В `frame_*.npz` лежат RGB, глубина и поза робота. В `labels/frame_*.npz` лежат соответствующие эталонные метки пикселей. [Пример RGB, глубины и эталона рядом](../../../data/g2/m7_smoke/frame_000000_reference.png)
+- **Три разбора ошибок с картами «эталон / A / B»** — [слабый свет, кадр 208](../../../data/g2/report_ab/full/cases/low_light.png), [шум глубины, кадр 18](../../../data/g2/report_ab/full/cases/depth_noise.png), [пропуски глубины, кадр 284](../../../data/g2/report_ab/full/cases/depth_holes.png). В той же [папке с иллюстрациями](../../../data/g2/report_ab/full/cases/) лежат `*.maps.csv` с координатами, эталоном и выходом метода для каждой клетки. Сетки для исходного кадра и кадра со стойками лежат в [`guide_examples/`](../../../data/g2/report_ab/full/guide_examples/). Рисунки для всех пяти условий входят в переносимый архив.
+- **Пробная серия** — [20 ракурсов в четырёх вариантах](../../../data/g2/report_ab/m7_smoke/evidence/index.md). В каждой панели есть RGB, глубина, эталонные метки и счётчики A и B для одного кадра.
+
+**Пример проверки для защиты.** Откройте рисунок с шумом глубины для кадра 18. В JSON этот индекс соответствует `test_0/frame_000018`. В строке `frame=18` покадровых CSV найдите `gt_free_pred_obstacle`. У A там **3 300**, у B **337**. Это число фиолетовых клеток на картах, где эталон показывает свободное место, а алгоритм объявил препятствие. Для итогового IoU препятствий оценщик суммирует счётчики по всем кадрам до деления. [Список кадров](../../../data/g2/grid_replay/depth_noise.json) · [CSV A](../../../data/g2/grid_replay/depth_noise.classical.csv) · [CSV B](../../../data/g2/grid_replay/depth_noise.learned.csv)
+
+Посмотреть каталоги из терминала на хосте, находясь в корне `capstone`:
+
+```bash
+ls -lh data/g2/report_ab/full
+ls -lh data/g2/report_ab/full/cases
+ls -lh data/g2/grid_replay data/g2/grid_replay_thin
+```
+
+Файлы из `data/g2/` хранятся вне Git, поэтому ссылки на них открываются в локальной копии с данными эксперимента. Для переноса подготовлен `G2_experiment_guide.zip` в родительской папке `capstone`. Архив содержит Markdown, PNG, CSV и метаданные с относительными ссылками. Бинарные `.rgbd` и полная исходная запись остаются в `data/g2/`. Для повторного запуска оценщика на тех же кадрах нужно перенести соответствующий `.rgbd`. [Отчёт G2 в Word](../../../docs/Отчет.docx)
 
 ## Метод B: CNN
 

@@ -46,6 +46,7 @@ void run(int argc, char **argv) {
   rclcpp::Node node("grid_replay");
   auto classifier = make_classifier(node.declare_parameter<std::string>("method", "learned"), node);
   const bool without_rgb = node.declare_parameter<bool>("without_rgb", false);
+  const auto dump_frame = node.declare_parameter<int>("dump_frame", -1);
   GridBuilder builder(0.05, 10.0, 2, 1, 1);
   std::ifstream input(args[1], std::ios::binary);
   std::array<char, 8> magic{};
@@ -97,6 +98,15 @@ void run(int argc, char **argv) {
 
     frame.depth = clean;
     const auto reference = builder.build(labels, frame, world_from_camera, origin.x(), origin.y());
+    if (dump_frame >= 0 && timings.size() == static_cast<std::size_t>(dump_frame)) {
+      std::ofstream maps(args[2] + ".maps.csv");
+      maps.exceptions(std::ios::failbit | std::ios::badbit);
+      maps << "row,column,reference,prediction\n";
+      for (std::size_t i = 0; i < result.data.size(); ++i) {
+        maps << i / reference.width << ',' << i % reference.width << ','
+             << static_cast<int>(reference.data[i]) << ',' << static_cast<int>(result.data[i]) << '\n';
+      }
+    }
     std::array<std::uint64_t, 9> counts{};
     for (std::size_t i = 0; i < result.data.size(); ++i) {
       const int expected = index(reference.data[i]);
