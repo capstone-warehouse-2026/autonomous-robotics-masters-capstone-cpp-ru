@@ -210,7 +210,8 @@ placeholders         WARN   drive_stub, mission_stub, world_stub
 [JSON исходов](g6_results/s3_s4_final3_outcomes.json),
 [манифест](g6_results/s3_s4_final3_manifest.json) и
 [полный архив журналов, 25 МБ](g6_results/s3_s4_final3_full.tar.xz); описание и SHA-256 —
-в [README](g6_results/README.md).
+в [README](g6_results/README.md). Ранние серии (12/30, 13/30 и невалидная 0/30) сохранены
+отдельно в `g6_results/s3_s4_pilot_series.tar.xz` и в итоговые числа не входят.
 
 ## 7. Анализ системных ошибок
 
