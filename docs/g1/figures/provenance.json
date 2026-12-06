@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "matplotlib": "3.6.3",
+  "numpy": "1.26.4",
+  "learning_curve_scope": "Fresh train/validation-only seed7 reproduction; frozen weights unchanged",
+  "paired_ci_scope": "Historical immutable five-scenario C++ results; not current-branch acceptance",
+  "files": [
+    {
+      "path": ".cache/g1-prerelease-20261204/training/B/training.json",
+      "bytes": 67650,
+      "sha256": "24f8e612262dfad8d8a1b8c0e0abf35185159a27322e16a44dd7823047e7d11e"
+    },
+    {
+      "path": ".cache/g1-prerelease-20261204/training/B/learning_curves.csv",
+      "bytes": 21701,
+      "sha256": "83a63266601bcc937ca9339a73c6c260620430d3581d4e4be1c58c5387b98d34"
+    },
+    {
+      "path": ".cache/g1-prerelease-20261204/training/B-no-history/training.json",
+      "bytes": 67668,
+      "sha256": "991e16e2c3de89667ca0a9ee5ea19aca28f93110b57940106d62acd3dac45d4d"
+    },
+    {
+      "path": ".cache/g1-prerelease-20261204/training/B-no-history/learning_curves.csv",
+      "bytes": 21720,
+      "sha256": "d2758370981b27bc8eb62057510250e5a617a3a2fd2ee4b4bc8b22ca802a2c26"
+    },
+    {
+      "path": "docs/g1/figures/g1-learning-curves.png",
+      "bytes": 75549,
+      "sha256": "852d13235393c2a8f69b123da12c79101a9d82cc57b84e62fee095c3db632a99"
+    },
+    {
+      "path": "docs/g1/figures/g1-paired-ci.png",
+      "bytes": 43047,
+      "sha256": "1ec645f798af58e8a3e02a570a302736c0d36508fc9053f2ff55376fb52804b9"
+    },
+    {
+      "path": ".cache/g1-validation/full-replay/results/summary.json",
+      "bytes": 4572,
+      "sha256": "6fcaedd29988c429121efb3266701ebdcb36637e2fb24cc606a1c379e3ef328e"
+    }
+  ]
+}

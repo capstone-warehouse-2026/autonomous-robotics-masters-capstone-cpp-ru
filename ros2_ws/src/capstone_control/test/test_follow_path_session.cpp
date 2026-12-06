@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 #include "capstone_control/follow_path_session.hpp"
+#include "capstone_control/ppo_recovery.hpp"
 #include "capstone_control/mpc_controller.hpp"
 #include "capstone_control/pure_pursuit_controller.hpp"
 
@@ -334,6 +335,120 @@ TEST(FollowPathSessionClosedLoop, MpcReachesTheGoal) {
   const auto r = drive(session, robot, 40.0);
   EXPECT_EQ(r.state, FollowState::SUCCEEDED) << to_string(r.error);
   EXPECT_NEAR(robot.pose.x, curved().back().x, 0.25);
+}
+
+TEST(PpoRecovery, TurnsOppositePolicyThenResumes) {
+  PpoRecovery r;
+  for (int i = 0; i < 20; ++i) {
+    EXPECT_EQ(r.step({}, {}, {0.2, 0.5}, 2.0, {}, 0.04, i * 0.1, 0.0).state,
+              PpoRecovery::State::NORMAL);
+  }
+  EXPECT_EQ(r.step({}, {}, {0.2, 0.5}, 2.0, {}, 0.04, 2.0, 0.0).state, PpoRecovery::State::STOP);
+  const auto turn = r.step({}, {}, {0.2, 0.5}, 2.0, {}, 0.04, 2.1, 0.0);
+  EXPECT_EQ(turn.state, PpoRecovery::State::TURN);
+  EXPECT_EQ(turn.command.v, 0.0);
+  EXPECT_LT(turn.command.w, 0.0);
+  EXPECT_EQ(r.step({0, 0, -kPi / 3.0 - 0.01}, {}, {}, 2.0, {}, 0.04, 4.5, 0.0).state, PpoRecovery::State::TURN);
+  EXPECT_TRUE(r.active());
+  EXPECT_EQ(r.step({0, 0, 2.0 + kPi / 18.0 + 0.01}, {}, {}, 2.0, {}, 0.04, 10.0, 0.0).state, PpoRecovery::State::TURN);
+  EXPECT_EQ(r.step({0, 0, 2.0 + kPi / 18.0 - 0.01}, {}, {}, 2.0, {}, 0.04, 10.1, 0.0).state, PpoRecovery::State::STOP);
+  EXPECT_FALSE(r.active());
+  EXPECT_EQ(r.step({0, 0, 2.0 + kPi / 18.0 - 0.01}, {}, {}, 2.0, {}, 0.04, 10.2, 0.0).state, PpoRecovery::State::NORMAL);
+}
+
+TEST(PpoRecovery, BlockedFootprintStopsAndTimesOut) {
+  PpoRecovery r;
+  for (int i = 0; i <= 20; ++i) r.step({}, {}, {0, 0.5}, 2.0, {}, 0.04, i * 0.1, 0.0);
+  ASSERT_TRUE(r.active());
+  const auto stop = r.step({}, {}, {}, 2.0, {{0.30, 0}}, 0.04, 2.1, 0.0);
+  EXPECT_EQ(stop.state, PpoRecovery::State::STOP);
+  EXPECT_EQ(stop.command.v, 0.0);
+  EXPECT_EQ(stop.command.w, 0.0);
+  EXPECT_EQ(r.step({}, {}, {}, 2.0, {}, 0.04, 17.0, 0.0).state, PpoRecovery::State::FAILED);
+}
+
+TEST(PpoRecovery, MovingRobotDoesNotTriggerAndResetClearsAttempts) {
+  PpoRecovery r;
+  for (int i = 0; i < 100; ++i) {
+    EXPECT_EQ(r.step({i * 0.01, 0, 0}, {0.1, 0}, {0.2, 0.5}, 2.0, {}, 0.04, i * 0.1, i * 0.01).state,
+              PpoRecovery::State::NORMAL);
+  }
+  for (int i = 0; i <= 21; ++i) r.step({0.99, 0, 0}, {}, {0, 0.5}, 2.0, {}, 0.04, 10.0 + i * 0.1, 0.99);
+  ASSERT_TRUE(r.active());
+  EXPECT_EQ(r.attempts(), 1);
+  r.reset();
+  EXPECT_FALSE(r.active());
+  EXPECT_EQ(r.attempts(), 0);
+}
+
+TEST(PpoRecovery, HeadingLimitPreservesAngularTarget) {
+  EXPECT_DOUBLE_EQ(PpoRecovery::limit_heading({0.4, -0.5}, 0.0).v, 0.4);
+  EXPECT_NEAR(PpoRecovery::limit_heading({0.4, -0.5}, kPi / 9.0).v, 0.2, 1e-9);
+  EXPECT_NEAR(PpoRecovery::limit_heading({0.4, -0.5}, 25.0 * kPi / 180.0).v, 0.08, 1e-9);
+  const auto turn = PpoRecovery::limit_heading({0.4, -0.5}, -kPi / 3.0);
+  EXPECT_DOUBLE_EQ(turn.v, 0.0);
+  EXPECT_DOUBLE_EQ(turn.w, -0.5);
+}
+
+TEST(PpoRecovery, SmallHeadingErrorAndNoProgressTriggerShortestTurn) {
+  PpoRecovery r;
+  for (int i = 0; i <= 20; ++i) {
+    r.step({}, {0.03, 0.06}, {0.2, 0.5}, 0.4, {}, 0.04, i * 0.1, 0.0);
+  }
+  ASSERT_TRUE(r.active());
+  const auto turn = r.step({}, {}, {}, 0.4, {}, 0.04, 2.1, 0.0);
+  EXPECT_EQ(turn.state, PpoRecovery::State::TURN);
+  EXPECT_GT(turn.command.w, 0.0);
+  EXPECT_EQ(r.step({0, 0, 0.3}, {}, {}, 0.4, {}, 0.04, 3.0, 0.0).state,
+            PpoRecovery::State::STOP);
+  EXPECT_FALSE(r.active());
+}
+
+TEST(PpoRecovery, BudgetRenewsOnlyAfterForwardDisplacement) {
+  PpoRecovery r;
+  for (int i = 0; i <= 20; ++i) r.step({}, {}, {0, 0.5}, 2.0, {}, 0.04, i * 0.1, 0.0);
+  ASSERT_TRUE(r.active());
+  r.step({0, 0, 2.0}, {}, {}, 2.0, {}, 0.04, 10.0, 0.0);
+  ASSERT_FALSE(r.active());
+  EXPECT_EQ(r.attempts(), 1);
+  r.step({0, 0, 2.0}, {}, {}, 2.0, {}, 0.04, 10.1, 0.4);
+  EXPECT_EQ(r.attempts(), 1);  // projection alone is not enough
+  r.step({0.31, 0, 2.0}, {}, {}, 2.0, {}, 0.04, 10.2, 0.4);
+  EXPECT_EQ(r.attempts(), 0);
+}
+
+TEST(PpoRecovery, NormalCornerPreservesPolicyTarget) {
+  PpoRecovery r;
+  const Command policy{0.4, 0.5};
+  for (int i = 0; i < 40; ++i) {
+    EXPECT_EQ(r.step({i * 0.01, 0, 0}, {}, policy, 1.0, {}, 0.04,
+                     i * 0.1, i * 0.01).state, PpoRecovery::State::NORMAL);
+    EXPECT_FALSE(r.resuming());
+    const auto target = r.policy_target(policy, 1.0);
+    EXPECT_DOUBLE_EQ(target.v, policy.v);
+    EXPECT_DOUBLE_EQ(target.w, policy.w);
+  }
+}
+
+TEST(PpoRecovery, HeadingLimitOnlyDuringResume) {
+  PpoRecovery r;
+  const Command policy{0.4, 0.5};
+  for (int i = 0; i <= 20; ++i) r.step({}, {}, policy, 2.0, {}, 0.04, i * 0.1, 0.0);
+  ASSERT_TRUE(r.active());
+  EXPECT_EQ(r.step({0, 0, 2.0}, {}, policy, 2.0, {}, 0.04, 10.0, 0.0).state,
+            PpoRecovery::State::STOP);
+  ASSERT_TRUE(r.resuming());
+  EXPECT_DOUBLE_EQ(r.policy_target(policy, 1.0).v, 0.0);
+  EXPECT_DOUBLE_EQ(r.policy_target(policy, 1.0).w, policy.w);
+  r.step({0, 0, 2.0}, {}, policy, 2.0, {}, 0.04, 10.1, 0.4);
+  EXPECT_TRUE(r.resuming());  // projection alone is insufficient
+  r.step({0.2, 0, 2.0}, {}, policy, 2.0, {}, 0.04, 10.2, 0.4);
+  EXPECT_TRUE(r.resuming());
+  r.step({0.31, 0, 2.0}, {}, policy, 2.0, {}, 0.04, 10.3, 0.4);
+  EXPECT_FALSE(r.resuming());
+  EXPECT_DOUBLE_EQ(r.policy_target(policy, 1.0).v, policy.v);
+  r.reset();
+  EXPECT_FALSE(r.resuming());
 }
 
 }  // namespace

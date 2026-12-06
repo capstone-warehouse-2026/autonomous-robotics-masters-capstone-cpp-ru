@@ -74,7 +74,12 @@ void SafetyCore::reset() {
 }
 
 void SafetyCore::on_cmd(const Cmd &cmd) {
+  // Repeated messages with an unchanged ROS stamp cannot refresh the wall-clock
+  // watchdog. G4 may publish hard-stop zeros while /clock is frozen; honor those
+  // values but retain the first reception time of this stamp.
+  const double received = cmd_ && cmd.t_sim == cmd_->t_sim ? cmd_->t_steady : cmd.t_steady;
   cmd_ = cmd;
+  cmd_->t_steady = received;
   // Only a command newer than the one that went stale releases the latch; fresh odom or scan
   // say nothing about the controller.
   if (latched_ && cmd.t_sim > latched_stamp_) latched_ = false;

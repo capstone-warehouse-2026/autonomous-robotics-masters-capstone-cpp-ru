@@ -87,6 +87,8 @@ void MissionNode::read_parameters() {
   navigation_limits_.planning_timeout = declare_parameter<double>("planning_timeout", 0.2);
   navigation_limits_.navigation_timeout = declare_parameter<double>("navigation_timeout", 120.0);
   navigation_limits_.stop_timeout = declare_parameter<double>("stop_timeout", 2.0);
+  navigation_limits_.stop_frozen_clock_timeout = declare_parameter<double>(
+      "stop_frozen_clock_timeout", navigation_limits_.stop_timeout);
   navigation_limits_.stop_confirmation_time = declare_parameter<double>("stop_confirmation_time", 0.2);
   navigation_limits_.input_timeout = declare_parameter<double>("input_timeout", 0.3);
   if (!std::isfinite(safety_heartbeat_timeout_) || safety_heartbeat_timeout_ <= 0.0 ||
@@ -359,7 +361,11 @@ bool MissionNode::safety_inputs_fresh() const {
 }
 
 bool MissionNode::inputs_ready() const {
-  if (!navigation_->ready() || !clock_seen_ || !fresh_localization()) return false;
+  // In externally managed trials G5 is deliberately idle until all inputs are ready.
+  // Its running-episode clock bookkeeping has not started yet in that state.
+  const bool clock_ready = clock_seen_ ||
+      (state_ == State::Idle && (!get_parameter("use_sim_time").as_bool() || now().nanoseconds() > 0));
+  if (!navigation_->ready() || !clock_ready || !fresh_localization()) return false;
   if (!require_safety_) return true;
   // До первой команды monitor закономерно сообщает NOT_READY/STALE_CMD.
   return safety_inputs_fresh() &&
@@ -664,6 +670,10 @@ void MissionNode::publish_status() {
   add("unfinished", std::to_string(released - delivered));
   add("episode_time", std::to_string(episode_time()));
   add("episode_id", episode_id_);
+  add("scenario_id", configured_ ? scenario_.episode_id : "");
+  add("scenario_seed", configured_ ? std::to_string(scenario_.seed) : "");
+  add("ready_for_start", configured_ && state_ == State::Idle && inputs_ready() ? "true" : "false");
+  add("robot_stopped", navigation_ && navigation_->stopped() ? "true" : "false");
   add("job_id", active_job_);
   add("method", method_);
   add("fallback_count", std::to_string(fallback_count_));

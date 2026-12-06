@@ -57,6 +57,18 @@ TEST(GridBuilder, ObstaclePixelLandsInExpectedCell) {
   EXPECT_EQ(count(grid.data, -1), 200 * 200 - 1);
 }
 
+TEST(GridBuilder, AllUnknownLabelsLeaveGridUnknown) {
+  const auto frame = make_frame(2.025F);
+  const cv::Mat labels(5, 5, CV_8UC1, cv::Scalar(kUnknown));
+
+  const auto grid = GridBuilder(0.05, 10.0, 1, 1, 1)
+                        .build(labels, frame, target_from_camera(), 0.0, 0.0);
+
+  ASSERT_EQ(grid.data.size(), 200U * 200U);
+  const auto unknown_count = count(grid.data, -1);
+  EXPECT_EQ(static_cast<std::size_t>(unknown_count), grid.data.size());
+}
+
 TEST(GridBuilder, UnknownLabelsAndMissingDepthGiveNoVotes) {
   auto frame = make_frame(std::numeric_limits<float>::quiet_NaN());
   frame.depth.at<float>(2, 2) = 2.025F;

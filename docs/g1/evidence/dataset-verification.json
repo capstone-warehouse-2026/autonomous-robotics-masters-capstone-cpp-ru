@@ -3,5 +3,10 @@
   "checked_files": 2956,
   "failures": [],
   "passed": true,
-  "checked_on": "2026-12-04"
+  "checked_on": "2026-12-04",
+  "local_archive": {
+    "archive_sha256": "4f36263ec95a83452662d26c9f2d1f8d6c386c533d8e57c7aa40f4ab14ff1ed1",
+    "manifest_sha256": "7a60444d79a245354f6fec0d4174474dbea217166579e1197a42b7b177090e68",
+    "checked_files": 2954
+  }
 }

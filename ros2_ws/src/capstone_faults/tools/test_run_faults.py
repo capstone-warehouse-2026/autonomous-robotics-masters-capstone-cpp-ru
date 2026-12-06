@@ -76,11 +76,20 @@ def test_hook_formats_trial_fields_and_preserves_ros_empty_request(monkeypatch):
     assert captured["kwargs"]["check"] is True
 
 
-def test_config_methods_are_exactly_c0_and_c6():
-    assert runner._config_methods("C0") == ("classical",) * 4
-    assert runner._config_methods("C6") == ("learned",) * 4
-    with pytest.raises(KeyError):
-        runner._config_methods("C3")
+def test_launch_uses_canonical_profile_and_trial_manifest(tmp_path, monkeypatch):
+    captured = {}
+
+    def fake_popen(command, **kwargs):
+        captured["command"] = command
+        return object()
+
+    monkeypatch.setattr(runner.subprocess, "Popen", fake_popen)
+    trial = next(t for t in plan.make_plan() if t.config == "C6")
+    runner._launch_stack(trial, model_path="/tmp/damaged.onnx", managed_dir=tmp_path)
+    assert "profile:=C6" in captured["command"]
+    assert f"manifest:={tmp_path / 'mission.json'}" in captured["command"]
+    assert "g4_model_path:=/tmp/damaged.onnx" in captured["command"]
+    assert not any(arg.startswith("g5_method:=") for arg in captured["command"])
 
 
 def test_manifest_digest_sidecar_detects_edits(tmp_path):
@@ -100,3 +109,9 @@ def test_model_diagnostic_ignores_unrelated_bringup_errors():
     assert runner._model_diagnostic(["planner model failed", "safety monitor stopped"], damaged) == ""
     assert damaged in runner._model_diagnostic(
         [f"cannot load the model {damaged}: ONNX invalid"], damaged)
+
+
+def test_model_path_in_launch_command_is_not_a_model_error():
+    damaged = "/tmp/g4-broken-model-test/ppo_policy.onnx"
+    lines = [f"process has died: cmd control_node --params-file {damaged}"]
+    assert runner._model_diagnostic(lines, damaged) == ""
