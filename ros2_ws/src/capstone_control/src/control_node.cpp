@@ -75,6 +75,11 @@ ControlNode::ControlNode(const rclcpp::NodeOptions &options)
     if (!performance_output_) {
       throw std::runtime_error("Cannot open controller performance output: " + performance_path);
     }
+    cycle_output_.open(performance_path + ".cycle.csv");
+    if (!cycle_output_) {
+      throw std::runtime_error("Cannot open controller cycle log: " + performance_path);
+    }
+    cycle_output_ << "tick,sim_time,cycle_ms,start_gap_ms,period_ms,v,w\n";
     performance_output_ << "sim_time,compute_ms,valid,requested_v,requested_w\n";
   }
 
@@ -417,6 +422,7 @@ void ControlNode::control_tick() {
   const auto steady_now = std::chrono::steady_clock::now();
   const double ros_now = now().seconds();
   double dt = std::chrono::duration<double>(steady_now - last_tick_).count();
+  const double start_gap_ms = dt * 1000.0;
   last_tick_ = steady_now;
   dt = std::clamp(dt, 0.001, 0.10);
 
@@ -629,6 +635,13 @@ void ControlNode::control_tick() {
     return;
   }
   publish_command(limited);
+  if (cycle_output_.is_open()) {
+    const double cycle_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - steady_now).count();
+    cycle_output_ << control_ticks_ << ',' << ros_now << ',' << cycle_ms << ','
+                  << start_gap_ms << ',' << 1000.0 / control_rate_hz_ << ','
+                  << limited.v << ',' << limited.w << '\n';
+  }
   diagnostic_reason_ = recovering ? "PPO_RECOVERY_TURN" : "OK";
 
   auto feedback = std::make_shared<FollowPath::Feedback>();

@@ -1,0 +1,3 @@
+profile,successful_legs,working_ticks,nonzero_ticks,period_ms,p95_ms,p99_ms,max_ms,over_period,max_start_gap_ms,gaps_at_least_two_periods
+C0,12,1075,1075,50.0,9.24292,19.9123,25.7636,0,53.1057,0
+C4,5,816,682,50.0,0.261366,0.344218,3.02029,0,52.0458,0

@@ -86,6 +86,7 @@ class ControlNode : public rclcpp::Node {
   PpoRecovery ppo_recovery_;
   bool ppo_recovery_enabled_{false};
   std::ofstream performance_output_;
+  std::ofstream cycle_output_;
 
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
   rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr obstacles_sub_;
