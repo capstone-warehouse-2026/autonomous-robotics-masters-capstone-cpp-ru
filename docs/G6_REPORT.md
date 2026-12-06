@@ -203,11 +203,14 @@ placeholders         WARN   drive_stub, mission_stub, world_stub
   ограничение обученного метода, а не интеграции; ручной разворот не подмешивали, чтобы не
   измерять уже не PPO.
 
-Сырые журналы (325 МБ) лежат в `results/s3-s4-final3/` и не коммитятся. В репозитории:
+Сырые журналы (325 МБ) лежат в `results/s3-s4-final3/`. В репозитории:
 [отчёт агрегатора](g6_results/s3_s4_final3_report.md),
 [поэпизодная таблица](g6_results/s3_s4_final3_episodes.csv),
-[сводка](g6_results/s3_s4_final3_summary.csv) и
-[манифест](g6_results/s3_s4_final3_manifest.json).
+[сводка](g6_results/s3_s4_final3_summary.csv),
+[JSON исходов](g6_results/s3_s4_final3_outcomes.json),
+[манифест](g6_results/s3_s4_final3_manifest.json) и
+[полный архив журналов, 25 МБ](g6_results/s3_s4_final3_full.tar.xz); описание и SHA-256 —
+в [README](g6_results/README.md).
 
 ## 7. Анализ системных ошибок
 
