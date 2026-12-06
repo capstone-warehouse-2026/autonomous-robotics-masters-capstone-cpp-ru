@@ -1,0 +1,31 @@
+header:
+  stamp:
+    sec: 82
+    nanosec: 384000000
+  frame_id: ''
+status:
+- level: "\x02"
+  name: capstone_safety/safety_monitor
+  message: STALE_CMD
+  hardware_id: ''
+  values:
+  - key: reason
+    value: STALE_CMD
+  - key: latched
+    value: 'true'
+  - key: in_v
+    value: '0.000000'
+  - key: in_w
+    value: '0.000000'
+  - key: out_v
+    value: '0.000000'
+  - key: out_w
+    value: '0.000000'
+  - key: ticks
+    value: '1822'
+  - key: count_OK
+    value: '831'
+  - key: count_NOT_READY
+    value: '4'
+  - key: count_STALE_CMD
+    value: '987'
