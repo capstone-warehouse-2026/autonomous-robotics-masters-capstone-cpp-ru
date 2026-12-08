@@ -1,18 +1,18 @@
 # G6: матрица приёмки
 
 Сокращения раскрыты при первом употреблении; [полный словарь](../GLOSSARY.md).
-Задание: [projects/06_integration.md](../projects/06_integration.md). Ветка: `g6/fix-s3-s4`.
-Дата среза: 06.12.2026. Автор: Волков Андрей (`buigbvns`), G6 — один человек.
+Задание: [projects/06_integration.md](../projects/06_integration.md). Ветка: `main`.
+Дата среза: 08.12.2026. Автор: Волков Андрей (`buigbvns`), G6 — один человек.
 
 Статусы: **пройдено**, **не пройдено**, **не проверено**. «Не проверено» не считается успехом.
 
 | # | Требование | Сценарий / проверка | Команда воспроизведения | Ожидаемый результат | Фактический результат | Журнал | Статус |
 |---|---|---|---|---|---|---|---|
 | 1 | Чистая сборка всех компонентов | `make build` в Docker | `make build` | 18 пакетов, 0 ошибок | 18 пакетов, только warning в G1 | лог сборки | **пройдено** |
-| 2 | Тесты компонентов | `make test PKG=...` | G1 17, G2 42, G3 51, G4 safety 54, G5 mission 56, benchmark 24, system_test 7, bringup 8, integration 60 | 0 падений | все 0 падений | `build/*/test_results` | **пройдено** |
+| 2 | Тесты компонентов | `make test PKG=...` | G1 17, G2 43, G3 51, G4 safety 54, G5 mission 60, benchmark 24, system_test 7, bringup 8, integration 60 | 0 падений | все 0 падений | `build/*/test_results` | **пройдено** |
 | 3 | Интерфейсы по `INTERFACES.md` | `graph_audit` на живом стеке | `ros2 run capstone_integration graph_audit` | все контракты зелёные | `/sensors/scan` frame `lidar_link` вместо `base_link`; `/localization/pose` 41 Гц; `/perception/obstacles` 6.4 Гц | `results/real-1/audit.json` | **не пройдено** |
 | 4 | Готовность входов до старта миссии | `system_readiness` ждёт clock/odom/pose/obstacles/map/actions | `ros2 launch capstone_bringup system.launch.py config:=C0` | `SYSTEM READY` | в обоих прогонах C0: `SYSTEM READY: clock=advancing odom=ok pose=ok obstacles=ok map=present actions=planning/control` | лог launch | **пройдено** |
-| 5 | C0–C6 без правки исходников | профили методов в bringup | `config:=C0..C6` | методы переключаются параметрами | C0, C2, C3, C4, C5 запускаются; C4 грузит `ppo_policy.onnx` (`method=learned`); C1/C6 не собираются без модели G1 | лог launch, `results/s3-s4-final3` | **не проверено** (C1/C6); C0–C5 — п. 6, 23 |
+| 5 | C0–C6 без правки исходников | профили методов в bringup | `config:=C0..C6` | методы переключаются параметрами | C0, C2, C3, C4, C5 запускаются; C4 грузит `ppo_policy.onnx` (`method=learned`); C1/C6 в эту серию не входили, метод B G1 реализован как MLP-ковариация | лог launch, `results/s3-s4-final3` | **не проверено** (C1/C6); C0–C5 — п. 6, 23 |
 | 6 | Полный цикл заявки (S1, C0) | миссия 6 заявок с настоящими G1/G2/G3 и safety | `system.launch.py config:=C0` | 6/6 доставок в каждом эпизоде | `c0-s1`: `SUCCESS`, 6/6 вовремя, 208.784 с, 76.97 м; `c0-s1b`: `TIMEOUT`, 0/6, `COLLISION_RISK`; в серии S3/S4 C0 дал 17/20 | журналы серии: `docs/g6_results/s3_s4_final3_episodes.csv` | **не пройдено** (S1: 1 из 2; серия S3/S4 — п. 23) |
 | 7 | Обнаружение препятствия и остановка | safety по лидару | реальный прогон | остановка без столкновения | `halt: COLLISION_RISK`, робот остановлен | лог safety | **пройдено** |
 | 8 | Перепланирование | G3 после обновления карты | реальный прогон | новый путь | миссия отменяет FollowPath по `path_blocked` и перепланирует (до 8 ожиданий без пути); в серии 2/100 эпизодов C2 исчерпали повторы | лог G3/G5, `docs/g6_results/s3_s4_final3_episodes.csv` | **пройдено** (механизм; остаточные 2 отказа) |
@@ -20,11 +20,11 @@
 | 10 | Отказ: устаревшая команда | инжектор | `tools/run_faults.sh` | стоп ≤ 300 мс, `STALE_CMD` | 0.203 с, `STALE_CMD`, восстановление | `faults.csv` (артефакты `g6/integration`) | **пройдено** |
 | 11 | Отказ: падение контроллера | инжектор | `tools/run_faults.sh` | стоп, без восстановления | 0.153 с, `STALE_CMD`, восстановления нет | `faults.csv` (артефакты `g6/integration`) | **пройдено** |
 | 12 | Отказ: повреждённая модель | `check_manual_faults.sh` | восприятие с несуществующей ONNX | fallback, узел жив | 4 сообщения `classical fallback` за 20 с | `faults.csv` (артефакты `g6/integration`) | **пройдено** |
-| 13 | Отказ: остановка времени симуляции | `check_manual_faults.sh` | `docker pause` симулятора | стоп, `STALE_CMD` | `/cmd_vel` остался `0.4999`, новых `halt` нет | `faults.csv` (артефакты `g6/integration`) | **не пройдено** (дефект G4) |
+| 13 | Отказ: остановка времени симуляции | `check_manual_faults.sh` | `docker pause` симулятора | стоп, `STALE_CMD` | после исправления: `STALE_CMD` через 0.423–0.431 с, нулевая команда через 0.323–0.382 с | `docs/G4_FAULT_INJECTION_RESULTS.md` | **пройдено** |
 | 14 | Повторный запуск после сброса | серия с рестартом контейнера | `scripts/run_s1_series.py --headless` | 100 отдельных эпизодов | 100/100 прогонов выполнены, каждый эпизод — новые контейнеры; состояние не переносится | `docs/g6_results/s3_s4_final3_episodes.csv` | **пройдено** (через restart) |
 | 15 | Reset без перезапуска узлов | in-process reset | — | очистка фильтров/TF/команд | не реализовано | — | **не проверено** |
-| 16 | Полнота 560 прогонов | C0–C6 × S1–S4 × 20 | — | 560 строк | 100 строк: S3/S4 × 10 `test_0` × C0/C2–C5; C1/C6 недоступны, остальные 460 не гонялись | `docs/g6_results/s3_s4_final3_episodes.csv` | **не проверено** (100/560) |
-| 17 | Полнота 50 испытаний отказов | 5 × 5 × C0/C6 | — | 50 строк | 5 строк (по одному повтору) | `faults.csv` (артефакты `g6/integration`) | **не проверено** |
+| 16 | Полнота 560 прогонов | C0–C6 × S1–S4 × 20 | — | 560 строк | 100 строк: S3/S4 × 10 `test_0` × C0/C2–C5; C1/C6 в серию не входили, остальные 460 не гонялись | `docs/g6_results/s3_s4_final3_episodes.csv` | **не проверено** (100/560) |
+| 17 | Полнота 50 испытаний отказов | 5 × 5 × C0/C6 | `make system-faults` | 50 строк | 50 валидных из 51 попытки; один невалидный прогон повторён | `docs/G4_FAULT_INJECTION_RESULTS.md` | **пройдено** |
 | 18 | Пересчёт таблиц из журналов | `benchmark_aggregate`, рендер серии | `ros2 run capstone_integration benchmark_aggregate results` | совпадение с отчётом | пересчёт 20 эпизодов совпал; отчёт 100 эпизодов и CSV собраны из сырых JSON | `docs/g6_results/s3_s4_final3_report.md` | **пройдено** |
 | 19 | Отсутствие подписки runtime на GT | `graph_audit` | аудит | нет подписчиков | `ground_truth_leak OK` | `results/real-1/audit.json` | **пройдено** |
 | 20 | Один издатель `/cmd_vel` | `graph_audit` | аудит | ровно 1 | ровно 1 (safety) | `results/real-1/audit.json` | **пройдено** |
@@ -40,7 +40,7 @@
   Второй прогон остановился `COLLISION_RISK`; после фиксов G2/G3/G5 в серии S3/S4 C0 дал
   17/20, то есть старый зависший сценарий больше не воспроизводится.
 - Системная приёмка не достигнута по причинам вне G6:
-  1. C1/C6 не собираются без обученной модели G1;
+  1. C1/C6 не входили в серию; метод B G1 (MLP-ковариация) реализован, но системно не измерен;
   2. C4 (PPO) не разворачивается на месте — 0/20 и 3 столкновения;
   3. C2 (обученное восприятие) даёт `goal blocked` на S3 — 0/10;
   4. safety не обнаруживает заморозку `/clock` — одно из пяти обязательных испытаний не проходит.
@@ -54,7 +54,7 @@
 | Дрейф локализации ~4 м | G1 | `docs/INTEGRATION_MERGE_NOTES.md` |
 | frame скана `lidar_link` вместо `base_link` | G1 | `graph_audit` |
 | `/localization/pose` 41 Гц вместо 10 | G1 | `graph_audit` |
-| Нет обученной модели G1 — C1/C6 не собираются | G1 | профили C1/C6 |
+| C1/C6 не измерены в системной серии | G1/G6 | профили C1/C6, `docs/G1_METHOD_B.md` |
 | `goal blocked` в C2 на S3 (0/10) | G3/G2 | `results/s3-s4-final3/s3-*-C2` |
 | PPO не разворачивается на месте (C4 0/20) | G4 | `results/s3-s4-final3/*-C4`, `ppo_policy.onnx` |
 | Заморозка `/clock` не ловится | G4 | `check_manual_faults.sh` |

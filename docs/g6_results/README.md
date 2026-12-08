@@ -1,9 +1,9 @@
 # Артефакты серии S3/S4 `s3-s4-final3`
 
-Серия выполнена 5–6 декабря 2026 на ноутбуке G6, headless Webots R2025a + ROS 2 Jazzy
-в Docker. Исходники: commit `fb66a1d` (ветка `g6/fix-s3-s4` на момент прогона), образы
-`capstone-autonomy:local` и `capstone-simulator:local`. Манифест с хешами каталога и
-исходного дерева — `s3_s4_final3_manifest.json`.
+Серия выполнена на ноутбуке G6 в headless Webots R2025a + ROS 2 Jazzy в Docker.
+Исходники: ревизия `fb66a1d`, образы `capstone-autonomy:local` и
+`capstone-simulator:local`. Манифест с хешами каталога и исходного дерева —
+`s3_s4_final3_manifest.json`.
 
 Постановка: S3 и S4, по 10 тестовых эпизодов `test_0`, профили C0, C2, C3, C4, C5;
 300 с симуляционного времени на эпизод; порядок перемешан `random.Random(1701)`. Итог —
@@ -18,6 +18,7 @@
 | `s3_s4_final3_summary.csv` | 1.1 КБ | сводка по сценарию и профилю + строка ALL |
 | `s3_s4_final3_outcomes.json` | 38 КБ | те же 100 исходов в JSON, как их записал раннер |
 | `s3_s4_final3_manifest.json` | 13 КБ | commit, хеши, список 100 прогонов, headless |
+| `figures/` | 70 КБ | графики успеха и причин отказов для отчёта |
 | `s3_s4_final3_full.tar.xz` | 25 МБ | все 100 каталогов эпизодов: `autonomy.log`, `events.csv`, `mission.json`, `physical.csv`, `g1-performance.csv`, `g4-performance.csv`, `diagnostics.yaml`, `blockage.csv` и т.д. |
 
 Сырые каталоги без сжатия (325 МБ) лежат в `results/s3-s4-final3/` и в git не входят
@@ -34,30 +35,9 @@ e171ef0749523c288bf7cd944962ef4dd064175fcb44c2e55a7544ec59a3cd17  s3_s4_final3_o
 d8abbda9eaa2d232c1f0ddd16e3c697dfe4d77f9928b8d70836dab233f533284  s3_s4_final3_report.md
 ```
 
-## Предварительные серии
-
-В `s3_s4_pilot_series.tar.xz` (5.2 МБ) собраны пять ранних серий, по которым видно,
-как фиксы G2/G3/G5 меняли результат. Они **не используются** в итоговых числах: в части
-прогонов ещё не был поднят `planning_timeout`, поэтому они завершались
-`planning_timeout`/`unfinished_deliveries`, а более поздние — уже после фиксов.
-
-| Каталог | Исходов | Успешно | Доставок | Что это |
-|---|---:|---:|---:|---|
-| `fixed-s3s4` | 30 | 12 | 103 | серия после фиксов G5/G4, до фиксов G2/G3 |
-| `night-s3s4` | 30 | 13 | 96 | ночная серия с фиксами G2/G3 |
-| `more-s3s4` | 30 | 0 | 13 | ранняя серия с `planning_timeout` 0.2 с (невалидна) |
-| `check-g2` | 4 | 4 | 24 | проверка шума глубины S4 |
-| `check-blocked` | 1 | 1 | 6 | проверка перепланирования на барьере |
-
-Контрольная сумма архива:
-
-```text
-ddc81aa77928bb1d1c8af2bd88b765d82f46c905661f1c10dd47506bbaff1f50  s3_s4_pilot_series.tar.xz
-```
-
 ## Как воспроизвести
 
-См. раздел 10 в [G6_REPORT.md](../G6_REPORT.md). Коротко:
+Полный отчёт: [INTEGRATION_REPORT.md](../INTEGRATION_REPORT.md) и [.docx](../INTEGRATION_REPORT.docx). Коротко:
 
 ```bash
 python3 scripts/run_s1_series.py --out results/s3-s4-final3 \
@@ -69,7 +49,7 @@ python3 scripts/run_s1_series.py --out results/s3-s4-final3 \
 
 - Серия один раз прервалась перезагрузкой хоста на 16-м прогоне; неполный эпизод
   перезапущен, готовые исходы не пересчитывались.
-- C1 и C6 не запускались: у G1 нет обученной модели локализации.
+- C1 и C6 не входили в эту серию: она ограничена профилями C0, C2–C5. Обученная локализация G1 (MLP-ковариация) описана отдельно.
 - C4 использует обученный PPO (`ppo_policy.onnx`); 0/20 и 3 столкновения — свойство
   политики, а не заглушка.
 - Столкновения считаются по физической записи Webots: новое касание выше 4 см от пола.
